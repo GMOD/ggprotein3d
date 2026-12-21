@@ -76,22 +76,24 @@ complex does (0.41 Å over 53 Cα, by <code>superpose()</code>)</td></tr>
 ## From genome to structure, with ggjbrowse
 
 [ggjbrowse](https://github.com/GMOD/ggjbrowse) reads genome tracks as JBrowse
-draws them. This example combines it with both mappers. g2p_mapper's codons
-carry GAPDH's phyloP conservation from each base to its residue, and translate
-the transcript from the genome, matching UniProt letter for letter. p2s_mapper
-places the residues on the 1U8F crystal structure. The walkthrough is in
-[docs/genome-to-structure.md](docs/genome-to-structure.md).
+draws them. This example combines it with both mappers to ask what one exon
+adds to how GAPDH assembles. g2p_mapper's codons give each residue the exon
+that encodes it, and translate the transcript from the genome, matching UniProt
+letter for letter. p2s_mapper places the residues on 1U8F, the GAPDH tetramer.
+The walkthrough is in [docs/genome-to-structure.md](docs/genome-to-structure.md).
 
 <table>
-<tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
-<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; grey ribbons joining each coding exon's genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P coloured on the same phyloP scale, its NAD and catalytic C152 marked"></td>
-<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P in mako blues, darkest where most conserved, NAD in dark spheres beside a yellow C152, the other chains grey"></td></tr>
-<tr><td colspan="2">One colour scale runs through the figure: phyloP, per base on the genome
-track, per residue (the mean over its codon) in the bars and on chain P. The
-grey ribbons only show which residues each coding exon encodes. GAPDH is
-conserved nearly throughout, but the structure shows where the constraint is
-highest: the 25 residues within 8 Å of NAD or C152 are more conserved than the
-rest of the chain (median phyloP 5.7 vs 5.0, Wilcoxon p = 0.003).</td></tr>
+<tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel, without its labels</th></tr>
+<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure in five lettered panels: A, GAPDH-201's gene model on chr12 with its eight coding exons numbered, exon 7 orange and the rest blue; B, phyloP across it, high over every coding exon; C, ribbons joining each coding exon's genome span to the residues it encodes, exon 7's orange ribbon covering residues 176 to 313; D, lanes along chain P marking the exon that encodes each residue and the residues that touch chains O, Q and R, most of them in the orange stretch, with the S-loop tip beside chain Q's NAD; E, the GAPDH tetramer with chain P blue and orange, chains O, Q and R green, lavender and pink, NAD as dark spheres and chain P's S-loop tip as orange spheres against chain Q's NAD"></td>
+<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P blue with its exon-7 domain orange, chains O, Q and R green, lavender and pink, the three NAD as dark spheres and chain P's S-loop tip as orange spheres reaching chain Q's NAD"></td></tr>
+<tr><td colspan="2">GAPDH works as a tetramer. Exon 7, its largest coding exon at 413 bases,
+encodes residues 176-313, most of the catalytic domain (orange). It encodes
+41% of the chain but 49 of the 63 residues where chain P comes within 8 Å of
+another chain (panel D). Among them is the S-loop, whose tip, residues 188-191,
+reaches across to the NAD bound by chain Q: each subunit's cofactor site is
+finished by a neighbour, and exon 7 encodes that reach. Conservation (B)
+doesn't single out exon 7; its median phyloP is no higher than the other
+coding exons'.</td></tr>
 </table>
 
 ## An exon skipped, from reads to structure
