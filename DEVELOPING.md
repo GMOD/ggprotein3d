@@ -27,7 +27,7 @@ current:
   if it differs from the tracked one, so a hand edit or a stale bundle cannot
   land
 - `hosted.yml`, weekly, fetches from AlphaFold DB and RCSB, and validates and
-  draws the README's specs in the live plugin
+  draws the docs' specs in the live plugin
 
 A mapper release can start the update at once:
 `gh api repos/GMOD/ggprotein3d/dispatches -f event_type=dependency-released`.
@@ -59,7 +59,7 @@ and toward-the-viewer axes in structure coordinates.
 ## Checking against the plugin
 
 ```sh
-Rscript tools/specs.R /tmp/specs                 # README figures: ggplot PNGs and specs
+Rscript tools/specs.R /tmp/specs                 # docs figures: ggplot PNGs and specs
 node tools/check-specs.mjs /tmp/specs            # validate against ProteinViewLaunch.schema.json
 node tools/check-specs.mjs /tmp/specs --shots    # and screenshot each in JBrowse Web
 ```
@@ -68,7 +68,7 @@ node tools/check-specs.mjs /tmp/specs --shots    # and screenshot each in JBrows
 `~/src/jb2plugins/jbrowse-plugin-protein3d`. `--shots` opens jbrowse.org's
 `code/jb2/main` with UCSC hg38's config, which loads the plugin from the store,
 and fails on a page error or on any notice the view shows, such as a spec member
-the launch ignored. The README's 3D figures are those screenshots.
+the launch ignored. The 3D figures in docs/rendering.md and docs/mapping.md are those screenshots.
 
 ## Static renders
 
@@ -80,7 +80,7 @@ as is, column-major, so its camera matches the plot. `protein3d_save()` in
 `protein-view-ready` marker, and calls Mol*'s `viewportScreenshot` helper on the
 view's `molstarPluginContext`.
 
-The README gallery is `Rscript tools/gallery.R <dir>`, then
+The gallery (docs/gallery.md) is `Rscript tools/gallery.R <dir>`, then
 `python3 tools/to-webp.py <dir>`. It needs PyMOL; a scratch venv with
 `uv pip install pymol-open-source` is enough, named by
 `options(ggprotein3d.pymol = ...)`.

@@ -2,7 +2,7 @@
 # NCI-H596 joining exon 13 straight to exon 15, its DNA reads carry G>T at the
 # first base of the intron after exon 14, and exon 14 encodes every MET residue
 # CBL grips in the 3BUX crystal structure, phosphotyrosine 1003 among them.
-# Draws the README's linked figure and its PyMOL render.
+# Draws the gallery's linked figure and its PyMOL render.
 #   Rscript tools/demo-met.R <out dir>
 # The reads are CCLE's (Ghandi et al. 2019), the stretch around exons 13 to 15
 # aligned to hg38 with HISAT2, as jbrowse-components' MET exon 14 tutorial

@@ -5,7 +5,7 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **The README's Mol\* screenshots predate the plot's colours.**
+- **The Mol\* screenshots in docs/mapping.md predate the plot's colours.**
   `variants-protein3d.png` shows p53 in blues and the DNA in oranges, where
   `protein3d()` now takes the plot's discrete scale, ggplot2's default hues.
   `protein3d_save()` redraws it in the plot's colours, but without the

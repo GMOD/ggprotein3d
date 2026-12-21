@@ -3,7 +3,7 @@
 # the exon that encodes it, and p2s_mapper places the residues on the 1U8F
 # tetramer. Exon 7 encodes the catalytic domain, which holds most of the
 # contacts between subunits, among them the S-loop that reaches into the
-# neighbouring subunit's NAD pocket. Draws the README's linked figure and its
+# neighbouring subunit's NAD pocket. Draws the gallery's linked figure and its
 # PyMOL render.
 #   Rscript tools/demo-gapdh.R <out dir>
 # Needs ggjbrowse (GMOD/ggjbrowse), patchwork, and PyMOL for the

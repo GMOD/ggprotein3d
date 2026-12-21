@@ -1,4 +1,4 @@
-# Draws the README gallery: each figure as ggplot2 draws it and as PyMOL
+# Draws the gallery in docs/gallery.md: each figure as ggplot2 draws it and as PyMOL
 # ray-traces the same plot. Fetches its data from UCSC, RCSB, UniProt and
 # AlphaFold DB; needs PyMOL (`pip install pymol-open-source`, or
 # options(ggprotein3d.pymol = <path>)) and patchwork.
@@ -20,7 +20,7 @@ legend_inside <- theme(legend.position = "inside", legend.position.inside = c(0.
   legend.justification = c(1, 1))
 # for a structure that fills its panel, whose legend inside would cover it
 legend_below <- theme(legend.position = "bottom", legend.box = "vertical")
-# The README shows each image about 400 px wide, so each is drawn on a page
+# The gallery shows each image about 400 px wide, so each is drawn on a page
 # three quarters the size it names, at 200 dpi, which its 11 pt labels and
 # legends stay legible at; PyMOL's on the structure's page, its spheres and
 # labels as large as ggplot2's
@@ -386,3 +386,43 @@ save("kunitz", ggprotein(app_klk11, view = protein_view(turn = 270)) +
   ), name = NULL, guide = guide_legend(ncol = 2)) +
   geom_residue(data = app_contacts, fill = "#c0143c", size = 2.2) +
   legend_below)
+
+# 11. Facets: ClinVar's TP53 missense variants split by significance, one
+# panel each, on AlphaFold's whole chain. The backbone layer has no `class`
+# column, so ggplot2 draws it in every panel; the variants split. Pathogenic
+# ones keep to the DNA-binding domain, benign ones spread over the chain, and
+# the uncertain ones fall between, AlphaMissense calling about half of them
+# likely pathogenic. PyMOL draws one panel, so this figure is ggplot2's alone
+significance <- ifelse(grepl("^(Pathogenic|Likely pathogenic)", clinvar$clinSign), "Pathogenic",
+  ifelse(grepl("^(Benign|Likely benign)", clinvar$clinSign), "Benign",
+    ifelse(grepl("^Uncertain", clinvar$clinSign), "Uncertain", NA)))
+is_missense <- clinvar$molConseq == "missense variant" & clinvar$type == "single nucleotide variant"
+variants <- cbind(class = significance[is_missense], genome_to_protein(tx, clinvar$chromStart[is_missense] + 1))
+variants <- variants[!is.na(variants$class) & !is.na(variants$protein_pos), ]
+am53 <- utils::read.csv(text = read_text("https://alphafold.ebi.ac.uk/files/AF-P04637-F1-aa-substitutions.csv"))
+am53$protein_pos <- as.integer(gsub("\\D", "", am53$protein_variant))
+am53_res <- aggregate(am_pathogenicity ~ protein_pos, am53, mean)
+variants$am <- am53_res$am_pathogenicity[match(variants$protein_pos, am53_res$protein_pos)]
+variants$dbd <- variants$protein_pos %in% 94:292
+print(aggregate(cbind(dbd, likely_pathogenic = am > 0.564) ~ class, variants, mean))
+n <- table(variants$class)
+by_class <- aggregate(pos ~ class + protein_pos, variants, length)
+names(by_class)[names(by_class) == "pos"] <- "variants"
+by_class$residue <- by_class$protein_pos
+by_class$am_pathogenicity <- am53_res$am_pathogenicity[match(by_class$residue, am53_res$protein_pos)]
+by_class$class <- factor(by_class$class, c("Pathogenic", "Uncertain", "Benign"),
+  labels = sprintf("%s (%d)", c("Pathogenic", "Uncertain", "Benign"), n[c("Pathogenic", "Uncertain", "Benign")]))
+facet_plot <- ggprotein(af, view = protein_view(turn = 20)) +
+  geom_backbone(colour = "grey80") +
+  geom_residue(aes(size = variants, fill = am_pathogenicity), data = by_class) +
+  scale_fill_gradient2(low = "#3b6fb6", mid = "#f2f2f2", high = "#c0143c", midpoint = 0.5,
+    limits = c(0, 1), name = "AlphaMissense\nmean") +
+  scale_size_area(max_size = 3.5, name = "ClinVar missense\nvariants",
+    guide = guide_legend(override.aes = list(fill = "grey60"))) +
+  facet_wrap(~class) +
+  theme(legend.position = "bottom", strip.text = element_text(size = 11))
+if (!length(only) || "facets" %in% only) {
+  ggsave(file.path(out, "facets-ggplot.png"), facet_plot, width = 10 * 0.75, height = 4 * 0.75 * 1.15,
+    dpi = 200, bg = "white")
+  message("drew facets")
+}

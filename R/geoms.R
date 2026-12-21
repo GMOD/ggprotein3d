@@ -547,7 +547,10 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
   non_missing_aes = c("size", "fill"),
   default_aes = ggplot2::aes(fill = "#d1007a", size = 3, alpha = NA, depth = 0, cue = 1),
   draw_key = function(data, params, size) {
-    sphere_grob(0.5, 0.5, grid::unit(0.3, "npc"), ggplot2::alpha(data$fill, data$alpha),
+    # the radius draw_panel() gives a residue half way back, so a size key
+    # reads as the panel's spheres do
+    r <- grid::unit((data$size %||% 3) * 0.45, "mm")
+    sphere_grob(0.5, 0.5, r, ggplot2::alpha(data$fill, data$alpha),
       mix_colour(data$fill, "black", 0.55), params$shine %||% 0.6)
   },
   draw_panel = function(data, panel_params, coord, mark = "sphere", shine = 0.6) {

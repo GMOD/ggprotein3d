@@ -1,4 +1,4 @@
-# Writes the ProteinView specs the README figures and the spec check use, one
+# Writes the ProteinView specs the docs figures and the spec check use, one
 # JSON file per figure, and draws each figure's ggplot2 half.
 #   Rscript tools/specs.R <out dir>
 devtools::load_all(quiet = TRUE)

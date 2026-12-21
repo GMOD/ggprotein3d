@@ -31,6 +31,10 @@ First release.
   to its base's N1 or N3, as PyMOL's ladder does (`rungs`). Ribbons, tubes and
   `geom_residue()`'s spheres are lit by PyMOL's default lighting terms. The
   residue table carries the guide atom as `gx`, `gy` and `gz`.
+- A plot facets as any ggplot does: a layer whose data has the facet column
+  splits across the panels, and a layer without it, such as the backbone, draws
+  in each. `geom_residue()`'s legend keys take the layer's sizes, so a
+  `scale_size_area()` key reads as the spheres do.
 - The cartoon's curve is Mol\*'s spline, at its tension of 0.9 through a
   helix, which keeps the coil round where a Catmull-Rom curve cut 17% inside
   it. Each residue is drawn from half way to the one before it to half way to
