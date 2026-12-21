@@ -246,3 +246,41 @@ save("isoform", ggprotein(list(complex = complex, `isoform 2` = isoform), view =
   geom_residue(aes(fill = isoform), data = contacts, size = 1.8) +
   scale_fill_manual(values = c(kept = "#2c7fb8", lost = "#c0143c"), name = "contacts\nwith XRCC3") +
   legend_inside)
+
+# 10. An interface only some isoforms carry: AlphaFold DB's predicted complex
+# of APP with the protease KLK11, APP colored by the isoforms that carry each
+# residue. APP695, the neuronal isoform, lacks residues 289-363, the Kunitz
+# protease-inhibitor domain and OX-2
+app <- uniprot_seq("P05067")
+app_klk11 <- map_protein(read_structure("https://alphafold.ebi.ac.uk/files/AF-0000000210569523-model_v1.cif"),
+  app, chain = "A")
+# APP751's own model, which keeps the Kunitz domain and not OX-2, folds it
+# as the complex does
+kunitz_fit <- attr(superpose(map_protein(alphafold_structure("P05067-8"), app), app_klk11, on = 289:344),
+  "superposition")
+ar <- app_klk11$structure$residues
+klk11 <- as.matrix(ar[ar$chain == "B", c("x", "y", "z")])
+app_contacts <- ar[ar$chain == "A", c("chain", "residue")]
+app_contacts$to_klk11 <- apply(as.matrix(ar[ar$chain == "A", c("x", "y", "z")]), 1,
+  function(p) min(sqrt(colSums((t(klk11) - p)^2))))
+app_contacts <- app_contacts[app_contacts$to_klk11 < 8, ]
+message("APP residues within 8 A of KLK11: ", nrow(app_contacts), " (", paste(range(app_contacts$residue), collapse = "-"),
+  "); APP751's Kunitz domain on the complex's: ", sprintf("%.2f A over %d CA", kunitz_fit$rmsd, kunitz_fit$pairs))
+app_parts <- function(d) {
+  # APP's folded domains, E1, Kunitz with OX-2, and E2; its linkers and tail
+  # are disordered in the model
+  folded <- d$chain == "B" | d$protein_pos %in% c(18:190, 287:364, 374:565)
+  d <- d[folded & d$plddt >= 50, ]
+  d$part <- ifelse(d$chain == "B", "KLK11",
+    ifelse(d$protein_pos %in% 289:344, "Kunitz domain: APP770, APP751",
+      ifelse(d$protein_pos %in% 345:363, "OX-2: APP770", "APP770, APP751, APP695")))
+  d
+}
+save("kunitz", ggprotein(app_klk11, view = protein_view(turn = 270)) +
+  geom_backbone(aes(colour = part), data = app_parts) +
+  scale_colour_manual(values = c(
+    "APP770, APP751, APP695" = "#b8c4d6", "Kunitz domain: APP770, APP751" = "#e66100",
+    "OX-2: APP770" = "#8c6bb1", KLK11 = "#e6d3a3"
+  ), name = NULL) +
+  geom_residue(data = app_contacts, fill = "#c0143c", size = 2.2) +
+  legend_inside)

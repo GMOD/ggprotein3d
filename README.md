@@ -65,6 +65,12 @@ RAD51C–XRCC3 complex, as <a href="https://cmdcolin.github.io/isoform-explorer/
 (0.74 Å over 38 Cα). Of the 52 RAD51C residues within 8 Å of XRCC3, the isoform keeps 6</td></tr>
 <tr><td><img src="man/figures/gallery/isoform-ggplot.webp" alt="Drawn by ggplot2: XRCC3 in pale orange beside RAD51C, whose first 134 residues are grey and the rest pale lilac; the blue isoform model lies over the grey part, and 52 spheres mark the RAD51C residues touching XRCC3, 46 red on the lilac part the isoform lacks and 6 blue near residue 130"></td>
 <td><img src="man/figures/gallery/isoform-pymol.webp" alt="The same plot ray-traced by PyMOL: the blue isoform over RAD51C's grey N-terminal part, red contact residues lining the lilac core where it meets the orange XRCC3"></td></tr>
+<tr><td colspan="2"><b>An interface only some isoforms carry</b>: AlphaFold DB's predicted complex of APP with the
+protease KLK11, APP's folded domains colored by the isoforms that carry them. All 14 APP residues within 8 Å of KLK11
+lie in the Kunitz domain, which APP751 keeps and the neuronal APP695 lacks; APP751's own model folds it as the
+complex does (0.41 Å over 53 Cα, by <code>superpose()</code>)</td></tr>
+<tr><td><img src="man/figures/gallery/kunitz-ggplot.webp" alt="Drawn by ggplot2: KLK11 in pale tan against APP's E1 and E2 domains in pale blue, the orange Kunitz domain between them with a ring of red spheres where it presses into KLK11, a sliver of purple OX-2 at its edge"></td>
+<td><img src="man/figures/gallery/kunitz-pymol.webp" alt="The same plot ray-traced by PyMOL: the orange Kunitz domain's red contact residues against the tan protease, APP's E1 above and E2's long helices below in pale blue"></td></tr>
 </table>
 
 ## From genome to structure, with ggjbrowse

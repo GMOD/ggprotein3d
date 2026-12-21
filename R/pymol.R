@@ -278,13 +278,15 @@ backbone_colours <- function(plot) {
 
 # The residues the plot's backbones draw, which the 3D renders draw and frame
 # alone: of a plot of several structures always, and of one structure where
-# its backbones leave a polymer chain out, such as an asymmetric unit's second
-# copy. NULL where the render draws the whole structure
+# its backbones leave polymer residues out, such as an asymmetric unit's
+# second copy or a model's disordered tail. NULL where the render draws the
+# whole structure
 drawn_backbones <- function(plot, meta) {
   drawn <- backbone_colours(plot)
   if (is.null(drawn) || length(meta$others)) return(drawn)
   r <- meta$structure$residues
-  if (all(unique(r$chain[r$polymer]) %in% drawn$chain)) NULL else drawn
+  key <- function(d) paste(d$chain, d$residue, d$ins_code)
+  if (all(key(r[r$polymer, ]) %in% key(drawn))) NULL else drawn
 }
 
 # The move superpose() made, as PyMOL applies one: a homogeneous matrix,

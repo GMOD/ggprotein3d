@@ -54,6 +54,17 @@ test_that("a plot of one structure whose backbones leave chains out draws only t
   expect_null(protein3d_spec(ggprotein(tup()) + geom_backbone())$structures[[1]]$chains)
 })
 
+test_that("a plot of one structure whose backbones leave residues out draws only theirs in PyMOL", {
+  p <- ggprotein(af()) + geom_backbone(data = ~ subset(.x, residue %in% 94:292))
+  script <- pymol_script(p, structure_file = "s.cif")
+  expect_true("hide cartoon, s" %in% script)
+  shown <- grep("^show cartoon, s and chain", script, value = TRUE)
+  resi <- as.integer(unlist(strsplit(sub(".* resi (\\S+) and polymer$", "\\1", shown), "+", fixed = TRUE)))
+  expect_setequal(resi, 94:292)
+  expect_equal(protein3d_spec(p)$structures[[1]]$filter,
+    list(list(field = "residue", gte = 94, lte = 292)))
+})
+
 test_that("a negative residue number is escaped for PyMOL", {
   expect_equal(pml_site("A:-3"), "(s and chain A and resi \\-3)")
   expect_equal(pml_site("A:100A"), "(s and chain A and resi 100A)")
