@@ -5,6 +5,11 @@ takes genome positions through a transcript's codons to protein positions, and
 p2s_mapper aligns the protein to a structure's chains. [Genome to
 structure](genome-to-structure.md) walks through a whole figure built this way.
 
+`pak::pak("GMOD/ggprotein3d")` installs the Bioconductor packages these
+examples use (GenomicRanges, Biostrings) as well. Running it again takes in the
+latest g2p_mapper and p2s_mapper, which a daily job rebundles into the package
+once they pass its checks.
+
 ## Positions
 
 Every position in R is 1-based: genome positions as in a VCF or `GRanges`, and
