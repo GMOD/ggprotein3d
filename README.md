@@ -96,9 +96,9 @@ letter for letter. p2s_mapper places the residues on 1U8F, the GAPDH tetramer.
 The walkthrough is in [docs/genome-to-structure.md](docs/genome-to-structure.md).
 
 <table>
-<tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel, without its labels</th></tr>
+<tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
 <tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure in five lettered panels: A, GAPDH-201's gene model on chr12 with its eight coding exons numbered, exon 7 orange and the rest blue; B, phyloP across it, high over every coding exon; C, ribbons joining each coding exon's genome span to the residues it encodes, exon 7's orange ribbon covering residues 176 to 313; D, lanes along chain P marking the exon that encodes each residue and the residues that touch chains O, Q and R, most of them in the orange stretch, with the S-loop tip beside chain Q's NAD; E, the GAPDH tetramer with chain P blue and orange, chains O, Q and R green, lavender and pink, NAD as dark spheres and chain P's S-loop tip as orange spheres against chain Q's NAD"></td>
-<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P blue with its exon-7 domain orange, chains O, Q and R green, lavender and pink, the three NAD as dark spheres and chain P's S-loop tip as orange spheres reaching chain Q's NAD"></td></tr>
+<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P blue with its exon-7 domain orange, chains O, Q and R green, lavender and pink, the NAD as dark spheres and chain P's S-loop tip as orange spheres reaching chain Q's NAD, labelled as in the ggplot2 panel"></td></tr>
 <tr><td colspan="2">GAPDH works as a tetramer. Exon 7, its largest coding exon at 413 bases,
 encodes residues 176-313, most of the catalytic domain (orange). It encodes
 41% of the chain but 49 of the 63 residues where chain P comes within 8 Å of
@@ -194,7 +194,7 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 
 <table>
 <tr><th width="50%">ggplot2</th><th width="50%">protein3d(p)</th></tr>
-<tr><td><img src="man/figures/variants-ggplot.png" alt="1TUP drawn by ggplot2: three p53 chains in shades of blue on a DNA duplex in orange, the R175H, R248W and R273H sites of chain A as labelled magenta spheres, R248 and R273 touching the DNA, and a dashed distance from chain A's R248 to chain B's"></td>
+<tr><td><img src="man/figures/variants-ggplot.png" alt="1TUP drawn by ggplot2 in ggplot2's default hues, a key for each chain: p53 chains A, B and C in red, olive and green on a DNA duplex whose strands E and F are blue and pink, the R175H, R248W and R273H sites of chain A as labelled magenta spheres, R248 and R273 touching the DNA, and a dashed distance from chain A's R248 to chain B's"></td>
 <td><img src="man/figures/variants-protein3d.png" alt="The same plot in the protein3d plugin: the Mol* cartoon at the same angle, chains colored as in the plot under a key of p53 A, B, C and DNA E, F, and the three sites as magenta spheres against the DNA"></td></tr>
 </table>
 

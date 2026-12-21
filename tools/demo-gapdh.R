@@ -169,12 +169,10 @@ structure_plot <- ggprotein(m, view = protein_view(turn = 60, tilt = -60)) +
     labels = c("chain P, exons 1-6 and 8", "chain P, exon 7", paste("chain", c("O", "Q", "R"))),
     name = NULL) +
   geom_residue(data = nad, fill = "grey15", size = 3) +
-  geom_residue(data = tip, fill = part_colours[["exon 7"]], size = 3.2)
-# PyMOL sets every label at one offset from its atom, which here puts both on
-# the NAD, so its render leaves them out
+  geom_residue(data = tip, fill = part_colours[["exon 7"]], size = 3.2) +
+  geom_residue_label(aes(label = "chain P's S-loop"), data = tip[2, ], nudge_x = -6, nudge_y = -12) +
+  geom_residue_label(aes(label = "chain Q's NAD"), data = q_nad, nudge_x = -14, nudge_y = 10)
 structure_panel <- structure_plot +
-  geom_residue_label(aes(label = "chain P's S-loop"), data = tip[4, ], nudge_x = 12, nudge_y = -2) +
-  geom_residue_label(aes(label = "chain Q's NAD"), data = q_nad, nudge_x = -12, nudge_y = 3) +
   labs(title = "1U8F (p2s_mapper): exon 7 encodes chain P's catalytic domain, which holds the tetramer together") +
   title_theme
 

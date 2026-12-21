@@ -18,6 +18,8 @@ uniprot_seq <- function(acc) {
 }
 legend_inside <- theme(legend.position = "inside", legend.position.inside = c(0.98, 0.98),
   legend.justification = c(1, 1))
+# for a structure that fills its panel, whose legend inside would cover it
+legend_below <- theme(legend.position = "bottom", legend.box = "vertical")
 # The README shows each image about 400 px wide, so each is drawn on a page
 # three quarters the size it names, at 200 dpi, which its 11 pt labels and
 # legends stay legible at; PyMOL's on the structure's page, its spheres and
@@ -100,8 +102,9 @@ clinvar_plot <- ggprotein(m1tup, view = protein_view(turn = 30, tilt = 50)) +
     DNA = "#e1a95f"), name = NULL) +
   geom_residue(aes(fill = class, size = variants), data = sites) +
   scale_fill_manual(values = class_fill, name = "ClinVar,\non chain B") +
-  scale_size_area(max_size = 6, name = "missense\nvariants") +
-  legend_inside
+  scale_size_area(max_size = 6, name = "missense\nvariants",
+    guide = guide_legend(override.aes = list(fill = "grey60"))) +
+  theme(legend.position = "right")
 burial_plot <- ggplot(sites, aes(neighbours, class, colour = class)) +
   geom_boxplot(outlier.shape = NA, width = 0.5, colour = "grey55") +
   geom_jitter(height = 0.15, width = 0.3, size = 1.3, alpha = 0.8) +
@@ -341,10 +344,10 @@ save("isoform", ggprotein(list(complex = complex, `isoform 2` = isoform), view =
   scale_colour_manual(values = c(
     "RAD51C isoform 2 (O43502-2)" = "#2c7fb8", "RAD51C 1-134, in both" = "#9a9a9a",
     "RAD51C 135-376, canonical only" = "#d9c6e8", "XRCC3" = "#f2c49b"
-  ), name = NULL) +
+  ), name = NULL, guide = guide_legend(ncol = 2)) +
   geom_residue(aes(fill = isoform), data = contacts, size = 1.8) +
-  scale_fill_manual(values = c(kept = "#2c7fb8", lost = "#c0143c"), name = "contacts\nwith XRCC3") +
-  legend_inside)
+  scale_fill_manual(values = c(kept = "#2c7fb8", lost = "#c0143c"), name = "contacts with XRCC3") +
+  legend_below)
 
 # 10. An interface only some isoforms carry: AlphaFold DB's predicted complex
 # of APP with the protease KLK11, APP colored by the isoforms that carry each
@@ -380,6 +383,6 @@ save("kunitz", ggprotein(app_klk11, view = protein_view(turn = 270)) +
   scale_colour_manual(values = c(
     "APP770, APP751, APP695" = "#b8c4d6", "Kunitz domain: APP770, APP751" = "#e66100",
     "OX-2: APP770" = "#8c6bb1", KLK11 = "#e6d3a3"
-  ), name = NULL) +
+  ), name = NULL, guide = guide_legend(ncol = 2)) +
   geom_residue(data = app_contacts, fill = "#c0143c", size = 2.2) +
-  legend_inside)
+  legend_below)
