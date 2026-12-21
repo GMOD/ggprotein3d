@@ -1,26 +1,39 @@
-#' A structure's backbone as a shaded tube
+#' A structure's backbone as a cartoon
 #'
-#' Draws each polymer chain as a smooth tube through its residues' points,
-#' outlined, farther parts thinner and fogged and nearer parts drawn over
-#' them. Each stretch of tube takes the aesthetics of its residue, so
-#' `colour` maps any residue column: `plddt`, `chain`, or a column joined on.
-#' A chain breaks where residues are missing from the model.
+#' Draws each polymer chain as a cartoon through its residues' points: a
+#' helix as a coiled ribbon, a strand as a flat arrow and the rest as a
+#' smooth tube, outlined, farther parts fogged and nearer parts drawn over
+#' them. Each stretch takes the aesthetics of its residue, so `colour` maps
+#' any residue column: `plddt`, `chain`, or a column joined on. A chain
+#' breaks where residues are missing from the model.
+#'
+#' Helices and strands are read off the shape of the trace itself, so a
+#' model of CA atoms alone draws as any other does, and they can differ by a
+#' residue or two at their ends from the file's own records, which
+#' [protein3d()] and [pymol_save()] draw. A nucleic acid draws as a tube.
 #'
 #' @inheritParams ggplot2::geom_path
-#' @param smooth Points the tube is drawn through per residue.
+#' @param cartoon `FALSE` to draw helices and strands as tube too.
+#' @param ribbon_width Width of a helix's or strand's ribbon, in angstroms;
+#'   a strand's arrowhead is half as wide again.
+#' @param shade How much a ribbon darkens as it turns from the light, 0 to
+#'   1; 0 for flat color.
+#' @param smooth Pieces each residue's stretch is drawn in.
 #' @param outline Color of the tube's outline; `NA` for none.
 #' @param outline_width Width the outline adds to the tube, in mm.
 #' @param fog How far the back of the structure fades toward `background`,
 #'   0 to 1.
 #' @param background The color fog fades toward.
-#' @param taper How much thinner the back is than the front, 0 to 1.
+#' @param taper How much thinner the tube's back is than its front, 0 to 1.
 #' @param slices Depth slices the tube is drawn in, back to front; within one,
 #'   every outline is drawn under every fill, so more slices outline crossings
 #'   more finely and fewer join a stretch's pieces more smoothly.
 #' @section Aesthetics: `x`, `y`, `depth`, `chain` and `seq`, which
-#'   [ggprotein()] maps, and `colour`, `linewidth`, `alpha`.
+#'   [ggprotein()] maps, and `colour`, `alpha`, and `linewidth`, the tube's
+#'   width in mm.
 #' @export
-geom_backbone <- function(mapping = NULL, data = NULL, ..., smooth = 4,
+geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
+                          ribbon_width = 2.8, shade = 0.5, smooth = 6,
                           outline = "grey15", outline_width = 0.5, fog = 0.55,
                           background = "white", taper = 0.45, slices = 40,
                           na.rm = FALSE, inherit.aes = TRUE) {
@@ -28,6 +41,7 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., smooth = 4,
     stat = StatBackbone, geom = GeomBackbone, data = data, mapping = mapping,
     position = "identity", show.legend = NA, inherit.aes = inherit.aes,
     params = list(
+      cartoon = cartoon, ribbon_width = ribbon_width, shade = shade,
       smooth = smooth, outline = outline, outline_width = outline_width,
       fog = fog, background = background, taper = taper, slices = slices,
       na.rm = na.rm, ...
@@ -78,27 +92,35 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
   required_aes = c("x", "y", "depth", "chain"),
   optional_aes = "seq",
   dropped_aes = c("chain", "seq"),
-  compute_panel = function(data, scales, smooth = 4) {
+  compute_panel = function(data, scales, smooth = 6, cartoon = TRUE, ribbon_width = 2.8) {
     if (is.null(data$seq)) stop("geom_backbone() needs the seq aesthetic, which ggprotein() maps", call. = FALSE)
     data <- data[!is.na(data$seq), , drop = FALSE]
     if (!nrow(data)) return(data.frame())
     data$z3 <- data$depth
     data <- backbone_runs(data)
-    segs <- lapply(split(data, data$run), function(run) {
-      if (nrow(run) < 2) return(NULL)
-      sm <- catmull_rom(as.matrix(run[, c("x", "y", "depth")]), smooth)
-      pts <- sm$points
-      n <- nrow(pts)
-      seg <- run[sm$owner[-n], setdiff(names(run), c("x", "y", "depth")), drop = FALSE]
-      seg$x <- pts[-n, 1]
-      seg$y <- pts[-n, 2]
-      seg$xend <- pts[-1, 1]
-      seg$yend <- pts[-1, 2]
-      seg$depth <- (pts[-n, 3] + pts[-1, 3]) / 2
-      seg
+    xyz <- as.matrix(data[, c("x", "y", "depth")])
+    ss <- if (cartoon) trace_ss(xyz, data$run) else rep("C", nrow(data))
+    pieces <- lapply(split(seq_len(nrow(data)), data$run), function(i) {
+      if (length(i) < 2) return(NULL)
+      run_pieces(data[i, , drop = FALSE], xyz[i, , drop = FALSE], ss[i], smooth, ribbon_width)
     })
-    out <- do.call(rbind, segs)
+    # numbered so that only two pieces that join differ by one
+    start <- 0
+    for (k in seq_along(pieces)) {
+      if (is.null(pieces[[k]])) next
+      pieces[[k]]$piece <- pieces[[k]]$piece + start
+      start <- max(pieces[[k]]$piece) + 1
+    }
+    out <- do.call(rbind, pieces)
     if (is.null(out)) return(data.frame())
+    # each piece is cued by its own depth, on the line the residues' cues
+    # lie on
+    if (!is.null(data$cue) && diff(range(data$depth)) > 0) {
+      lo <- which.min(data$depth)
+      hi <- which.max(data$depth)
+      slope <- (data$cue[hi] - data$cue[lo]) / (data$depth[hi] - data$depth[lo])
+      out$cue <- pmin(pmax(data$cue[lo] + (out$depth - data$depth[lo]) * slope, 0), 1)
+    }
     out$z3 <- NULL
     out$run <- NULL
     out
@@ -133,37 +155,68 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
   },
   draw_panel = function(data, panel_params, coord, outline = "grey15",
                         outline_width = 0.5, fog = 0.55, background = "white",
-                        taper = 0.45, smooth = 4, slices = 40) {
+                        taper = 0.45, smooth = 6, slices = 40, cartoon = TRUE,
+                        ribbon_width = 2.8, shade = 0.5) {
     if (!nrow(data)) return(grid::nullGrob())
     data <- coord$transform(data, panel_params)
     data <- data[order(data$depth), ]
     d <- data$cue
-    width <- data$linewidth * (1 - taper * (1 - d)) * ggplot2::.pt
-    col <- mix_colour(ggplot2::alpha(data$colour, data$alpha), background, fog * (1 - d))
     n <- nrow(data)
-    if (is.na(outline)) {
-      return(grid::segmentsGrob(
-        data$x, data$y, data$xend, data$yend, default.units = "native",
-        gp = grid::gpar(col = col, lwd = width, lineend = "round")
-      ))
+    ribbon <- if (is.null(data$ribbon)) rep(FALSE, n) else data$ribbon
+    width <- data$linewidth * (1 - taper * (1 - d)) * ggplot2::.pt
+    col <- ggplot2::alpha(data$colour, data$alpha)
+    # a ribbon darkens as it turns from the light, and a helix's inner face
+    # is darker than its outer one
+    dark <- shade * (1 - data$light[ribbon]) * 0.7 + shade * 0.4 * data$inside[ribbon]
+    col[ribbon] <- mix_colour(col[ribbon], "black", dark)
+    col <- mix_colour(col, background, fog * (1 - d))
+    edge <- if (is.na(outline)) NULL else mix_colour(rep(outline, n), background, fog * (1 - d))
+    edge_lwd <- outline_width * 2 * ggplot2::.pt
+    segments <- function(i, x, y, xend, yend, col, lwd) {
+      grid::segmentsGrob(
+        data[[x]][i], data[[y]][i], data[[xend]][i], data[[yend]][i], default.units = "native",
+        gp = grid::gpar(col = col, lwd = lwd, lineend = "round")
+      )
     }
-    edge <- mix_colour(rep(outline, n), background, fog * (1 - d))
+    fills <- function(i) {
+      tube <- i[!ribbon[i]]
+      rib <- i[ribbon[i]]
+      list(
+        if (length(tube)) segments(tube, "x", "y", "xend", "yend", col[tube], width[tube]),
+        # stroked in its own color, which closes the hairline an antialiased
+        # device leaves between two pieces
+        if (length(rib)) grid::polygonGrob(
+          c(rbind(data$x[rib], data$xend[rib], data$xmax[rib], data$xmin[rib])),
+          c(rbind(data$y[rib], data$yend[rib], data$ymax[rib], data$ymin[rib])),
+          id.lengths = rep(4, length(rib)), default.units = "native",
+          gp = grid::gpar(fill = col[rib], col = col[rib], lwd = 0.5, linejoin = "round")
+        )
+      )
+    }
     # far to near in thin slices of depth, each slice's outlines under its
     # fills: a near stretch covers the outline of what passes behind it, and
-    # the pieces of one stretch, which share a slice, draw as one tube rather
-    # than ringed at every piece
+    # the pieces of one stretch, which share a slice, draw as one tube or
+    # ribbon rather than ringed at every piece. Where a stretch crosses into
+    # the next slice, the piece behind the crossing is filled again over the
+    # nearer piece's outline, which would ring it there
     slice <- pmin(floor(d * slices), slices - 1)
-    o <- order(c(slice, slice), rep(c(0, 1), each = n), c(seq_len(n), seq_len(n)))
-    k <- c(seq_len(n), seq_len(n))[o]
-    is_fill <- rep(c(FALSE, TRUE), each = n)[o]
-    grid::segmentsGrob(
-      data$x[k], data$y[k], data$xend[k], data$yend[k], default.units = "native",
-      gp = grid::gpar(
-        col = ifelse(is_fill, col[k], edge[k]),
-        lwd = ifelse(is_fill, width[k], width[k] + outline_width * 2 * ggplot2::.pt),
-        lineend = "round"
-      )
-    )
+    at <- match(c(data$piece - 1, data$piece + 1), data$piece)
+    behind <- matrix(at, ncol = 2)
+    behind[!is.na(behind) & slice[behind] >= slice] <- NA
+    grobs <- lapply(split(seq_len(n), slice), function(i) {
+      tube <- i[!ribbon[i]]
+      rib <- i[ribbon[i]]
+      cap <- rib[data$cap[rib]]
+      joined <- sort(unique(stats::na.omit(c(behind[i, ]))))
+      c(list(
+        if (!is.null(edge) && length(tube)) segments(tube, "x", "y", "xend", "yend", edge[tube], width[tube] + edge_lwd),
+        if (!is.null(edge) && length(rib)) segments(rib, "x", "y", "xend", "yend", edge[rib], edge_lwd),
+        if (!is.null(edge) && length(rib)) segments(rib, "xmin", "ymin", "xmax", "ymax", edge[rib], edge_lwd),
+        if (!is.null(edge) && length(cap)) segments(cap, "xmin", "ymin", "x", "y", edge[cap], edge_lwd)
+      ), if (!is.null(edge)) fills(joined), fills(i))
+    })
+    grobs <- Filter(Negate(is.null), unlist(grobs, recursive = FALSE))
+    do.call(grid::grobTree, grobs)
   }
 )
 

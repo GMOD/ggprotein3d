@@ -27,7 +27,7 @@ track, RCSB, UniProt and AlphaFold DB. The code is in
 <tr><th width="50%">ggplot2</th><th width="50%">pymol_save()</th></tr>
 <tr><td colspan="2"><b>AlphaFold confidence in AlphaFold DB's own bands</b>: p53's model, with a binned
 <code>scale_colour_stepsn()</code> and three cancer hotspots marked</td></tr>
-<tr><td><img src="man/figures/gallery/plddt-ggplot.webp" alt="p53's AlphaFold model drawn by ggplot2 as a tube colored in pLDDT bands, dark blue in the folded DNA-binding domain and orange in the disordered termini, with R175, R248 and R273 as labelled magenta spheres"></td>
+<tr><td><img src="man/figures/gallery/plddt-ggplot.webp" alt="p53's AlphaFold model drawn by ggplot2 as a cartoon colored in pLDDT bands, dark blue in the folded DNA-binding domain and orange in the disordered termini, with R175, R248 and R273 as labelled magenta spheres"></td>
 <td><img src="man/figures/gallery/plddt-pymol.webp" alt="The same plot ray-traced by PyMOL as a cartoon in the same bands and at the same angle, the three hotspots as magenta spheres"></td></tr>
 <tr><td colspan="2"><b>ClinVar's TP53 missense variants, from the genome onto a crystal structure</b>:
 <code>genome_to_residue()</code> places each variant on 1TUP, and each sphere is sized by its variant count</td></tr>
@@ -96,7 +96,7 @@ protein3d(p)                       # interactive, in Mol*
 
 <table>
 <tr><th width="50%">ggplot2</th><th width="50%">protein3d(p)</th></tr>
-<tr><td><img src="man/figures/plddt-ggplot.png" alt="The AlphaFold model of p53 drawn by ggplot2 as a tube colored by pLDDT, yellow in the folded DNA-binding domain and purple in the disordered loops, with R175 as an orange sphere and R248 and R273 as magenta ones, each labelled"></td>
+<tr><td><img src="man/figures/plddt-ggplot.png" alt="The AlphaFold model of p53 drawn by ggplot2 as a cartoon colored by pLDDT, yellow in the folded DNA-binding domain and purple in the disordered loops, with R175 as an orange sphere and R248 and R273 as magenta ones, each labelled"></td>
 <td><img src="man/figures/plddt-protein3d.png" alt="The same plot opened in the protein3d plugin: a Mol* cartoon at the same angle and in the same viridis colors, its key reading pLDDT 32.8 to 98.7, and the three residues as spheres under a Marks key of structural and contact"></td></tr>
 </table>
 
@@ -141,7 +141,7 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 
 | function            | what it draws                                                                                                    | needs                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `ggsave(p)`         | ggplot2's own drawing: a shaded tube through each residue's CA, with no helices or sheets, as PDF, SVG or PNG    | nothing more                                                               |
+| `ggsave(p)`         | ggplot2's own drawing: a cartoon through each residue's CA, helices and strands read off the trace, as PDF, SVG or PNG | nothing more                                                         |
 | `pymol_save(p)`     | a PyMOL cartoon (helices, sheets, ligands as sticks), ray-traced headless, as PNG                                | `pip install pymol-open-source`, or `options(ggprotein3d.pymol = <path>)`  |
 | `protein3d_save(p)` | the protein3d plugin's Mol\* cartoon, from Mol\*'s own image export in headless Chrome, as PNG                   | chromote and Chrome                                                        |
 

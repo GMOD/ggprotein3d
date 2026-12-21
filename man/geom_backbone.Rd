@@ -4,13 +4,16 @@
 \alias{geom_backbone}
 \alias{StatBackbone}
 \alias{GeomBackbone}
-\title{A structure's backbone as a shaded tube}
+\title{A structure's backbone as a cartoon}
 \usage{
 geom_backbone(
   mapping = NULL,
   data = NULL,
   ...,
-  smooth = 4,
+  cartoon = TRUE,
+  ribbon_width = 2.8,
+  shade = 0.5,
+  smooth = 6,
   outline = "grey15",
   outline_width = 0.5,
   fog = 0.55,
@@ -70,7 +73,15 @@ lists which parameters it can accept.
 \link[ggplot2:draw_key]{key glyphs}, to change the display of the layer in the legend.
 }}
 
-\item{smooth}{Points the tube is drawn through per residue.}
+\item{cartoon}{\code{FALSE} to draw helices and strands as tube too.}
+
+\item{ribbon_width}{Width of a helix's or strand's ribbon, in angstroms;
+a strand's arrowhead is half as wide again.}
+
+\item{shade}{How much a ribbon darkens as it turns from the light, 0 to
+1; 0 for flat color.}
+
+\item{smooth}{Pieces each residue's stretch is drawn in.}
 
 \item{outline}{Color of the tube's outline; \code{NA} for none.}
 
@@ -81,7 +92,7 @@ lists which parameters it can accept.
 
 \item{background}{The color fog fades toward.}
 
-\item{taper}{How much thinner the back is than the front, 0 to 1.}
+\item{taper}{How much thinner the tube's back is than its front, 0 to 1.}
 
 \item{slices}{Depth slices the tube is drawn in, back to front; within one,
 every outline is drawn under every fill, so more slices outline crossings
@@ -96,14 +107,22 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-Draws each polymer chain as a smooth tube through its residues' points,
-outlined, farther parts thinner and fogged and nearer parts drawn over
-them. Each stretch of tube takes the aesthetics of its residue, so
-\code{colour} maps any residue column: \code{plddt}, \code{chain}, or a column joined on.
-A chain breaks where residues are missing from the model.
+Draws each polymer chain as a cartoon through its residues' points: a
+helix as a coiled ribbon, a strand as a flat arrow and the rest as a
+smooth tube, outlined, farther parts fogged and nearer parts drawn over
+them. Each stretch takes the aesthetics of its residue, so \code{colour} maps
+any residue column: \code{plddt}, \code{chain}, or a column joined on. A chain
+breaks where residues are missing from the model.
+}
+\details{
+Helices and strands are read off the shape of the trace itself, so a
+model of CA atoms alone draws as any other does, and they can differ by a
+residue or two at their ends from the file's own records, which
+\code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw. A nucleic acid draws as a tube.
 }
 \section{Aesthetics}{
  \code{x}, \code{y}, \code{depth}, \code{chain} and \code{seq}, which
-\code{\link[=ggprotein]{ggprotein()}} maps, and \code{colour}, \code{linewidth}, \code{alpha}.
+\code{\link[=ggprotein]{ggprotein()}} maps, and \code{colour}, \code{alpha}, and \code{linewidth}, the tube's
+width in mm.
 }
 

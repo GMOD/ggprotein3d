@@ -25,13 +25,46 @@ test_that("protein_view turns the projection", {
 
 test_that("geom_backbone draws one tube per run, broken at gaps", {
   s <- tup()
-  b <- layer_data(ggprotein(s) + geom_backbone(smooth = 2))
+  b <- layer_data(ggprotein(s) + geom_backbone(smooth = 2, cartoon = FALSE))
   expect_true(all(c("x", "y", "xend", "yend", "depth") %in% names(b)))
+  expect_false(any(b$ribbon))
   # no piece of tube spans a gap, and the DNA draws as well as the protein
   len <- sqrt((b$xend - b$x)^2 + (b$yend - b$y)^2)
   expect_lt(max(len), 4.4)
   expect_setequal(unique(b$chain), c("A", "B", "C", "E", "F"))
   expect_silent(ggplotGrob(ggprotein(s) + geom_backbone()))
+  expect_silent(ggplotGrob(ggprotein(s) + geom_backbone(outline = NA)))
+})
+
+test_that("the trace's own shape gives its helices and strands", {
+  r <- af()$residues
+  ss <- trace_ss(as.matrix(r[, c("x", "y", "z")]), rep(1, nrow(r)))
+  # p53's tetramerization helix, a strand of its DNA-binding domain and its
+  # disordered N terminus
+  expect_true(all(ss[337:354] == "H"))
+  expect_true(all(ss[157:162] == "E"))
+  expect_true(all(ss[1:10] == "C"))
+  # turned in space, the trace reads the same
+  turn <- rotation_about("y", 40) %*% rotation_about("x", 70)
+  expect_equal(trace_ss(as.matrix(r[, c("x", "y", "z")]) %*% turn, rep(1, nrow(r))), ss)
+  # DNA has neither
+  d <- tup()$residues
+  d <- d[d$chain %in% c("E", "F"), ]
+  expect_true(all(trace_ss(as.matrix(d[, c("x", "y", "z")]), d$chain) == "C"))
+})
+
+test_that("a helix or strand draws as ribbon as wide as asked, coil as tube", {
+  b <- layer_data(ggprotein(af()) + geom_backbone(ribbon_width = 3))
+  rib <- b[b$ribbon, ]
+  expect_gt(nrow(rib), 0)
+  expect_true(all(is.na(b$xmin[!b$ribbon])))
+  wide <- function(x, y, xo, yo) sqrt((x - xo)^2 + (y - yo)^2)
+  # on the page a ribbon is no wider than its arrowhead, half as wide again
+  expect_lte(max(wide(rib$x, rib$y, rib$xmin, rib$ymin)), 4.5 + 1e-9)
+  expect_true(all(rib$light >= 0 & rib$light <= 1))
+  expect_true(all(b$cue >= 0 & b$cue <= 1))
+  # the disordered N terminus stays tube
+  expect_false(any(b$ribbon[b$seq <= 10]))
 })
 
 test_that("geom_residue joins residue tables by residue, site or protein position", {
