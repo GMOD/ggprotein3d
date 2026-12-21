@@ -1,0 +1,63 @@
+// Validates each spec tools/specs.R wrote against the protein3d plugin's
+// ProteinViewLaunch schema, and with --shots, opens each in JBrowse Web and
+// screenshots the protein view the plugin draws.
+//   node tools/check-specs.mjs <spec dir> [--shots]
+// PROTEIN3D names the plugin checkout, ~/src/jb2plugins/jbrowse-plugin-protein3d
+// by default.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import Ajv2020 from 'ajv/dist/2020.js'
+
+const [dir, flag] = process.argv.slice(2)
+const plugin =
+  process.env.PROTEIN3D ??
+  path.join(os.homedir(), 'src/jb2plugins/jbrowse-plugin-protein3d')
+const schema = JSON.parse(
+  fs.readFileSync(path.join(plugin, 'schema/ProteinViewLaunch.schema.json'), 'utf8'),
+)
+const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema)
+const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'))
+let failed = false
+for (const f of files) {
+  const spec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
+  const ok = validate(spec.views[0])
+  failed ||= !ok
+  console.log(f, ok ? 'valid' : JSON.stringify(validate.errors, null, 1))
+}
+if (flag === '--shots') {
+  const { default: puppeteer } = await import('puppeteer')
+  const browser = await puppeteer.launch({
+    headless: true,
+    // no GPU here: Mol* needs software WebGL, which Chrome now gives only
+    // when asked
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--enable-unsafe-swiftshader',
+      '--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'],
+    defaultViewport: { width: 1000, height: 760 },
+  })
+  for (const f of files) {
+    const spec = fs.readFileSync(path.join(dir, f), 'utf8')
+    const url = `https://jbrowse.org/code/jb2/main/#config=${encodeURIComponent('/ucsc/hg38/config.json')}&session=spec-${encodeURIComponent(spec.trim())}`
+    const page = await browser.newPage()
+    const problems = []
+    page.on('pageerror', e => problems.push(e.message))
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await page.waitForSelector('canvas', { timeout: 60000 })
+    await new Promise(r => setTimeout(r, 30000))
+    // below JBrowse's menu bar
+    await page.screenshot({
+      path: path.join(dir, f.replace('.json', '-protein3d.png')),
+      clip: { x: 0, y: 48, width: 1000, height: 712 },
+    })
+    const notices = await page.evaluate(() =>
+      [...document.querySelectorAll('.MuiAlert-message, .MuiSnackbarContent-message')].map(e => e.textContent),
+    )
+    for (const n of [...problems, ...notices]) {
+      failed = true
+      console.log(f, 'problem:', n)
+    }
+    await page.close()
+  }
+  await browser.close()
+}
+process.exit(failed ? 1 : 0)

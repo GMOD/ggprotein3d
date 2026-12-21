@@ -1,0 +1,393 @@
+// Reads an mmCIF or PDB file into what ggprotein3d needs: each polymer
+// entity's sequence, numbered as Mol* numbers it, and one point per residue.
+//
+// Numbering follows the rules p2s_mapper's Entity documents, so a position R
+// computes addresses the same residue in the protein3d plugin's Mol* view:
+// - mmCIF: an entity's sequence is entity_poly_seq, every residue observed or
+//   not, and seqIds are its label_seq_id
+// - PDB: Mol* builds the sequence from the observed residues, and label_seq_id
+//   is the author number, so seqIds are auth_seq_id
+//
+// A residue's point is its CA (a nucleotide's C4'), or the centroid of its
+// atoms when that atom is missing; a ligand's point is its centroid. Only the
+// first model is read, and of alternate locations only the first.
+
+const THREE_TO_ONE = {
+  ALA: 'A', ARG: 'R', ASN: 'N', ASP: 'D', CYS: 'C', GLN: 'Q', GLU: 'E',
+  GLY: 'G', HIS: 'H', ILE: 'I', LEU: 'L', LYS: 'K', MET: 'M', PHE: 'F',
+  PRO: 'P', SER: 'S', THR: 'T', TRP: 'W', TYR: 'Y', VAL: 'V', SEC: 'U',
+  PYL: 'O', MSE: 'M', ASX: 'B', GLX: 'Z',
+  DA: 'A', DC: 'C', DG: 'G', DT: 'T', DU: 'U', DI: 'I',
+  A: 'A', C: 'C', G: 'G', U: 'U', T: 'T', I: 'I',
+}
+const NUCLEOTIDES = new Set(['DA', 'DC', 'DG', 'DT', 'DU', 'DI', 'A', 'C', 'G', 'U', 'I'])
+const WATER = new Set(['HOH', 'WAT', 'DOD', 'H2O'])
+
+function oneLetter(comp) {
+  return THREE_TO_ONE[comp] ?? 'X'
+}
+
+const missing = v => v === undefined || v === '.' || v === '?'
+
+// Tokens of a CIF file, quotes and semicolon text fields resolved
+function* cifTokens(text) {
+  const lines = text.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line.startsWith(';')) {
+      const parts = [line.slice(1)]
+      while (++i < lines.length && !lines[i].startsWith(';')) {
+        parts.push(lines[i])
+      }
+      yield { value: parts.join('\n').trim(), quoted: true }
+      continue
+    }
+    let j = 0
+    const n = line.length
+    while (j < n) {
+      const c = line[j]
+      if (c === ' ' || c === '\t') {
+        j++
+      } else if (c === '#') {
+        break
+      } else if (c === "'" || c === '"') {
+        let k = j + 1
+        while (k < n && !(line[k] === c && (k + 1 === n || /\s/.test(line[k + 1])))) {
+          k++
+        }
+        yield { value: line.slice(j + 1, k), quoted: true }
+        j = k + 1
+      } else {
+        let k = j
+        while (k < n && line[k] !== ' ' && line[k] !== '\t') {
+          k++
+        }
+        yield { value: line.slice(j, k), quoted: false }
+        j = k
+      }
+    }
+  }
+}
+
+// The categories of a CIF file's first data block, each a table of columns
+function parseCif(text) {
+  const cats = {}
+  const column = name => {
+    const dot = name.indexOf('.')
+    const cat = name.slice(1, dot)
+    const field = name.slice(dot + 1)
+    cats[cat] ??= {}
+    cats[cat][field] ??= []
+    return cats[cat][field]
+  }
+  const tokens = cifTokens(text)
+  let blocks = 0
+  let pending = tokens.next()
+  const keyword = t => !t.quoted && (t.value.startsWith('_') || t.value === 'loop_' || t.value.startsWith('data_'))
+  while (!pending.done) {
+    const t = pending.value
+    if (!t.quoted && t.value.startsWith('data_')) {
+      if (++blocks > 1) {
+        break
+      }
+      pending = tokens.next()
+    } else if (!t.quoted && t.value === 'loop_') {
+      const cols = []
+      pending = tokens.next()
+      while (!pending.done && !pending.value.quoted && pending.value.value.startsWith('_')) {
+        cols.push(column(pending.value.value))
+        pending = tokens.next()
+      }
+      let k = 0
+      while (!pending.done && !keyword(pending.value)) {
+        cols[k % cols.length].push(pending.value.value)
+        k++
+        pending = tokens.next()
+      }
+    } else if (!t.quoted && t.value.startsWith('_')) {
+      const col = column(t.value)
+      pending = tokens.next()
+      if (!pending.done) {
+        col.push(pending.value.value)
+        pending = tokens.next()
+      }
+    } else {
+      pending = tokens.next()
+    }
+  }
+  return cats
+}
+
+function residueTable() {
+  return {
+    chain: [], labelAsym: [], entity: [], labelSeqId: [], authSeqId: [],
+    insCode: [], compId: [], x: [], y: [], z: [], b: [], polymer: [],
+  }
+}
+
+// Groups atoms into residues, one point each
+function collectResidues(atoms) {
+  const byKey = new Map()
+  for (const a of atoms) {
+    let r = byKey.get(a.key)
+    if (!r) {
+      r = { ...a, atoms: [] }
+      byKey.set(a.key, r)
+    }
+    r.atoms.push(a)
+  }
+  const out = residueTable()
+  for (const r of byKey.values()) {
+    const nucleic = NUCLEOTIDES.has(r.compId)
+    const anchor = r.polymer
+      ? r.atoms.find(a => a.atom === (nucleic ? "C4'" : 'CA'))
+      : undefined
+    const pts = anchor ? [anchor] : r.atoms
+    const mean = f => pts.reduce((s, a) => s + a[f], 0) / pts.length
+    const ca = r.atoms.find(a => a.atom === 'CA') ?? r.atoms[0]
+    out.chain.push(r.chain)
+    out.labelAsym.push(r.labelAsym)
+    out.entity.push(r.entity)
+    out.labelSeqId.push(r.labelSeqId)
+    out.authSeqId.push(r.authSeqId)
+    out.insCode.push(r.insCode)
+    out.compId.push(r.compId)
+    out.x.push(mean('x'))
+    out.y.push(mean('y'))
+    out.z.push(mean('z'))
+    out.b.push(ca.b)
+    out.polymer.push(r.polymer)
+  }
+  return out
+}
+
+function readCif(text) {
+  const cats = parseCif(text)
+  const site = cats.atom_site
+  if (!site?.Cartn_x) {
+    throw new Error('the file has no atom_site coordinates')
+  }
+  const get = (f, i) => site[f]?.[i]
+  const firstModel = get('pdbx_PDB_model_num', 0)
+  const atoms = []
+  const altSeen = new Map()
+  for (let i = 0; i < site.Cartn_x.length; i++) {
+    if (firstModel !== undefined && get('pdbx_PDB_model_num', i) !== firstModel) {
+      continue
+    }
+    const compId = get('label_comp_id', i) ?? get('auth_comp_id', i)
+    if (WATER.has(compId)) {
+      continue
+    }
+    const labelAsym = get('label_asym_id', i)
+    const seq = get('label_seq_id', i)
+    const polymer = !missing(seq)
+    const authSeqId = Number(get('auth_seq_id', i) ?? seq)
+    const insCode = missing(get('pdbx_PDB_ins_code', i)) ? '' : get('pdbx_PDB_ins_code', i)
+    const key = polymer
+      ? `${labelAsym}|${seq}`
+      : `${labelAsym}|${authSeqId}${insCode}|${compId}`
+    const alt = get('label_alt_id', i)
+    if (!missing(alt)) {
+      const first = altSeen.get(key) ?? alt
+      altSeen.set(key, first)
+      if (alt !== first) {
+        continue
+      }
+    }
+    atoms.push({
+      key,
+      chain: missing(get('auth_asym_id', i)) ? labelAsym : get('auth_asym_id', i),
+      labelAsym,
+      entity: get('label_entity_id', i),
+      labelSeqId: polymer ? Number(seq) : null,
+      authSeqId,
+      insCode,
+      compId,
+      atom: get('label_atom_id', i) ?? get('auth_atom_id', i),
+      x: Number(site.Cartn_x[i]),
+      y: Number(site.Cartn_y[i]),
+      z: Number(site.Cartn_z[i]),
+      b: Number(get('B_iso_or_equiv', i) ?? NaN),
+      polymer,
+    })
+  }
+  const residues = collectResidues(atoms)
+
+  const poly = cats.entity_poly ?? {}
+  const polySeq = cats.entity_poly_seq ?? {}
+  const ids = poly.entity_id ?? [...new Set(residues.entity.filter((e, i) => residues.polymer[i]))]
+  const uniProt = uniProtReferences(cats)
+  const entities = ids.map((entityId, k) => {
+    const seqIds = []
+    const letters = []
+    const seen = new Set()
+    if (polySeq.entity_id) {
+      polySeq.entity_id.forEach((e, i) => {
+        const num = Number(polySeq.num[i])
+        if (e === entityId && !seen.has(num)) {
+          seen.add(num)
+          seqIds.push(num)
+          letters.push(oneLetter(polySeq.mon_id[i]))
+        }
+      })
+    } else {
+      residues.entity.forEach((e, i) => {
+        const num = residues.labelSeqId[i]
+        if (e === entityId && residues.polymer[i] && !seen.has(num)) {
+          seen.add(num)
+          seqIds.push(num)
+          letters.push(oneLetter(residues.compId[i]))
+        }
+      })
+    }
+    const strands = poly.pdbx_strand_id?.[k]
+    const chains = strands
+      ? strands.split(',').map(s => s.trim())
+      : [...new Set(residues.chain.filter((c, i) => residues.entity[i] === entityId))]
+    const type = poly.type?.[k] ?? ''
+    const ref = uniProt[entityId]
+    return {
+      entityId,
+      seq: letters.join(''),
+      seqIds,
+      chains,
+      nucleicAcid: type
+        ? /nucleotide/i.test(type)
+        : residues.compId.some((c, i) => residues.entity[i] === entityId && NUCLEOTIDES.has(c)),
+      ...(ref && ref.end - ref.start + 1 === letters.length
+        ? { uniProt: { accession: ref.accession, start: ref.start } }
+        : {}),
+    }
+  })
+  const title = cats.struct?.title?.[0] ?? cats.entry?.id?.[0] ?? ''
+  return {
+    format: 'mmcif',
+    id: cats.entry?.id?.[0] ?? '',
+    title: missing(title) ? '' : title,
+    // a ModelCIF file states its B-factor column holds pLDDT
+    plddt: Boolean(cats.ma_qa_metric_local || cats.ma_qa_metric_global),
+    entities,
+    residues,
+  }
+}
+
+function uniProtReferences(cats) {
+  const ref = cats.ma_target_ref_db_details
+  const out = {}
+  if (!ref?.target_entity_id) {
+    return out
+  }
+  ref.target_entity_id.forEach((e, i) => {
+    if (ref.db_name?.[i] === 'UNP' || ref.db_name?.[i] === 'UniProt') {
+      out[e] = {
+        accession: ref.db_accession[i],
+        start: Number(ref.seq_db_align_begin?.[i]),
+        end: Number(ref.seq_db_align_end?.[i]),
+      }
+    }
+  })
+  return out
+}
+
+function readPdb(text) {
+  const atoms = []
+  let models = 0
+  const altSeen = new Map()
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('MODEL')) {
+      models++
+    }
+    if (line.startsWith('ENDMDL') && models >= 1) {
+      break
+    }
+    const record = line.slice(0, 6)
+    if (record !== 'ATOM  ' && record !== 'HETATM') {
+      continue
+    }
+    const compId = line.slice(17, 20).trim()
+    if (WATER.has(compId)) {
+      continue
+    }
+    const chain = line.slice(21, 22).trim() || 'A'
+    const authSeqId = Number(line.slice(22, 26))
+    const insCode = line.slice(26, 27).trim()
+    const polymer = record === 'ATOM  ' || compId === 'MSE'
+    const key = `${chain}|${authSeqId}${insCode}|${compId}`
+    const alt = line.slice(16, 17).trim()
+    if (alt) {
+      const first = altSeen.get(key) ?? alt
+      altSeen.set(key, first)
+      if (alt !== first) {
+        continue
+      }
+    }
+    atoms.push({
+      key,
+      chain,
+      labelAsym: chain,
+      entity: null,
+      labelSeqId: polymer ? authSeqId : null,
+      authSeqId,
+      insCode,
+      compId,
+      atom: line.slice(12, 16).trim(),
+      x: Number(line.slice(30, 38)),
+      y: Number(line.slice(38, 46)),
+      z: Number(line.slice(46, 54)),
+      b: Number(line.slice(60, 66)),
+      polymer,
+    })
+  }
+  if (!atoms.length) {
+    throw new Error('the file has no ATOM or HETATM records')
+  }
+  const residues = collectResidues(atoms)
+  // one entity per distinct chain sequence, as Mol* groups a PDB file's chains
+  const byChain = new Map()
+  residues.chain.forEach((c, i) => {
+    if (!residues.polymer[i]) {
+      return
+    }
+    const r = byChain.get(c) ?? { seqIds: [], letters: [], comps: [] }
+    r.seqIds.push(residues.labelSeqId[i])
+    r.letters.push(oneLetter(residues.compId[i]))
+    r.comps.push(residues.compId[i])
+    byChain.set(c, r)
+  })
+  const bySeq = new Map()
+  for (const [chain, r] of byChain) {
+    const seq = r.letters.join('')
+    const e = bySeq.get(seq)
+    if (e) {
+      e.chains.push(chain)
+    } else {
+      bySeq.set(seq, {
+        entityId: String(bySeq.size + 1),
+        seq,
+        seqIds: r.seqIds,
+        chains: [chain],
+        nucleicAcid: r.comps.every(c => NUCLEOTIDES.has(c)),
+      })
+    }
+  }
+  const entities = [...bySeq.values()]
+  const entityOf = new Map(entities.flatMap(e => e.chains.map(c => [c, e.entityId])))
+  residues.entity = residues.chain.map(c => entityOf.get(c) ?? null)
+  const header = text.match(/^HEADER.{56}(\w{4})/m)
+  return {
+    format: 'pdb',
+    id: header?.[1] ?? '',
+    title: '',
+    plddt: false,
+    entities,
+    residues,
+  }
+}
+
+export function readStructure(text) {
+  return /^(data_|#|loop_|_)/m.test(text.trimStart().slice(0, 200)) &&
+    !/^(ATOM  |HETATM|HEADER)/m.test(text.slice(0, 2000))
+    ? readCif(text)
+    : readPdb(text)
+}

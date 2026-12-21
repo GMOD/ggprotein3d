@@ -1,0 +1,9 @@
+minimumReleaseAge: 4320
+# g2p_mapper and p2s_mapper are ours; take each release the day it comes out
+minimumReleaseAgeExclude:
+  - 'g2p_mapper'
+  - 'p2s_mapper'
+allowBuilds:
+  esbuild: true
+  # its Chrome comes from `pnpm exec puppeteer browsers install chrome`
+  puppeteer: false

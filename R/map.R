@@ -1,0 +1,129 @@
+#' Map a protein sequence onto a structure
+#'
+#' Finds the chain of `structure` that is `protein` and aligns the two, by
+#' p2s_mapper's rules: an exact match wins outright, else the polymer entity
+#' with the highest identity over the shorter sequence, DNA and RNA never
+#' taken. Tags, linkers and missing loops of a construct map to nothing.
+#'
+#' @param structure A [read_structure()] structure.
+#' @param protein The protein, one letter per residue: a string, a
+#'   `Biostrings::AAString`, or `NULL` for the sequence of the structure's
+#'   first protein entity. A trailing stop `*` is ignored.
+#' @param chain Optional author chain id to map to, in place of the chain the
+#'   alignment would pick.
+#' @param algorithm `"smith_waterman"` (local, the default) or
+#'   `"needleman_wunsch"` (global).
+#' @return A `protein_mapping`: a list with `entity`, `chains` (every author
+#'   chain of the mapped entity), `protein`, `quality` (identity, coverage),
+#'   `description`, `low_similarity` (`TRUE` when the match may be chance),
+#'   `alignment` (the two aligned strings) and `positions`, a data frame with a
+#'   row per aligned residue: `protein_pos` (1-based), `structure_pos`
+#'   (1-based in the entity's sequence), `label_seq_id` and `residue` (author
+#'   number, `NA` for a residue the model does not resolve), and the
+#'   `structure` it maps.
+#' @export
+#' @examples
+#' s <- read_structure(system.file("extdata", "1TUP.cif.gz", package = "ggprotein3d"))
+#' p53 <- readLines(system.file("extdata", "P04637.fasta", package = "ggprotein3d"))[-1]
+#' m <- map_protein(s, paste(p53, collapse = ""))
+#' m
+#' head(m$positions)
+map_protein <- function(structure, protein = NULL, chain = NULL,
+                        algorithm = c("smith_waterman", "needleman_wunsch")) {
+  stopifnot(inherits(structure, "protein_structure"))
+  algorithm <- match.arg(algorithm)
+  ents <- structure$entities
+  if (is.null(protein)) {
+    first <- which(!ents$nucleic_acid)[1]
+    if (is.na(first)) stop("the structure has no protein entity", call. = FALSE)
+    protein <- ents$sequence[first]
+  }
+  protein <- toupper(gsub("\\s", "", as.character(protein)))
+  if (!is.null(chain)) {
+    k <- which(vapply(ents$chains, function(cs) chain %in% cs, NA))
+    if (!length(k)) stop("the structure has no chain ", chain, call. = FALSE)
+    out <- js_call("alignEntity", list(
+      protein = protein, seq = ents$sequence[k], algorithm = algorithm
+    ))
+    if (!is.null(out)) out$index <- k - 1
+  } else {
+    cands <- lapply(seq_len(nrow(ents)), function(i) {
+      list(seq = ents$sequence[i], nucleicAcid = ents$nucleic_acid[i])
+    })
+    out <- js_call("chooseEntity", list(
+      protein = protein, entities = cands, algorithm = algorithm
+    ))
+  }
+  if (is.null(out)) {
+    stop("the protein aligns to no protein chain of the structure", call. = FALSE)
+  }
+  k <- out$index + 1
+  seq_ids <- ents$seq_ids[[k]]
+  chains <- ents$chains[[k]]
+  first_chain <- if (!is.null(chain)) chain else chains[1]
+  struct_pos <- as.integer(out$pairs$structure) + 1L
+  positions <- data.frame(
+    protein_pos = as.integer(out$pairs$transcript) + 1L,
+    structure_pos = struct_pos,
+    label_seq_id = seq_ids[struct_pos]
+  )
+  res <- structure$residues
+  on_chain <- res[res$chain == first_chain & res$polymer, ]
+  positions$residue <- on_chain$residue[match(positions$label_seq_id, on_chain$label_seq_id)]
+  positions$aa <- substring(protein, positions$protein_pos, positions$protein_pos)
+  positions <- positions[order(positions$protein_pos), ]
+  rownames(positions) <- NULL
+  structure(
+    list(
+      entity = ents$entity[k], chains = chains, chain = first_chain,
+      protein = protein, algorithm = algorithm,
+      quality = out$quality, description = out$description,
+      low_similarity = isTRUE(out$lowSimilarity),
+      alignment = c(protein = out$transcriptAligned, structure = out$structureAligned),
+      positions = positions, structure = structure
+    ),
+    class = "protein_mapping"
+  )
+}
+
+#' @export
+print.protein_mapping <- function(x, ...) {
+  cat(sprintf(
+    "<protein_mapping> entity %s (chain%s %s): %s\n",
+    x$entity, if (length(x$chains) > 1) "s" else "",
+    paste(x$chains, collapse = ","), x$description
+  ))
+  if (x$low_similarity) cat("  low similarity: the match may be chance\n")
+  rng <- range(x$positions$protein_pos)
+  cat(sprintf("  protein residues %d-%d of %d\n", rng[1], rng[2], nchar(x$protein)))
+  invisible(x)
+}
+
+#' Convert positions between protein and structure
+#'
+#' @param mapping A [map_protein()] mapping.
+#' @param protein_pos 1-based protein positions.
+#' @param residue Author residue numbers on `chain`.
+#' @param chain Author chain id; the mapping's first chain by default.
+#' @return `protein_to_residue()`: a data frame with `protein_pos`, `chain`,
+#'   `residue`, `label_seq_id`, `NA` where the structure has no residue for
+#'   the position. `residue_to_protein()`: the protein positions, `NA` for a
+#'   residue outside the alignment.
+#' @export
+protein_to_residue <- function(mapping, protein_pos, chain = mapping$chain) {
+  pos <- mapping$positions
+  hit <- match(protein_pos, pos$protein_pos)
+  data.frame(
+    protein_pos = as.integer(protein_pos),
+    chain = chain,
+    residue = pos$residue[hit],
+    label_seq_id = pos$label_seq_id[hit]
+  )
+}
+
+#' @rdname protein_to_residue
+#' @export
+residue_to_protein <- function(mapping, residue) {
+  pos <- mapping$positions
+  pos$protein_pos[match(residue, pos$residue)]
+}

@@ -1,0 +1,106 @@
+library(ggplot2)
+
+spec_of <- function(p, ...) protein3d_spec(p, ...)
+
+test_that("a plugin field colours through the plugin's own field", {
+  sp <- spec_of(ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_viridis_c(name = "pLDDT", limits = c(0, 100)))
+  col <- sp$encoding$color
+  expect_equal(col$field, "plddt")
+  expect_equal(col$scale$type, "linear")
+  expect_equal(c(col$scale$domainMin, col$scale$domainMax), c(0, 100))
+  expect_length(col$scale$range, 9)
+  expect_equal(col$scale$range[[1]], "#440154")
+  expect_equal(col$legend$title, "pLDDT")
+  expect_null(sp$transform)
+  expect_equal(sp$structures[[1]]$url, af_url)
+})
+
+test_that("a discrete scale becomes an ordinal scale with its colours", {
+  sp <- spec_of(ggprotein(tup()) + geom_backbone(aes(colour = chain)) +
+    scale_colour_manual(values = c(A = "red", B = "green", C = "blue", E = "grey", F = "grey"),
+      labels = c(A = "p53 A", B = "p53 B", C = "p53 C", E = "DNA", F = "DNA")))
+  s <- sp$encoding$color$scale
+  expect_equal(sp$encoding$color$field, "chain")
+  expect_equal(s$type, "ordinal")
+  expect_equal(unlist(s$domain), c("A", "B", "C", "E", "F"))
+  expect_equal(unlist(s$range), c("#FF0000", "#00FF00", "#0000FF", "#BEBEBE", "#BEBEBE"))
+  expect_equal(unlist(s$names), c("p53 A", "p53 B", "p53 C", "DNA", "DNA"))
+})
+
+test_that("a column of the user's goes over as a lookup by protein position", {
+  m <- map_protein(tup(), p53())
+  score <- data.frame(protein_pos = 1:393, score = (1:393) / 393)
+  sp <- spec_of(ggprotein(m) +
+    geom_backbone(aes(colour = score), data = function(d) merge(d, score, all.x = TRUE)) +
+    scale_colour_binned(breaks = c(0.25, 0.5, 0.75)))
+  t <- sp$transform[[1]]
+  expect_equal(t$type, "lookup")
+  expect_equal(t$as, "score")
+  # the residues the model resolves on the mapped chain
+  pos <- as.integer(names(t$from$values))
+  expect_true(all(pos >= 94 & pos <= 312))
+  expect_true(248 %in% pos)
+  expect_equal(t$from$values[["248"]], 248 / 393)
+  s <- sp$encoding$color$scale
+  expect_equal(s$type, "threshold")
+  expect_equal(unlist(s$domain), c(0.25, 0.5, 0.75))
+  expect_length(s$range, 4)
+  expect_equal(sp$structures[[1]]$userProvidedTranscriptSequence, p53())
+  expect_equal(sp$structures[[1]]$mappedEntityId, "3")
+})
+
+test_that("a local file travels inside the spec", {
+  sp <- spec_of(ggprotein(tup()) + geom_backbone())
+  expect_match(sp$structures[[1]]$data, "^data_1TUP")
+  expect_equal(sp$structures[[1]]$fileName, "1TUP.cif.gz")
+  expect_equal(sp$encoding$color$value, "#7A8BA3")
+})
+
+test_that("residue, label and distance layers become marks and distances", {
+  hot <- data.frame(residue = c(175, 248), kind = c("structural", "contact"))
+  sp <- spec_of(ggprotein(af()) + geom_backbone() +
+    geom_residue(aes(fill = kind), data = hot, size = 6) +
+    scale_fill_manual(values = c(structural = "orange", contact = "#d1007a")) +
+    geom_residue(data = data.frame(residue = 1), mark = "stick") +
+    geom_residue_label(data = hot) +
+    geom_distance("A:175", "A:248"))
+  spheres <- Filter(function(m) identical(m$mark, "sphere"), sp$marks)
+  expect_equal(vapply(spheres, `[[`, "", "site"), c("A:175", "A:248"))
+  expect_equal(spheres[[1]]$encoding$color, list(value = "#FFA500", name = "structural"))
+  expect_equal(spheres[[1]]$encoding$size$value, 2)
+  sticks <- Filter(function(m) identical(m$mark, "stick"), sp$marks)
+  expect_equal(sticks[[1]]$site, "A:1")
+  texts <- Filter(function(m) identical(m$mark, "text"), sp$marks)
+  expect_equal(vapply(texts, function(m) m$encoding$text$value, ""), c("R175", "R248"))
+  expect_equal(sp$distances[[1]][c("a", "b")], list(a = "A:175", b = "A:248"))
+})
+
+test_that("the camera sees what the plot draws", {
+  p <- ggprotein(af(), view = protein_view(turn = 40, tilt = -20))
+  cam <- spec_of(p + geom_backbone())$camera
+  meta <- attr(p$data, "protein3d")
+  pos <- unlist(cam$position)
+  target <- unlist(cam$target)
+  up <- unlist(cam$up)
+  expect_null(names(cam$position))
+  # looking from the eye to the target is looking down the plot's depth axis
+  dir <- (target - pos) / sqrt(sum((target - pos)^2))
+  expect_equal(dir, -meta$view$rotation[3, ], tolerance = 1e-9)
+  expect_equal(up, meta$view$rotation[2, ], tolerance = 1e-9)
+  expect_equal(cam$mode, "orthographic")
+})
+
+test_that("protein3d_url puts the spec in the fragment", {
+  u <- protein3d_url(ggprotein(af()) + geom_backbone(), surface = 0.3)
+  expect_match(u, "^https://jbrowse.org/code/jb2/main/#config=%2Fucsc%2Fhg38%2Fconfig.json&session=spec-")
+  spec <- jsonlite::fromJSON(utils::URLdecode(sub(".*session=spec-", "", u)), simplifyVector = FALSE)
+  expect_equal(spec$views[[1]]$type, "ProteinView")
+  expect_equal(spec$views[[1]]$surface$encoding$opacity$value, 0.3)
+  w <- protein3d(ggprotein(af()) + geom_backbone())
+  expect_s3_class(w, "htmlwidget")
+})
+
+test_that("protein3d refuses a plot that is not a ggprotein", {
+  expect_error(protein3d_spec(ggplot(mtcars)), "ggprotein")
+})

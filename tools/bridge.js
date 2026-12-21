@@ -1,0 +1,81 @@
+// The functions R calls: plain JSON in, plain JSON out, every table columnar
+// so jsonlite reads it straight into a data frame. Positions here are 0-based,
+// as g2p_mapper and p2s_mapper number them; R adds 1 on the way out.
+import {
+  alignTranscriptToEntity,
+  alignmentQuality,
+  chooseMappedEntity,
+  describeAlignmentQuality,
+  isLowSimilarity,
+  makeCoordinateMapper,
+  structureAlignedSeq,
+  transcriptAlignedSeq,
+} from 'p2s_mapper'
+import { genomeToTranscriptSeqMapping } from 'g2p_mapper'
+
+import { readStructure } from './structure.js'
+
+function json(fn) {
+  return (...args) => JSON.stringify(fn(...args.map(a => JSON.parse(a))))
+}
+
+function described(selection, index) {
+  if (!selection) {
+    return null
+  }
+  const { alignment } = selection
+  const quality = alignmentQuality(alignment)
+  const { maps } = makeCoordinateMapper(alignment)
+  const transcript = []
+  const structure = []
+  for (const [t, s] of Object.entries(maps.transcriptSeqToStructureSeqPosition)) {
+    transcript.push(Number(t))
+    structure.push(s)
+  }
+  return {
+    index,
+    matches: selection.matches,
+    explained: selection.explained,
+    score: selection.score,
+    quality,
+    description: describeAlignmentQuality(quality),
+    lowSimilarity: isLowSimilarity(quality),
+    transcriptAligned: transcriptAlignedSeq(alignment),
+    structureAligned: structureAlignedSeq(alignment),
+    pairs: { transcript, structure },
+  }
+}
+
+globalThis.ggprotein3d = {
+  readStructure: json(({ text }) => readStructure(text)),
+
+  // the polymer entity of a structure the protein is, by p2s_mapper's rules
+  chooseEntity: json(({ protein, entities, algorithm }) => {
+    const picked = chooseMappedEntity(protein, entities, algorithm)
+    return picked ? described(picked, picked.index) : null
+  }),
+
+  // a chain the caller chose, aligned without the choice
+  alignEntity: json(({ protein, seq, algorithm }) =>
+    described(alignTranscriptToEntity(protein, seq, algorithm), 0),
+  ),
+
+  // each codon of a transcript, by protein position, in transcription order
+  codons: json(({ feature, partialCodon }) => {
+    const { p2gCodon, refName, strand } = genomeToTranscriptSeqMapping(
+      feature,
+      { partialCodon },
+    )
+    const protein = []
+    const base = []
+    const genome = []
+    for (const [p, positions] of Object.entries(p2gCodon)) {
+      positions.forEach((g, i) => {
+        protein.push(Number(p))
+        base.push(i)
+        genome.push(g)
+      })
+    }
+    return { refName, strand, codons: { protein, base, genome } }
+  }),
+}

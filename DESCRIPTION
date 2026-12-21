@@ -1,0 +1,36 @@
+Package: ggprotein3d
+Title: Genome, Protein and Structure Coordinates, Drawn with 'ggplot2'
+Version: 0.1.0
+Authors@R: person("Colin", "Diesh", role = c("aut", "cre"),
+    email = "colin.diesh@gmail.com")
+Description: Maps genome positions to protein residues and protein residues
+    to the residues of a 3D structure, with the 'g2p_mapper' and
+    'p2s_mapper' JavaScript libraries of the 'JBrowse' protein3d plugin, run
+    in 'V8'. Picks the chain of a structure that is a protein, aligns the
+    two, and numbers residues as 'Mol*' does. Draws structures as 'ggplot2'
+    figures, and compiles the same plot to a protein3d view of the
+    structure in 'Mol*', its scales, marks and camera carried over.
+License: MIT + file LICENSE
+URL: https://github.com/GMOD/ggprotein3d
+BugReports: https://github.com/GMOD/ggprotein3d/issues
+Depends:
+    R (>= 4.1.0)
+Imports:
+    curl,
+    ggplot2 (>= 3.5.0),
+    grid,
+    htmlwidgets,
+    jsonlite,
+    rlang,
+    stats,
+    utils,
+    V8
+Suggests:
+    Biostrings,
+    GenomicRanges,
+    S4Vectors,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 8.0.0

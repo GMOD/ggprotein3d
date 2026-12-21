@@ -1,0 +1,16 @@
+(^|/)Rplots\.pdf$
+^\.claude$
+^DEVELOPING\.md$
+^\.git$
+^\.github$
+^man/figures/.*\.R$
+^node_modules$
+^package\.json$
+^_pkgdown\.yml$
+^pnpm-lock\.yaml$
+^pnpm-workspace\.yaml$
+^.*\.Rproj$
+^\.Rproj\.user$
+^site$
+^tools$
+^vignettes/articles$

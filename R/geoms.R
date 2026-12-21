@@ -1,0 +1,410 @@
+#' A structure's backbone as a shaded tube
+#'
+#' Draws each polymer chain as a smooth tube through its residues' points,
+#' outlined, farther parts thinner and fogged and nearer parts drawn over
+#' them. Each stretch of tube takes the aesthetics of its residue, so
+#' `colour` maps any residue column: `plddt`, `chain`, or a column joined on.
+#' A chain breaks where residues are missing from the model.
+#'
+#' @inheritParams ggplot2::geom_path
+#' @param smooth Points the tube is drawn through per residue.
+#' @param outline Color of the tube's outline; `NA` for none.
+#' @param outline_width Width the outline adds to the tube, in mm.
+#' @param fog How far the back of the structure fades toward `background`,
+#'   0 to 1.
+#' @param background The color fog fades toward.
+#' @param taper How much thinner the back is than the front, 0 to 1.
+#' @param slices Depth slices the tube is drawn in, back to front; within one,
+#'   every outline is drawn under every fill, so more slices outline crossings
+#'   more finely and fewer join a stretch's pieces more smoothly.
+#' @section Aesthetics: `x`, `y`, `depth`, `chain` and `seq`, which
+#'   [ggprotein()] maps, and `colour`, `linewidth`, `alpha`.
+#' @export
+geom_backbone <- function(mapping = NULL, data = NULL, ..., smooth = 4,
+                          outline = "grey15", outline_width = 0.5, fog = 0.55,
+                          background = "white", taper = 0.45, slices = 40,
+                          na.rm = FALSE, inherit.aes = TRUE) {
+  ggplot2::layer(
+    stat = StatBackbone, geom = GeomBackbone, data = data, mapping = mapping,
+    position = "identity", show.legend = NA, inherit.aes = inherit.aes,
+    params = list(
+      smooth = smooth, outline = outline, outline_width = outline_width,
+      fog = fog, background = background, taper = taper, slices = slices,
+      na.rm = na.rm, ...
+    )
+  )
+}
+
+# A chain breaks where its numbering skips a residue, which a missing
+# residue of an mmCIF file always does, or where the next residue is farther
+# than a nucleotide's step, the longer of a polymer's two, from the last
+MAX_STEP <- 8.5
+
+catmull_rom <- function(p, k) {
+  n <- nrow(p)
+  if (n < 2) return(list(points = p, owner = 1L))
+  idx <- function(i) pmin(pmax(i, 1), n)
+  t <- seq(0, 1, length.out = k + 1)[-(k + 1)]
+  out <- vector("list", n - 1)
+  own <- vector("list", n - 1)
+  for (i in seq_len(n - 1)) {
+    p0 <- p[idx(i - 1), ]
+    p1 <- p[i, ]
+    p2 <- p[i + 1, ]
+    p3 <- p[idx(i + 2), ]
+    out[[i]] <- t(vapply(t, function(u) {
+      0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u^2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * u^3)
+    }, numeric(ncol(p))))
+    own[[i]] <- ifelse(t < 0.5, i, i + 1L)
+  }
+  list(points = rbind(do.call(rbind, out), p[n, ]), owner = c(unlist(own), n))
+}
+
+backbone_runs <- function(data) {
+  data <- data[order(data$chain, data$seq), ]
+  step <- c(Inf, sqrt(diff(data$x)^2 + diff(data$y)^2 + diff(data$z3)^2))
+  gap <- c(TRUE, diff(data$seq) != 1 | data$chain[-1] != data$chain[-nrow(data)])
+  data$run <- cumsum(gap | step > MAX_STEP)
+  data
+}
+
+#' @rdname geom_backbone
+#' @format NULL
+#' @usage NULL
+#' @export
+StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
+  # seq is NA on a ligand, which the stat leaves out without a warning
+  required_aes = c("x", "y", "depth", "chain"),
+  optional_aes = "seq",
+  dropped_aes = c("chain", "seq"),
+  compute_panel = function(data, scales, smooth = 4) {
+    if (is.null(data$seq)) stop("geom_backbone() needs the seq aesthetic, which ggprotein() maps", call. = FALSE)
+    data <- data[!is.na(data$seq), , drop = FALSE]
+    if (!nrow(data)) return(data.frame())
+    data$z3 <- data$depth
+    data <- backbone_runs(data)
+    segs <- lapply(split(data, data$run), function(run) {
+      if (nrow(run) < 2) return(NULL)
+      sm <- catmull_rom(as.matrix(run[, c("x", "y", "depth")]), smooth)
+      pts <- sm$points
+      n <- nrow(pts)
+      seg <- run[sm$owner[-n], setdiff(names(run), c("x", "y", "depth")), drop = FALSE]
+      seg$x <- pts[-n, 1]
+      seg$y <- pts[-n, 2]
+      seg$xend <- pts[-1, 1]
+      seg$yend <- pts[-1, 2]
+      seg$depth <- (pts[-n, 3] + pts[-1, 3]) / 2
+      seg
+    })
+    out <- do.call(rbind, segs)
+    if (is.null(out)) return(data.frame())
+    out$z3 <- NULL
+    out$run <- NULL
+    out
+  }
+)
+
+mix_colour <- function(col, toward, amount) {
+  a <- grDevices::col2rgb(col, alpha = TRUE)
+  b <- grDevices::col2rgb(toward)
+  amount <- rep_len(pmin(pmax(amount, 0), 1), ncol(a))
+  m <- a[1:3, , drop = FALSE] * rep(1 - amount, each = 3) + b[, rep(1, ncol(a))] * rep(amount, each = 3)
+  grDevices::rgb(m[1, ], m[2, ], m[3, ], a[4, ], maxColorValue = 255)
+}
+
+#' @rdname geom_backbone
+#' @format NULL
+#' @usage NULL
+#' @export
+GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
+  required_aes = c("x", "y", "xend", "yend"),
+  default_aes = ggplot2::aes(colour = "#7a8ba3", linewidth = 1.6, alpha = NA, depth = 0, cue = 1),
+  draw_key = function(data, params, size) {
+    lwd <- (data$linewidth %||% 1.6) * ggplot2::.pt
+    edge <- params$outline %||% "grey15"
+    y <- grid::unit(0.5, "npc")
+    x0 <- grid::unit(0.15, "npc")
+    x1 <- grid::unit(0.85, "npc")
+    grid::gList(
+      if (!is.na(edge)) grid::segmentsGrob(x0, y, x1, y, gp = grid::gpar(col = edge, lwd = lwd + (params$outline_width %||% 0.5) * 2 * ggplot2::.pt, lineend = "round")),
+      grid::segmentsGrob(x0, y, x1, y, gp = grid::gpar(col = ggplot2::alpha(data$colour, data$alpha), lwd = lwd, lineend = "round"))
+    )
+  },
+  draw_panel = function(data, panel_params, coord, outline = "grey15",
+                        outline_width = 0.5, fog = 0.55, background = "white",
+                        taper = 0.45, smooth = 4, slices = 40) {
+    if (!nrow(data)) return(grid::nullGrob())
+    data <- coord$transform(data, panel_params)
+    data <- data[order(data$depth), ]
+    d <- data$cue
+    width <- data$linewidth * (1 - taper * (1 - d)) * ggplot2::.pt
+    col <- mix_colour(ggplot2::alpha(data$colour, data$alpha), background, fog * (1 - d))
+    n <- nrow(data)
+    if (is.na(outline)) {
+      return(grid::segmentsGrob(
+        data$x, data$y, data$xend, data$yend, default.units = "native",
+        gp = grid::gpar(col = col, lwd = width, lineend = "round")
+      ))
+    }
+    edge <- mix_colour(rep(outline, n), background, fog * (1 - d))
+    # far to near in thin slices of depth, each slice's outlines under its
+    # fills: a near stretch covers the outline of what passes behind it, and
+    # the pieces of one stretch, which share a slice, draw as one tube rather
+    # than ringed at every piece
+    slice <- pmin(floor(d * slices), slices - 1)
+    o <- order(c(slice, slice), rep(c(0, 1), each = n), c(seq_len(n), seq_len(n)))
+    k <- c(seq_len(n), seq_len(n))[o]
+    is_fill <- rep(c(FALSE, TRUE), each = n)[o]
+    grid::segmentsGrob(
+      data$x[k], data$y[k], data$xend[k], data$yend[k], default.units = "native",
+      gp = grid::gpar(
+        col = ifelse(is_fill, col[k], edge[k]),
+        lwd = ifelse(is_fill, width[k], width[k] + outline_width * 2 * ggplot2::.pt),
+        lineend = "round"
+      )
+    )
+  }
+)
+
+#' Residues drawn as spheres
+#'
+#' Marks residues as shaded spheres, the nearer larger. `data` picks which:
+#' - a data frame of residues to mark, joined to the structure's residues by
+#'   whichever of `chain`, `residue` (author number) and `protein_pos` it has;
+#'   without `chain`, the mapped chain. Its other columns can map aesthetics
+#' - a function or formula of the residue table, such as
+#'   `~ subset(.x, plddt < 50)`
+#' - `NULL`, every residue
+#'
+#' A sphere's color is its `fill`, as a filled point's is, so residues take a
+#' scale of their own beside the backbone's `colour`.
+#'
+#' In [protein3d()] each residue becomes a sphere mark (or a stick mark with
+#' `mark = "stick"`) in its color, named in the view's key by its discrete
+#' fill value.
+#'
+#' @inheritParams ggplot2::geom_point
+#' @param mark The mark [protein3d()] draws: `"sphere"` or `"stick"`.
+#' @param shine Strength of the sphere's highlight, 0 for flat discs.
+#' @export
+geom_residue <- function(mapping = NULL, data = NULL, ..., mark = c("sphere", "stick"),
+                         shine = 0.6, na.rm = FALSE, show.legend = NA,
+                         inherit.aes = TRUE) {
+  mark <- match.arg(mark)
+  ggplot2::layer(
+    stat = "identity", geom = GeomResidue, data = residue_join(data),
+    mapping = with_site(mapping), position = "identity",
+    show.legend = show.legend, inherit.aes = inherit.aes,
+    params = list(mark = mark, shine = shine, na.rm = na.rm, ...)
+  )
+}
+
+with_site <- function(mapping) {
+  site <- ggplot2::aes(site = .data$.site, label_default = .data$.label)
+  if (is.null(mapping)) return(site)
+  utils::modifyList(site, mapping)
+}
+
+# Turns a table of residues into a layer data function joining it to the
+# plot's residues
+residue_join <- function(data) {
+  if (is.null(data)) {
+    return(function(d) add_site(d))
+  }
+  if (is.function(data) || rlang::is_formula(data)) {
+    f <- if (rlang::is_formula(data)) rlang::as_function(data) else data
+    return(function(d) add_site(f(d)))
+  }
+  data <- as.data.frame(data)
+  if ("site" %in% names(data)) {
+    parts <- parse_sites(data$site)
+    data$chain <- parts$chain
+    data$residue <- parts$residue
+  }
+  keys <- intersect(c("chain", "residue", "protein_pos"), names(data))
+  if (!length(keys)) {
+    stop("residue data needs a chain, residue, protein_pos or site column", call. = FALSE)
+  }
+  function(d) {
+    if (!"chain" %in% keys) {
+      meta <- attr(d, "protein3d")
+      main <- meta$mapping$chain
+      if ("protein_pos" %in% keys || !is.null(main)) {
+        d <- d[d$chain %in% (main %||% d$chain), , drop = FALSE]
+      }
+    }
+    if ("protein_pos" %in% keys && !"protein_pos" %in% names(d)) {
+      stop("protein_pos needs a ggprotein() of a protein mapping", call. = FALSE)
+    }
+    extra <- setdiff(names(data), c(keys, "site"))
+    clash <- intersect(extra, names(d))
+    d <- d[, setdiff(names(d), clash), drop = FALSE]
+    out <- merge(data, d, by = keys, sort = FALSE)
+    if (!nrow(out)) warning("no residue of the data is in the structure", call. = FALSE)
+    add_site(out)
+  }
+}
+
+parse_sites <- function(site) {
+  m <- regmatches(site, regexec("^([^:]+):(-?\\d+)$", site))
+  ok <- lengths(m) == 3
+  if (!all(ok)) {
+    stop("a site is chain:residue, such as A:248; not ", site[!ok][1], call. = FALSE)
+  }
+  data.frame(chain = vapply(m, `[`, "", 2), residue = as.integer(vapply(m, `[`, "", 3)))
+}
+
+add_site <- function(d) {
+  d$.site <- ifelse(
+    d$polymer, paste0(d$chain, ":", d$residue, d$ins_code), d$residue_name
+  )
+  d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue), d$residue_name)
+  d
+}
+
+sphere_grob <- function(x, y, r, fill, edge, shine) {
+  if (!grid::is.unit(x)) x <- grid::unit(x, "native")
+  if (!grid::is.unit(y)) y <- grid::unit(y, "native")
+  base <- grid::circleGrob(x, y, r, gp = grid::gpar(fill = fill, col = edge, lwd = 0.6))
+  if (shine <= 0) return(base)
+  hi <- grid::circleGrob(
+    x - r * 0.3, y + r * 0.3, r * 0.35,
+    gp = grid::gpar(fill = grDevices::adjustcolor("white", shine), col = NA)
+  )
+  grid::gList(base, hi)
+}
+
+#' @rdname geom_residue
+#' @format NULL
+#' @usage NULL
+#' @export
+GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
+  required_aes = c("x", "y"),
+  optional_aes = c("site", "label_default"),
+  non_missing_aes = c("size", "fill"),
+  default_aes = ggplot2::aes(fill = "#d1007a", size = 3, alpha = NA, depth = 0, cue = 1),
+  draw_key = function(data, params, size) {
+    sphere_grob(0.5, 0.5, grid::unit(0.3, "npc"), ggplot2::alpha(data$fill, data$alpha),
+      mix_colour(data$fill, "black", 0.55), params$shine %||% 0.6)
+  },
+  draw_panel = function(data, panel_params, coord, mark = "sphere", shine = 0.6) {
+    if (!nrow(data)) return(grid::nullGrob())
+    data <- coord$transform(data, panel_params)
+    data <- data[order(data$depth), ]
+    r <- grid::unit(data$size * (0.75 + 0.35 * data$cue) / 2, "mm")
+    fill <- ggplot2::alpha(data$fill, data$alpha)
+    edge <- mix_colour(data$fill, "black", 0.55)
+    grobs <- lapply(seq_len(nrow(data)), function(i) {
+      sphere_grob(data$x[i], data$y[i], r[i], fill[i], edge[i], shine)
+    })
+    do.call(grid::grobTree, unlist(grobs, recursive = FALSE))
+  }
+)
+
+#' Residue labels
+#'
+#' Writes a label beside each residue, on a white ground as [protein3d()]'s
+#' text marks are. `data` picks residues as [geom_residue()]'s does, and
+#' `label` defaults to the residue as cited, such as `R248`.
+#'
+#' @inheritParams ggplot2::geom_label
+#' @inheritParams geom_residue
+#' @param nudge_x,nudge_y How far to set the label from its residue, in
+#'   angstroms on the page.
+#' @export
+geom_residue_label <- function(mapping = NULL, data = NULL, ..., nudge_x = 0,
+                               nudge_y = 2.5, na.rm = FALSE,
+                               show.legend = FALSE, inherit.aes = TRUE) {
+  ggplot2::layer(
+    stat = "identity", geom = GeomResidueLabel, data = residue_join(data),
+    mapping = with_site(mapping),
+    position = ggplot2::position_nudge(nudge_x, nudge_y),
+    show.legend = show.legend, inherit.aes = inherit.aes,
+    params = list(na.rm = na.rm, ...)
+  )
+}
+
+#' @rdname geom_residue_label
+#' @format NULL
+#' @usage NULL
+#' @export
+GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
+  required_aes = c("x", "y"),
+  optional_aes = c("site", "label_default"),
+  default_aes = utils::modifyList(
+    ggplot2::GeomLabel$default_aes,
+    ggplot2::aes(fill = "white", colour = "grey10", size = 3.2, label = NA, alpha = 0.85)
+  ),
+  draw_panel = function(self, data, panel_params, coord, ...) {
+    if (!"label" %in% names(data) || all(is.na(data$label))) {
+      data$label <- data$label_default
+    } else {
+      data$label[is.na(data$label)] <- data$label_default[is.na(data$label)]
+    }
+    ggplot2::ggproto_parent(ggplot2::GeomLabel, self)$draw_panel(data, panel_params, coord, ...)
+  }
+)
+
+#' Distances between residues
+#'
+#' Draws a dashed line between two sites of the structure, labelled with
+#' their distance in angstroms between the residues' points (CA atoms). In
+#' [protein3d()] each becomes a distance measurement, which Mol* labels with
+#' the distance between the residues' nearest atoms.
+#'
+#' @param a,b Sites, as `"A:248"` (chain and author residue number), one or
+#'   several each, paired in order.
+#' @param colour,linewidth,linetype The line's look.
+#' @param label Whether to write the distance.
+#' @param size Label text size.
+#' @return A list of layers to add to a plot.
+#' @export
+geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
+                          linetype = "22", label = TRUE, size = 3) {
+  stopifnot(length(a) == length(b))
+  ends <- function(d) {
+    pa <- parse_sites(a)
+    pb <- parse_sites(b)
+    key <- paste(d$chain, d$residue)
+    ia <- match(paste(pa$chain, pa$residue), key)
+    ib <- match(paste(pb$chain, pb$residue), key)
+    if (anyNA(c(ia, ib))) {
+      stop("a distance names a site the structure lacks: ",
+        paste(c(a[is.na(ia)], b[is.na(ib)]), collapse = ", "), call. = FALSE)
+    }
+    dist <- sqrt((d$x[ia] - d$x[ib])^2 + (d$y[ia] - d$y[ib])^2 + (d$z[ia] - d$z[ib])^2)
+    data.frame(
+      px = d$px[ia], py = d$py[ia], pxend = d$px[ib], pyend = d$py[ib],
+      site = paste(a, b, sep = "|"),
+      label = sprintf("%.1f \u00c5", dist)
+    )
+  }
+  layers <- list(ggplot2::layer(
+    stat = "identity", geom = GeomDistance, data = ends,
+    mapping = ggplot2::aes(x = .data$px, y = .data$py, xend = .data$pxend, yend = .data$pyend, site = .data$site),
+    position = "identity", show.legend = FALSE, inherit.aes = FALSE,
+    params = list(colour = colour, linewidth = linewidth, linetype = linetype)
+  ))
+  if (label) {
+    layers[[2]] <- ggplot2::layer(
+      stat = "identity", geom = ggplot2::GeomText,
+      data = function(d) {
+        e <- ends(d)
+        transform(e, mx = (e$px + e$pxend) / 2, my = (e$py + e$pyend) / 2)
+      },
+      mapping = ggplot2::aes(x = .data$mx, y = .data$my, label = .data$label),
+      position = "identity", show.legend = FALSE, inherit.aes = FALSE,
+      params = list(colour = colour, size = size, vjust = -0.4)
+    )
+  }
+  layers
+}
+
+#' @rdname geom_distance
+#' @format NULL
+#' @usage NULL
+#' @export
+GeomDistance <- ggplot2::ggproto("GeomDistance", ggplot2::GeomSegment,
+  optional_aes = "site"
+)
