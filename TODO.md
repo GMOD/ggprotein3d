@@ -6,15 +6,16 @@ from this file and note the change in NEWS.md.
 ## Rendering
 
 - **Gallery figures predate the current cartoon.** The README's ggplot2
-  halves were drawn before helices splined round, residues were drawn in one
-  shape, the fog started 45% back and superposed chains stopped striping;
-  re-run `tools/gallery.R`.
-- **Coincident ribbons where one passes through the other.** Of two ribbons
-  lying on each other, the one in front over each few residues is drawn over
-  the other (`coincident_offset()`), so half a residue of stripes is left
-  where they swap, and a ribbon that is in front along one edge and behind
-  along the other shows whole or not at all. No outline is drawn between two
-  ribbons in one depth slice.
+  halves were drawn before strands lay in their peptide planes and helices on
+  their cylinders, helices splined round, residues were drawn in one shape,
+  the fog started 45% back and superposed chains stopped striping; re-run
+  `tools/gallery.R`.
+- **Two ribbons crossed like scissors.** Of two chains passing through each
+  other, the one in front over each few residues is drawn over the other
+  (`coincident_offset()`), up to a straight cut where they swap. A ribbon in
+  front along one edge and behind along the other shows whole or not at all,
+  where PyMOL's depth buffer draws the line they cross on. No outline is
+  drawn between two ribbons in one depth slice.
 - **Spheres on strands.** `geom_residue()` marks the CA, and a strand's ribbon
   runs down the middle of its pleats, so a sphere can sit about 1 Å off the
   ribbon. PyMOL does the same unless flat sheets are turned off.

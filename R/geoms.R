@@ -7,15 +7,17 @@
 #' any residue column: `plddt`, `chain`, or a column joined on. A chain
 #' breaks where residues are missing from the model.
 #'
-#' A ribbon is a flat band with a thickness, turned across the line from each
-#' residue's CA to its carbonyl O, as PyMOL and Mol* turn theirs, and lit by
-#' PyMOL's default lighting. The curve is Mol*'s: a spline through the
+#' A ribbon is a flat band with a thickness, lit by PyMOL's default
+#' lighting. A strand's lies in its residues' peptide planes, where PyMOL
+#' lays it and Mol* very nearly, and a helix's on the cylinder its residues
+#' coil round, as PyMOL's round helices do. The curve is Mol*'s: a spline through the
 #' residues' points, tighter through a helix, which keeps its coil round.
 #' Each residue is drawn from half way to the one before it to half way to
 #' the next, so a helix or strand takes its shape where it takes its color.
 #'
-#' Where two chains lie on each other, as a [superpose()]d model lies on its
-#' crystal, the one in front over each few residues is drawn over the other.
+#' Where two chains pass through each other, as a [superpose()]d model does
+#' its crystal, the one in front over each few residues is drawn over the
+#' other.
 #'
 #' Helices and strands are the residues' `ss` (see [structure_residues()]),
 #' the file's own record of them, which [protein3d()] and [pymol_save()] draw
@@ -107,7 +109,7 @@ rung_pieces <- function(data, xyz, guide, use, offset) {
     out$y <- pts[-(m + 1), 2]
     out$xend <- pts[-1, 1]
     out$yend <- pts[-1, 2]
-    out$depth <- (pts[-(m + 1), 3] + pts[-1, 3]) / 2 + offset[k]
+    out$depth <- (pts[-(m + 1), 3] + pts[-1, 3]) / 2 + COINCIDENT_OFFSET * sign(offset[k])
     out$xmin <- out$ymin <- out$xmax <- out$ymax <- NA_real_
     out$bx <- out$by <- out$bxend <- out$byend <- NA_real_
     out$piece <- seq_len(m)
@@ -154,7 +156,11 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     } else {
       ifelse(data$ss %in% c("H", "E"), data$ss, "C")
     }
-    offset <- coincident_offset(xyz, data$run)
+    centre <- xyz
+    for (i in split(seq_len(nrow(data)), data$run)) {
+      centre[i, ] <- trace_centre(xyz[i, , drop = FALSE], drawn_ss(ss[i]))
+    }
+    offset <- coincident_offset(centre, data$run)
     pieces <- lapply(split(seq_len(nrow(data)), data$run), function(i) {
       if (length(i) < 2) return(NULL)
       run_pieces(data[i, , drop = FALSE], xyz[i, , drop = FALSE], ss[i], smooth, ribbon_width,

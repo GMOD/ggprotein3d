@@ -22,11 +22,13 @@ First release.
   records (the residue table's `ss` column), or read off the CA trace where a
   file has none. `geom_residue()`, `geom_residue_label()` and `geom_distance()`
   mark sites.
-- `geom_backbone()` draws its cartoon by PyMOL's and Mol\*'s methods. A ribbon
-  turns across each residue's CA-to-carbonyl-O line, smoothed with Mol\*'s
-  weights. It has a thickness (`ribbon_thickness`), so a ribbon seen edge-on
-  shows its side. A nucleic acid draws a rung from each C4' to its base's N1
-  or N3, as PyMOL's ladder does (`rungs`). Ribbons, tubes and
+- `geom_backbone()` draws its cartoon by PyMOL's and Mol\*'s methods. A
+  strand's ribbon lies in its residues' peptide planes, the plane a CA and
+  its carbonyl O share with the next CA, where PyMOL lays it, smoothed with
+  Mol\*'s weights; a helix's lies on the cylinder its residues coil round, as
+  PyMOL's round helices do. A ribbon has a thickness (`ribbon_thickness`), so
+  one seen edge-on shows its side. A nucleic acid draws a rung from each C4'
+  to its base's N1 or N3, as PyMOL's ladder does (`rungs`). Ribbons, tubes and
   `geom_residue()`'s spheres are lit by PyMOL's default lighting terms. The
   residue table carries the guide atom as `gx`, `gy` and `gz`.
 - The cartoon's curve is Mol\*'s spline, at its tension of 0.9 through a
@@ -36,9 +38,9 @@ First release.
   changes colour. The fog starts 45% of the way back, PyMOL's `fog_start`, so
   the front of a structure keeps the colours its scale gives it, and a tube
   darkens toward its rim as a lit cylinder does.
-- Two chains lying on each other, as a superposed model lies on its crystal,
-  no longer stripe into each other: the one in front over each few residues is
-  drawn over the other.
+- Two chains passing through each other, as a superposed model does its
+  crystal, no longer stripe into each other: the one in front over each few
+  residues is drawn over the other, up to where they swap.
 - `superpose()` moves one structure onto another, fitting the CA atoms of the
   residues they share through one protein, and `ggprotein()` draws a list of
   structures in one plot, which `pymol_save()` and `protein3d()` render too,

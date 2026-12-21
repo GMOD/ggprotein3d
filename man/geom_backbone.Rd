@@ -125,15 +125,17 @@ any residue column: \code{plddt}, \code{chain}, or a column joined on. A chain
 breaks where residues are missing from the model.
 }
 \details{
-A ribbon is a flat band with a thickness, turned across the line from each
-residue's CA to its carbonyl O, as PyMOL and Mol* turn theirs, and lit by
-PyMOL's default lighting. The curve is Mol*'s: a spline through the
+A ribbon is a flat band with a thickness, lit by PyMOL's default
+lighting. A strand's lies in its residues' peptide planes, where PyMOL
+lays it and Mol* very nearly, and a helix's on the cylinder its residues
+coil round, as PyMOL's round helices do. The curve is Mol*'s: a spline through the
 residues' points, tighter through a helix, which keeps its coil round.
 Each residue is drawn from half way to the one before it to half way to
 the next, so a helix or strand takes its shape where it takes its color.
 
-Where two chains lie on each other, as a \code{\link[=superpose]{superpose()}}d model lies on its
-crystal, the one in front over each few residues is drawn over the other.
+Where two chains pass through each other, as a \code{\link[=superpose]{superpose()}}d model does
+its crystal, the one in front over each few residues is drawn over the
+other.
 
 Helices and strands are the residues' \code{ss} (see \code{\link[=structure_residues]{structure_residues()}}),
 the file's own record of them, which \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw

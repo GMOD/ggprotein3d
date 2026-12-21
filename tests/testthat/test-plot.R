@@ -107,8 +107,13 @@ test_that("a residue is drawn in one shape, from half way to each neighbour", {
   expect_equal(wide[s$piece %in% 7:18], rep(3, 12))
   expect_equal(wide[s$piece %in% 19:22], 4.5 * c(1, 0.75, 0.5, 0.25))
   expect_equal(s$piece[s$cap], c(7, 19))
-  # a helix swells over its first residue and back over its last
-  h <- run_pieces(run, p, sub("E", "H", ss), 4, 3, guide = guide)
+  # a helix swells over its first residue and back over its last. Its
+  # ribbon lies across the plane its residues bend in, here an arc toward
+  # and away from the viewer
+  bend <- seq_len(n) * 20 * pi / 180
+  p <- cbind(10 * sin(bend), 0, 10 * cos(bend))
+  run <- data.frame(x = p[, 1], y = 0, depth = p[, 3], colour = "grey", seq = seq_len(n))
+  h <- run_pieces(run, p, sub("E", "H", ss), 4, 3)
   wide <- sqrt((h$x - h$xmin)^2 + (h$y - h$ymin)^2)
   expect_equal(wide[h$piece %in% c(7, 11:19)], c(0, rep(3, 9)))
   expect_true(all(diff(wide[h$piece %in% 7:11]) > 0))
@@ -128,15 +133,17 @@ test_that("of two runs lying on each other, the one in front is drawn nearer", {
   front <- cbind(3.3 * i, 0, 2 * i + 0.2)
   back <- cbind(3.3 * (i + 0.5), 0, 2 * (i + 0.5))
   offset <- coincident_offset(rbind(front, back), rep(1:2, each = 10))
-  expect_equal(offset[1:10], rep(COINCIDENT_OFFSET, 10))
-  expect_equal(offset[11:20], rep(-COINCIDENT_OFFSET, 10))
+  expect_true(all(offset[1:10] > 0))
+  expect_true(all(offset[11:20] < 0))
   # one run alone, or two apart, are left where they are
   expect_equal(coincident_offset(front, rep(1, 10)), rep(0, 10))
-  apart <- sweep(back, 2, c(0, 5, 0), "+")
+  apart <- sweep(back, 2, c(0, 6, 0), "+")
   expect_equal(coincident_offset(rbind(front, apart), rep(1:2, each = 10)), rep(0, 20))
-  # and a plot of one structure draws as it did
-  b <- layer_data(ggprotein(tup()) + geom_backbone())
-  expect_true(all(b$depth == layer_data(ggprotein(tup()) + geom_backbone())$depth))
+  # its pieces are drawn that much nearer, all of them
+  run <- data.frame(x = front[, 1], y = 0, depth = front[, 3], colour = "grey")
+  near <- run_pieces(run, front, rep("C", 10), 4, 3, offset = offset[1:10])
+  flat <- run_pieces(run, front, rep("C", 10), 4, 3)
+  expect_equal(near$depth - flat$depth, rep(COINCIDENT_OFFSET, nrow(flat)))
 })
 
 test_that("geom_residue joins residue tables by residue, site or protein position", {
@@ -208,6 +215,34 @@ test_that("a ribbon turns its face across its residues' carbonyls", {
   by_bend <- run_pieces(run, p, rep("E", n), 5, 3)
   expect_equal(wide(by_carbonyl), 3, tolerance = 0.05)
   expect_lt(wide(by_bend), 0.1)
+})
+
+test_that("a strand's ribbon lies in its sheet, and a helix's on its cylinder", {
+  wide <- function(b) {
+    r <- b[b$ribbon, ]
+    stats::median(sqrt((r$x - r$xmin)^2 + (r$y - r$ymin)^2))
+  }
+  # a strand along x in a sheet flat on the page, its pleats toward and away
+  # from the viewer. Each carbonyl O lies in the peptide plane, beside the
+  # middle of the step to the next CA, so the line to it from CA leans out
+  # of the sheet by the pleat; the ribbon lies flat all the same
+  n <- 9
+  i <- seq_len(n)
+  p <- cbind(3.3 * i, 0, 0.9 * (-1)^i)
+  o <- cbind(3.3 * (i + 0.5), 1.7 * (-1)^i, 0)
+  run <- data.frame(x = p[, 1], y = 0, depth = p[, 3], colour = "grey")
+  strand <- run_pieces(run, p, rep("E", n), 4, 3, guide = o)
+  expect_equal(wide(strand[strand$piece <= 24, ]), 3, tolerance = 0.01)
+  # an ideal alpha helix seen down its axis: the ribbon is on the cylinder,
+  # so it shows only the 20 degrees it climbs by, whichever way its
+  # carbonyls lean
+  turn <- (1:14) * 100 * pi / 180
+  p <- cbind(2.3 * cos(turn), 2.3 * sin(turn), 1.5 * (1:14))
+  lean <- cbind(-0.9 * cos(turn), -0.9 * sin(turn), 1.2)
+  run <- data.frame(x = p[, 1], y = p[, 2], depth = p[, 3], colour = "grey")
+  helix <- run_pieces(run, p, rep("H", 14), 4, 3, guide = p + lean)
+  expect_lt(wide(helix[helix$piece %in% 13:40, ]), 3 * 0.4)
+  expect_equal(helix$x, run_pieces(run, p, rep("H", 14), 4, 3)$x)
 })
 
 test_that("a ribbon shows a side as thick as asked", {

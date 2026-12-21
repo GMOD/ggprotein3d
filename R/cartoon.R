@@ -89,18 +89,20 @@ residue_trace_ss <- function(residues) {
   ss
 }
 
-# How much nearer the viewer (+) or farther (-) than it lies to draw each
-# residue, so that two runs lying on each other, as a superposed model lies
-# on its crystal, are told apart. Pieces are drawn in order of depth, and two
-# ribbons closer than one piece's step in depth would take turns in front, in
+# Which of two runs passing through each other is in front, for each
+# residue: above 0 where it is, below where the other is, and 0 where no
+# other run is near. Pieces are drawn in order of depth, and two ribbons
+# closer than one piece's step in depth would take turns in front, in
 # stripes. A depth buffer, PyMOL's or Mol*'s, settles that at every pixel,
 # and this at every residue: of two residues within COINCIDENT of each
-# other, about a ribbon's width, the one in front, averaged over the two
-# residues either side of it, is drawn COINCIDENT_OFFSET nearer and the other
-# as much farther. No two residues of one structure lie that close unless
-# they follow each other. `p` holds the residues' points (z toward the
-# viewer) in run order.
-COINCIDENT <- 3
+# other, as far as a ribbon and a tube beside it reach, the one in front,
+# averaged over the two residues either side of it, is drawn
+# COINCIDENT_OFFSET nearer the viewer than it lies and the other as much
+# farther. A superposed model lies that close to its crystal all along, and
+# two chains of one structure only where they touch, where the nearer is
+# the one in front anyway. `p` holds the points each residue is drawn
+# through (z toward the viewer) in run order.
+COINCIDENT <- 4.5
 COINCIDENT_OFFSET <- 0.4
 coincident_offset <- function(p, run) {
   n <- nrow(p)
@@ -124,24 +126,40 @@ coincident_offset <- function(p, run) {
     nearest[i[closer]] <- d[closer]
     mate[i[closer]] <- j[closer]
   }
-  # how far in front of the other run's trace each residue is, at the point
-  # of that trace nearest it: the two runs' residues need not lie side by side
-  ahead <- rep(NA_real_, n)
+  # How far in front of the other run's trace each residue is, at the point
+  # of that trace nearest it, since the two runs' residues need not lie side
+  # by side: on the step from its nearest residue `mate` toward the residue
+  # `toward`, `share` of the way. A residue past the end of the other run
+  # has no such point, and takes the other run's word for it below.
   i <- which(!is.na(mate))
   if (!length(i)) return(offset)
-  gap <- rep(Inf, length(i))
+  ahead <- rep(NA_real_, n)
+  gap <- rep(Inf, n)
+  toward <- mate
+  share <- numeric(n)
+  past <- logical(n)
   for (k in c(-1, 1)) {
     from <- p[mate[i], , drop = FALSE]
     j <- pmin(pmax(mate[i] + k, 1), n)
-    step <- (p[j, , drop = FALSE] - from) * (run[j] == run[mate[i]])
+    ends <- j == mate[i] | run[j] != run[mate[i]]
+    step <- p[j, , drop = FALSE] - from
     along <- rowSums((p[i, , drop = FALSE] - from) * step) / pmax(rowSums(step^2), 1e-9)
-    # past the end of the other run, the line its last step runs on
-    at <- from + step * pmin(pmax(along, -1), 1)
+    along[ends] <- 0
+    at <- from + step * pmin(pmax(along, 0), 1)
     d <- sqrt(rowSums((p[i, , drop = FALSE] - at)^2))
-    closer <- d < gap
-    gap[closer] <- d[closer]
+    closer <- d < gap[i] & !ends
+    gap[i[closer]] <- d[closer]
     ahead[i[closer]] <- p[i[closer], 3] - at[closer, 3]
+    toward[i[closer]] <- j[closer]
+    share[i[closer]] <- pmin(pmax(along[closer], 0), 1)
+    # the run ends at the mate on this side, and the residue lies beyond it
+    j <- pmin(pmax(mate[i] - k, 1), n)
+    back <- p[j, , drop = FALSE] - from
+    beyond <- rowSums((p[i, , drop = FALSE] - from) * back) < 0
+    past[i[ends & (beyond | j == mate[i] | run[j] != run[mate[i]])]] <- TRUE
   }
+  ahead[past] <- NA
+  # averaged over the two residues either side
   total <- weight <- numeric(n)
   for (k in -2:2) {
     j <- seq_len(n) + k
@@ -150,10 +168,14 @@ coincident_offset <- function(p, run) {
     total[ok] <- total[ok] + (3 - abs(k)) * ahead[j[ok]]
     weight[ok] <- weight[ok] + 3 - abs(k)
   }
-  # in full once a residue is 0.03 in front or behind, and less inside that,
-  # where one run passes through the other
-  paired <- !is.na(ahead)
-  offset[paired] <- COINCIDENT_OFFSET * pmin(pmax(total[paired] / weight[paired] / 0.03, -1), 1)
+  own <- ifelse(weight > 0, total / pmax(weight, 1), NA)
+  # and with the other run's answer at that point, turned round, so that the
+  # two runs agree on which is in front and swap at one place
+  theirs <- rep(NA_real_, n)
+  theirs[i] <- -ifelse(is.na(own[toward[i]]), own[mate[i]],
+    own[mate[i]] * (1 - share[i]) + own[toward[i]] * share[i])
+  offset[i] <- rowMeans(cbind(own[i], theirs[i]), na.rm = TRUE)
+  offset[!is.finite(offset)] <- 0
   offset
 }
 
@@ -181,6 +203,25 @@ smoothstep <- function(u) u * u * (3 - 2 * u)
 STANDARD_TENSION <- 0.5
 HELIX_TENSION <- 0.9
 
+# A run's secondary structure as it is drawn: a helix under three residues or
+# a strand of one has no ribbon to draw, and is coil
+drawn_ss <- function(ss) {
+  element <- rle(ss)
+  element$values[element$lengths < ifelse(element$values == "H", 3, 2)] <- "C"
+  inverse.rle(element)
+}
+
+# The points a run is drawn through: its residues', but a strand's ribbon
+# runs down the middle of its pleats
+trace_centre <- function(p, ss) {
+  n <- nrow(p)
+  if (n < 3) return(p)
+  e <- (2:(n - 1))[ss[2:(n - 1)] == "E"]
+  centre <- p
+  centre[e, ] <- (p[e - 1, , drop = FALSE] + 2 * p[e, , drop = FALSE] + p[e + 1, , drop = FALSE]) / 4
+  centre
+}
+
 # The pieces one unbroken run of residues is drawn as, each a row holding
 # the aesthetics of the residue it belongs to:
 # - a piece of tube from (x, y) to (xend, yend), through coil
@@ -200,30 +241,25 @@ HELIX_TENSION <- 0.9
 # the highlight on each.
 #
 # `guide` holds each residue's guide atom, its carbonyl O, where the file has
-# one: a ribbon turns its face across the line from CA to O, as PyMOL and Mol*
-# turn theirs, where without it the face lies across the plane the trace bends
-# in.
+# one: a strand's ribbon lies in its residues' peptide planes, as PyMOL's
+# does and Mol*'s very nearly, where without it the ribbon lies across the
+# plane the trace bends in, as a helix's always does.
 #
-# `offset` is how much nearer the viewer than it lies each residue is drawn
-# (coincident_offset()).
+# `offset` is above 0 for a residue in front of another run it passes
+# through and below for one behind (coincident_offset()).
 run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5,
                        guide = NULL, thickness = 0, offset = NULL) {
   n <- nrow(p)
   keep <- setdiff(names(run), c("x", "y", "depth"))
-  # a helix under three residues or a strand of one has no ribbon to draw
-  element <- rle(ss)
-  element$values[element$lengths < ifelse(element$values == "H", 3, 2)] <- "C"
-  ss <- inverse.rle(element)
+  ss <- drawn_ss(ss)
   element <- cumsum(c(TRUE, ss[-1] != ss[-n]))
   mid <- if (n >= 3) 2:(n - 1) else integer()
+  centre <- trace_centre(p, ss)
 
-  # a strand's ribbon runs down the middle of its pleats
-  centre <- p
-  e <- mid[ss[mid] == "E"]
-  centre[e, ] <- (p[e - 1, , drop = FALSE] + 2 * p[e, , drop = FALSE] + p[e + 1, , drop = FALSE]) / 4
-
-  # A ribbon lies across the plane its residues bend in: along a helix's
-  # axis, and in a strand's sheet, where the pleats turn it over at every
+  # A ribbon's direction across, from the trace alone: square to the plane
+  # its residues bend in. Through a helix that lies on the cylinder the
+  # residues coil round, where PyMOL's round helices lay their ribbon, and
+  # through a strand in its sheet, where the pleats turn it over at every
   # residue
   across <- matrix(0, n, 3)
   inward <- matrix(0, n, 3)
@@ -238,24 +274,38 @@ run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5,
     inward[1, ] <- inward[2, ]
     inward[n, ] <- inward[n - 1, ]
   }
-  carbonyl <- if (is.null(guide)) rep(FALSE, n) else is.finite(rowSums(guide))
-  if (any(carbonyl)) across[carbonyl, ] <- guide[carbonyl, , drop = FALSE] - p[carbonyl, , drop = FALSE]
   across <- unit3(across)
+  # And from the peptide plane, which a residue's CA and carbonyl O share
+  # with the next CA: in that plane, square to the line between the two CAs.
+  # PyMOL lays a ribbon in this plane, whose normal is its orientation
+  # vector, and Mol* across the line from C to O, which lies in it. The line
+  # from CA to O does not: it leans out of a sheet by the pleat
+  plane <- matrix(NA_real_, n, 3)
+  if (!is.null(guide)) {
+    step <- p[c(2:n, n), , drop = FALSE] - p[c(seq_len(n - 1), n - 1), , drop = FALSE]
+    o <- guide - p
+    plane <- unit3(o - step * (rowSums(o * step) / pmax(rowSums(step^2), 1e-9)))
+  }
+  in_plane <- is.finite(rowSums(plane))
   for (idx in split(seq_len(n), element)) {
     kind <- ss[idx[1]]
     if (kind == "C") next
-    a <- across[idx, , drop = FALSE]
     m <- length(idx)
-    by_carbonyl <- all(carbonyl[idx])
-    # a strand's carbonyls, and the bends of its trace, alternate sides
-    if (kind == "E" || by_carbonyl) {
+    by_plane <- kind == "E" && all(in_plane[idx])
+    a <- if (by_plane) plane[idx, , drop = FALSE] else across[idx, , drop = FALSE]
+    if (kind == "H") {
+      # the bends at a helix's two ends are half the coil's on either side
+      a[1, ] <- a[2, ]
+      a[m, ] <- a[m - 1, ]
+    } else {
+      # a strand's carbonyls, and the bends of its trace, alternate sides
       for (j in seq_len(m)[-1]) {
         if (sum(a[j, ] * a[j - 1, ]) < 0) a[j, ] <- -a[j, ]
       }
     }
-    # Mol*'s weights for carbonyls, (previous + 2 this + next) / 4; wider
-    # for a bend, which turns more from one residue to the next
-    smoothed <- if (by_carbonyl) {
+    # Mol*'s weights for a strand's planes, (previous + 2 this + next) / 4;
+    # wider for a helix's bends, which the coil's rise and fall tilt
+    smoothed <- if (by_plane) {
       t(vapply(seq_len(m), function(j) {
         a[max(1, j - 1), ] + 2 * a[j, ] + a[min(m, j + 1), ]
       }, numeric(3)))
@@ -296,8 +346,10 @@ run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5,
   out$yend <- b[, 2]
   out$depth <- (a[, 3] + b[, 3]) / 2
   if (!is.null(offset)) {
+    # all of it either side of where the two runs swap, which leaves no
+    # stretch where they lie too close to tell apart
     um <- u0 + 0.5 / smooth
-    out$depth <- out$depth + offset[interval] * (1 - um) + offset[interval + 1] * um
+    out$depth <- out$depth + COINCIDENT_OFFSET * sign(offset[interval] * (1 - um) + offset[interval + 1] * um)
   }
   out$xmin <- out$ymin <- out$xmax <- out$ymax <- NA_real_
   out$piece <- seq_len(np - 1)
