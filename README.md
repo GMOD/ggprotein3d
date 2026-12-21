@@ -2,13 +2,9 @@
 
 Draw protein structures with ggplot2, and map genome positions onto them.
 
-- Map a genome position to a protein residue and to a residue of a PDB or
-  AlphaFold structure.
-- Draw structures with `ggprotein()` and `geom_*()` layers.
-- Render the same plot with PyMOL (`pymol_save()`) or Mol\* (`protein3d_save()`),
-  or view it interactively in JBrowse's
-  [protein3d plugin](https://github.com/GMOD/jbrowse-plugin-protein3d)
-  (`protein3d()`).
+- Map genome positions to protein residues and to PDB or AlphaFold structures.
+- Draw structures as ggplot2 layers.
+- Render the same plot in PyMOL or Mol\*, or view it in JBrowse's [protein3d plugin](https://github.com/GMOD/jbrowse-plugin-protein3d).
 
 ```r
 # install.packages("pak")
