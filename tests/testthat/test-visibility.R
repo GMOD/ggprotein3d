@@ -114,3 +114,33 @@ test_that("a plane is fitted through a polygon's corners", {
   expect_equal(c(edge_on$z0, edge_on$gx, edge_on$gy), c(1, 0, 0))
   expect_equal(polygon_area(c(4L, 3L), c(x, 0, 1, 0), c(y, 0, 0, 1)), c(2, 0.5))
 })
+
+test_that("a polygon that is not opaque hides nothing, and is painted over what shows through it", {
+  # three squares, one over the next, the nearest and the farthest of glass
+  p <- scene_of(square(0, 0, 4, z0 = 1), square(0.5, 0.5, 3, z0 = 2), square(1, 1, 2, z0 = 3))
+  p$opaque <- c(FALSE, TRUE, FALSE)
+  expect_equal(visible_order(p, 0.05)$from, c(1, 2, 3))
+  # under an opaque square nothing shows, glass or not; under glass, all does
+  p$opaque <- c(FALSE, FALSE, TRUE)
+  p$x[1:4] <- c(1.2, 1.8, 1.8, 1.2)
+  p$y[1:4] <- c(1.2, 1.2, 1.8, 1.8)
+  expect_equal(visible_order(p, 0.05)$from, c(2, 3))
+  p$opaque <- c(TRUE, FALSE, FALSE)
+  expect_equal(visible_order(p, 0.05)$from, c(1, 2, 3))
+  # two sheets of glass through each other are cut where they meet, as
+  # opaque ones are, and each part painted in order of depth
+  p <- scene_of(square(0, 0, 4, z0 = -2, gx = 1), square(0, 0, 4, z0 = 2, gx = -1))
+  p$opaque <- c(FALSE, FALSE)
+  shown <- visible_order(p, 0.05)
+  expect_length(shown$len, 4)
+  near <- function(k) {
+    v <- polygon_starts(shown$len)[k] + 0:(shown$len[k] - 1)
+    x <- mean(shown$x[v])
+    if (shown$from[k] == 1) x - 2 else 2 - x
+  }
+  # of the two parts either side of the cut, the farther is painted first
+  depth <- vapply(seq_along(shown$len), near, 0)
+  left <- vapply(seq_along(shown$len), function(k) mean(shown$x[polygon_starts(shown$len)[k] + 0:2]) < 2, NA)
+  expect_true(all(diff(depth[left]) > 0))
+  expect_true(all(diff(depth[!left]) > 0))
+})

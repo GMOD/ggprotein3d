@@ -26,6 +26,8 @@
 #' and its crystal's do, are each cut along the line they meet on, so each
 #' shows on the side where it is nearer, as in a ray-traced image. An outline
 #' is drawn wherever a surface turns out of sight in front of a farther one.
+#' A piece whose `alpha` is below 1 hides nothing, and what is behind it
+#' shows through.
 #'
 #' Helices and strands are the residues' `ss` (see [structure_residues()]),
 #' the file's own record of them, which [protein3d()] and [pymol_save()] draw
@@ -286,13 +288,11 @@ makeContent.backbone_cartoon <- function(x) {
   if (!is.finite(mm) || mm <= 0) return(grid::setChildren(x, grid::gList()))
   p <- do.call(cartoon_polygons, c(list(x$pieces, mm), x$look))
   if (!length(p$len)) return(grid::setChildren(x, grid::gList()))
-  # each stroked in its own color, which closes the hairline an antialiased
-  # device leaves between two polygons
   grid::setChildren(x, grid::gList(grid::polygonGrob(
     x$origin[1] + x$along_x[1] * p$x + x$along_y[1] * p$y,
     x$origin[2] + x$along_x[2] * p$x + x$along_y[2] * p$y,
     id.lengths = p$len, default.units = "npc",
-    gp = grid::gpar(fill = p$fill, col = p$fill, lwd = 0.5, linejoin = "round")
+    gp = grid::gpar(fill = p$fill, col = p$stroke, lwd = 0.5, linejoin = "round")
   )))
 }
 
@@ -308,7 +308,7 @@ MAX_SAMPLES <- 4e6
 #' @param d The pieces `StatBackbone` makes.
 #' @param mm Millimetres an angstrom is drawn as.
 #' @return `len`, `x`, `y` of the polygons, in angstroms and in the order to
-#'   paint them, and each one's `fill`.
+#'   paint them, and each one's `fill` and `stroke`.
 #' @noRd
 cartoon_polygons <- function(d, mm, outline = "grey15", outline_width = 0.2,
                              crease_width = 0.1, fog = 0.55, background = "white",
@@ -334,11 +334,16 @@ cartoon_polygons <- function(d, mm, outline = "grey15", outline_width = 0.2,
   scene <- cartoon_scene(d, ribbon_width / 2, ribbon_thickness / 2,
     outline = if (lines) thin * outline_width / mm else 0,
     crease = if (lines) thin * crease_width / mm else 0, strips = strips)
-  if (!length(scene$len)) return(list(len = integer(), x = numeric(), y = numeric(), fill = character()))
+  if (!length(scene$len)) {
+    return(list(len = integer(), x = numeric(), y = numeric(), fill = character(), stroke = character()))
+  }
   plane <- polygon_planes(scene$len, scene$x, scene$y, scene$z)
   run <- cumsum(c(TRUE, diff(d$piece) != 1))
+  # a piece drawn with an alpha below 1 shows what is behind it
+  base <- ggplot2::alpha(d$colour, d$alpha)
+  opacity <- grDevices::col2rgb(base, alpha = TRUE)[4, ] / 255
   p <- c(list(len = scene$len, x = scene$x, y = scene$y), plane,
-    list(surface = run[scene$row], along = d$piece[scene$row]))
+    list(surface = run[scene$row], along = d$piece[scene$row], opaque = opacity[scene$row] >= 1))
   # pixels `sampling` mm wide, or wider for a scene of more than MAX_SAMPLES
   area <- sum(abs(polygon_area(p$len, p$x, p$y)))
   h <- max(sampling / mm, sqrt(area / MAX_SAMPLES))
@@ -348,16 +353,20 @@ cartoon_polygons <- function(d, mm, outline = "grey15", outline_width = 0.2,
   # PyMOL's lighting, `shade` of the way from flat colour: a face darkens
   # as it turns from the light and whitens where it reflects it to the
   # viewer, and a helix's inner face is a little darker than its outer one
-  fill <- ggplot2::alpha(d$colour, d$alpha)[row]
+  fill <- base[row]
   fill <- mix_colour(fill, "black", shade * (1 - scene$bright[from]) + shade * 0.25 * scene$inside[from])
   fill <- mix_colour(fill, "white", shade * scene$spec[from])
   ink <- scene$ink[from]
   if (lines) {
     # a crease is drawn in its own face's colour, darkened toward the outline's
     fill[ink == 2] <- mix_colour(fill[ink == 2], outline, 0.55)
-    fill[ink == 1] <- outline
+    fill[ink == 1] <- ggplot2::alpha(outline, opacity[row][ink == 1])
   }
   shown$fill <- mix_colour(fill, background, fog_at(d$cue[row], fog))
+  # An opaque polygon is stroked in its own color, which closes the hairline
+  # an antialiased device leaves between two polygons. On one that is not
+  # opaque the stroke would show as a line twice as dark along every edge.
+  shown$stroke <- ifelse(opacity[row] >= 1, shown$fill, NA)
   shown
 }
 

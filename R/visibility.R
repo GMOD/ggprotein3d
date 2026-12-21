@@ -12,6 +12,8 @@
 # - a polygon that is nearest at no pixel is hidden, and is left out
 # - a polygon nearest at a pixel is painted after every other polygon that
 #   covers the pixel
+# - a polygon that is not opaque hides nothing, and is painted after
+#   whatever shows through it
 # - two polygons, each nearest at a pixel the other covers, pass through
 #   each other. Each is cut along the line they meet on, which is straight
 #   because both are flat
@@ -149,15 +151,32 @@ SHOWS_WITHIN <- 0.02
 SAME_DEPTH <- 1e-7
 
 # What the image says of `n` polygons: which show, and for each pair where
-# one hides the other at some pixel, how many pixels it does so at. `before`
-# must be painted before `after`.
-occlusions <- function(s, n) {
-  winner <- s$prim[s$top]
-  gap <- s$z[s$top] - s$z
+# one must be painted before the other at some pixel, how many pixels it
+# must at. `before` is painted before `after`.
+#
+# At each pixel the nearest opaque polygon hides everything behind it, and
+# is painted after each polygon it hides there. A polygon that is not
+# `opaque` hides nothing: it and everything down to the nearest opaque one
+# show, and each of them is painted after the one next behind it.
+occlusions <- function(s, n, opaque = rep(TRUE, n)) {
+  rows <- seq_along(s$prim)
+  last <- c(which(s$first)[-1] - 1L, length(rows))[cumsum(s$first)]
+  # the nearest opaque polygon's row, among its pixel's: the wall
+  solid <- opaque[s$prim]
+  wall <- rev(cummin(rev(ifelse(solid, rows, length(rows) + 1L))))[s$top]
+  walled <- wall <= last
+  wall[!walled] <- NA
+  gap <- ifelse(walled, s$z[wall] - s$z, -Inf)
   shows <- logical(n)
   shows[s$prim[gap <= SHOWS_WITHIN]] <- TRUE
-  hidden <- which(!s$first & gap > SAME_DEPTH & s$prim != winner & shows[s$prim])
-  key <- sort((s$prim[hidden] - 1) * n + (winner[hidden] - 1))
+  hidden <- which(walled & rows > wall & gap > SAME_DEPTH & s$prim != s$prim[wall] & shows[s$prim])
+  # in front of the wall, each row and the one next behind it
+  over <- which(rows < ifelse(walled, wall, last))
+  over <- over[s$z[over] - s$z[over + 1L] > SAME_DEPTH & s$prim[over] != s$prim[over + 1L]]
+  key <- sort(c(
+    (s$prim[hidden] - 1) * n + (s$prim[wall[hidden]] - 1),
+    (s$prim[over + 1L] - 1) * n + (s$prim[over] - 1)
+  ))
   if (!length(key)) {
     return(list(shows = shows, before = integer(), after = integer(), pixels = integer()))
   }
@@ -210,7 +229,8 @@ SAME_SURFACE_REACH <- 30
 #'
 #' @param p Polygons in long form: `len`, `x`, `y`, and for each polygon the
 #'   plane `z0`, `gx`, `gy` with its `xm`, `ym`, `zmin`, `zmax`; `surface`,
-#'   the surface each is a piece of, and `along`, how far along it.
+#'   the surface each is a piece of, and `along`, how far along it; and
+#'   optionally `opaque`, FALSE for a polygon that shows what is behind it.
 #' @param h Width of the image's pixels, in the polygons' units.
 #' @param first,then Polygon `first[k]` is painted before `then[k]`: pairs
 #'   that share an edge without overlapping, which the image cannot order.
@@ -223,12 +243,13 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
   n0 <- length(p$len)
   if (!n0) return(list(len = integer(), x = numeric(), y = numeric(), from = integer()))
   p$from <- seq_len(n0)
+  if (is.null(p$opaque)) p$opaque <- rep(TRUE, n0)
   x0 <- min(p$x) - h
   y0 <- min(p$y) - h
   s <- sort_samples(raster_samples(p, h, x0, y0))
   for (round in seq_len(CUT_ROUNDS + 1)) {
     n <- length(p$len)
-    occ <- occlusions(s, n)
+    occ <- occlusions(s, n, p$opaque)
     # pairs that hide each other
     m <- match((occ$after - 1) * n + (occ$before - 1), (occ$before - 1) * n + (occ$after - 1))
     both <- which(!is.na(m))

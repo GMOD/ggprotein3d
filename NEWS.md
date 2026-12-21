@@ -42,7 +42,10 @@ First release.
   is nearer, split along the strand as PyMOL and Mol\* split them. An
   outline (`outline_width`) is drawn wherever a surface turns out of sight in
   front of a farther one, and a thinner line (`crease_width`) along the edge
-  of a strand's face. On a small page both lines thin with the tube.
+  of a strand's face. On a small page both lines thin with the tube. A piece
+  drawn with `alpha` below 1 hides nothing, so what is behind it shows
+  through. [docs/hidden-surfaces.md](docs/hidden-surfaces.md) describes the
+  method.
 - A plot facets as any ggplot does: a layer whose data has the facet column
   splits across the panels, and a layer without it, such as the backbone, draws
   in each. `geom_residue()`'s legend keys take the layer's sizes, so a

@@ -170,3 +170,24 @@ test_that("the cartoon lies where the coord puts it, flipped or not", {
   expect_lte(max(flipped$x, flipped$y), 1)
   expect_gt(diff(flipped$y), 0.8)
 })
+
+test_that("a cartoon drawn with alpha shows what is behind it", {
+  b <- layer_data(ggprotein(tup(), view = protein_view(chains = "B")) +
+    geom_backbone(smooth = 4, data = ~ subset(.x, chain == "B")))
+  b <- b[order(b$piece), ]
+  b$linewidth <- NA
+  solid <- cartoon_polygons(b, 2)
+  b$alpha <- 0.4
+  glass <- cartoon_polygons(b, 2)
+  # nothing is hidden behind it, and no polygon is stroked, which would
+  # darken every edge
+  expect_gt(length(glass$len), 1.2 * length(solid$len))
+  expect_true(all(is.na(glass$stroke)))
+  expect_false(anyNA(solid$stroke))
+  expect_true(all(grDevices::col2rgb(glass$fill, alpha = TRUE)[4, ] == 102))
+  # glass over part of the structure only
+  b$alpha <- ifelse(b$kind == "E", NA, 0.4)
+  mixed <- cartoon_polygons(b, 2)
+  expect_gt(length(mixed$len), length(solid$len))
+  expect_lt(length(mixed$len), length(glass$len))
+})

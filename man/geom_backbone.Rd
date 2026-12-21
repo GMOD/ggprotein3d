@@ -154,6 +154,8 @@ polygons that pass through each other, as a \code{\link[=superpose]{superpose()}
 and its crystal's do, are each cut along the line they meet on, so each
 shows on the side where it is nearer, as in a ray-traced image. An outline
 is drawn wherever a surface turns out of sight in front of a farther one.
+A piece whose \code{alpha} is below 1 hides nothing, and what is behind it
+shows through.
 
 Helices and strands are the residues' \code{ss} (see \code{\link[=structure_residues]{structure_residues()}}),
 the file's own record of them, which \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw
