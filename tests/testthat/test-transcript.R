@@ -97,13 +97,3 @@ test_that("transcript_map reads a file and translates from the genome on either 
   expect_error(translate_transcript(tx, "ACGT", start = 7668401), "does not cover")
 })
 
-test_that("a TxDb gives the transcript as its GFF3 does", {
-  skip_if_not_installed("txdbmaker")
-  skip_if_not_installed("GenomicFeatures")
-  txdb <- suppressWarnings(suppressMessages(
-    txdbmaker::makeTxDbFromGFF(td("gapdh_gencode.gff3"), format = "gff3")
-  ))
-  from_txdb <- transcript_map(txdb, "ENST00000229239")
-  from_gff <- transcript_map(td("gapdh_gencode.gff3"), "ENST00000229239")
-  expect_equal(from_txdb$codons, from_gff$codons)
-})

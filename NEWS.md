@@ -5,7 +5,7 @@ First release.
 ## Mapping
 
 - `transcript_map()` maps a transcript's codons onto the genome with
-  g2p_mapper. It reads the transcript from a GFF3 or GTF file or a TxDb by id
+  g2p_mapper. It reads the transcript from a GFF3 or GTF file by id
   (`read_cds()`), or takes its CDS parts as a data frame or `GRanges`.
   `translate_transcript()` translates it from the genome sequence.
 - `read_structure()`, `alphafold_structure()` and `pdb_structure()` read mmCIF

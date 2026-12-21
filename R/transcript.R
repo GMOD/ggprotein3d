@@ -4,15 +4,15 @@
 #' with g2p_mapper: either strand, CDS phase, and a codon split by an intron.
 #'
 #' @param cds The transcript's CDS parts: a GFF3 or GTF file (path or URL,
-#'   gzipped or not) together with `transcript`, a `GenomicFeatures` TxDb
-#'   together with `transcript`, or the parts themselves, one row per part in
-#'   1-based closed coordinates as GFF3 and `GenomicRanges` write them: a
-#'   `GenomicRanges::GRanges` (such as one element of
-#'   `GenomicFeatures::cdsBy(txdb, "tx")`), or a data frame with `seqnames`
+#'   gzipped or not) together with `transcript`, or the parts themselves, one
+#'   row per part in 1-based closed coordinates as GFF3 and `GenomicRanges`
+#'   write them: a `GenomicRanges::GRanges`, such as a TxDb's transcript
+#'   `GenomicFeatures::cdsBy(txdb, "tx", use.names = TRUE)[["ENST00000229239.10"]]`,
+#'   or a data frame with `seqnames`
 #'   (or `chrom`), `start`, `end`, `strand` (`"+"` or `"-"`) and optionally
 #'   `phase`. Only the phase of the first part in transcription order is read;
 #'   absent, it is 0.
-#' @param transcript With a file or TxDb, the transcript's id, with or
+#' @param transcript With a file, the transcript's id, with or
 #'   without its version: `"ENST00000229239"`, `"ENST00000229239.10"` or
 #'   `"NM_000546.6"`. See [read_cds()].
 #' @param partial_codon How to number a CDS whose first codon is partial:
@@ -35,8 +35,6 @@ transcript_map <- function(cds, transcript = NULL, partial_codon = c("counted", 
   partial_codon <- match.arg(partial_codon)
   if (is.character(cds) && length(cds) == 1) {
     cds <- read_cds(cds, transcript)
-  } else if (inherits(cds, "TxDb")) {
-    cds <- txdb_cds(cds, transcript)
   }
   cds <- as_cds_frame(cds)
   strand <- unique(cds$strand)
@@ -153,18 +151,6 @@ record_transcripts <- function(attr) {
     }
   }
   unique(sub("^(transcript:|rna-)", "", ids))
-}
-
-txdb_cds <- function(txdb, transcript) {
-  rlang::check_installed("GenomicFeatures", "to read a TxDb")
-  cds <- GenomicFeatures::cdsBy(txdb, by = "tx", use.names = TRUE)
-  ids <- names(cds)
-  hit <- which(ids == transcript | sub("\\.\\d+$", "", ids) == transcript)
-  if (!length(hit)) stop("the TxDb has no coding transcript ", transcript, call. = FALSE)
-  if (length(hit) > 1) {
-    stop(transcript, " names several transcripts: ", paste(ids[hit], collapse = ", "), call. = FALSE)
-  }
-  cds[[hit]]
 }
 
 #' Translate a transcript from the genome
