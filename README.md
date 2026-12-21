@@ -137,6 +137,32 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 <td><img src="man/figures/variants-protein3d.png" alt="The same plot in the protein3d plugin: the Mol* cartoon at the same angle, chains colored as in the plot under a key of p53 A, B, C and DNA E, F, and the three sites as magenta spheres against the DNA"></td></tr>
 </table>
 
+## Two structures, superposed
+
+`superpose()` moves one structure onto another, pairing residues through the
+protein both map to, so a model and a crystal pair whatever each file numbers
+its residues. A list of structures draws in one plot, with a `structure` column
+to color by.
+
+```r
+crystal <- pdb_structure("1TUP")
+model <- alphafold_structure("P04637")
+fit <- superpose(model, crystal)
+#> superposed on 172 of 196 shared CA atoms, RMSD 0.41 Å
+
+ggprotein(list(`1TUP` = crystal, AlphaFold = fit), view = protein_view(chains = "A")) +
+  geom_backbone(aes(colour = structure),
+    data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
+  scale_colour_manual(values = c(`1TUP` = "#5b9bd5", AlphaFold = "#e69f00"), name = NULL)
+```
+
+<p align="center"><img src="man/figures/superpose-ggplot.png" width="60%" alt="p53's DNA-binding domain twice over, chain A of the 1TUP crystal in blue and the same residues of the AlphaFold model in orange, lying on one another strand for strand and differing only in a few loops"></p>
+
+The fit leaves out the pairs that lie farthest apart and refits, as PyMOL's
+`super` does, and `on` fits on chosen protein positions, such as one domain's.
+Only ggplot2 draws several structures so far: `protein3d()` and `pymol_save()`
+take a plot of one.
+
 ## Static images
 
 | function            | what it draws                                                                                                    | needs                                                                      |

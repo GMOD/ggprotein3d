@@ -11,9 +11,17 @@
 #' the backbone's color scale, each residue layer, each distance and the
 #' view's angle carry over.
 #'
+#' Several structures draw in one plot from a list of them, named or not,
+#' such as a crystal and a model [superpose()] has moved onto it. The first
+#' sets the angle, and is the one residue tables, sites and distances name
+#' and [protein3d()] and [pymol_save()] would draw; the data gains a
+#' `structure` column of the list's names, to color or filter by, and every
+#' structure's `protein_pos` is in the first's protein.
+#'
 #' @param x A [read_structure()] structure, or a [map_protein()] mapping,
 #'   whose protein positions then reach the data as `protein_pos`. A
-#'   structure alone is mapped to its own first protein entity.
+#'   structure alone is mapped to its own first protein entity. Or a list of
+#'   either, to draw them together.
 #' @param mapping Default aesthetics, added to the residue mapping.
 #' @param view A [protein_view()].
 #' @return A ggplot.
@@ -23,27 +31,79 @@
 #' ggprotein(s) +
 #'   geom_backbone(ggplot2::aes(colour = plddt)) +
 #'   ggplot2::scale_colour_viridis_c(name = "pLDDT")
+#'
+#' # the model on the crystal it predicts
+#' crystal <- read_structure(system.file("extdata", "1TUP.cif.gz", package = "ggprotein3d"))
+#' ggprotein(list(crystal = crystal, AlphaFold = superpose(s, crystal))) +
+#'   geom_backbone(ggplot2::aes(colour = structure))
 ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
-  if (inherits(x, "protein_mapping")) {
-    m <- x
-    s <- x$structure
+  parts <- if (inherits(x, c("protein_mapping", "protein_structure"))) list(x) else x
+  if (!is.list(parts) || !length(parts) ||
+    !all(vapply(parts, inherits, NA, c("protein_mapping", "protein_structure")))) {
+    stop("ggprotein() takes a structure, a mapping, or a list of them", call. = FALSE)
+  }
+  if (inherits(parts[[1]], "protein_mapping")) {
+    m <- parts[[1]]
+    s <- m$structure
   } else {
-    stopifnot(inherits(x, "protein_structure"))
-    s <- x
+    s <- parts[[1]]
     m <- if (any(!s$entities$nucleic_acid)) map_protein(s) else NULL
   }
-  data <- project_residues(structure_residues(s, m), view)
+  residues <- structure_residues(s, m)
+  ids <- NULL
+  if (length(parts) > 1) {
+    ids <- names(parts) %||% rep("", length(parts))
+    unnamed <- !nzchar(ids)
+    ids[unnamed] <- vapply(parts[unnamed], function(p) {
+      id <- if (inherits(p, "protein_mapping")) p$structure$id else p$id
+      if (nzchar(id)) id else "structure"
+    }, "")
+    ids <- make.unique(ids)
+    residues <- do.call(rbind, c(
+      list(with_structure(residues, ids[1])),
+      Map(function(p, id) with_structure(also_residues(p, m), id), parts[-1], ids[-1])
+    ))
+    residues$structure <- factor(residues$structure, levels = ids)
+  }
+  first <- if (is.null(ids)) rep(TRUE, nrow(residues)) else residues$structure == ids[1]
+  data <- project_residues(residues, view, view_frame(residues[first, , drop = FALSE], view))
   attr(data, "protein3d") <- list(
-    structure = s, mapping = m, view = attr(data, "view")
+    structure = s, mapping = m, view = attr(data, "view"), structures = ids
   )
   base <- ggplot2::aes(
     x = .data$px, y = .data$py, depth = .data$depth, cue = .data$depth_cue,
     chain = .data$chain,
     seq = .data$label_seq_id, ss = .data$ss
   )
+  # two structures may both have a chain A
+  if (!is.null(ids)) base$chain <- ggplot2::aes(chain = paste(.data$structure, .data$chain))$chain
   ggplot2::ggplot(data, utils::modifyList(base, mapping)) +
     ggplot2::coord_fixed() +
     ggplot2::theme_void()
+}
+
+with_structure <- function(residues, id) {
+  if (is.null(residues$protein_pos)) residues$protein_pos <- NA_integer_
+  residues$structure <- id
+  residues
+}
+
+# The residues of a structure drawn beside the plot's first, their protein
+# positions those of the first's protein where the structure holds it
+also_residues <- function(part, reference) {
+  if (inherits(part, "protein_mapping")) return(structure_residues(part$structure, part))
+  m <- if (!is.null(reference) && any(!part$entities$nucleic_acid)) {
+    tryCatch(map_protein(part, reference$protein), error = function(e) NULL)
+  }
+  structure_residues(part, m)
+}
+
+# The plot's first structure's residues, which a site or a residue table
+# names
+reference_residues <- function(d) {
+  ids <- attr(d, "protein3d")$structures
+  if (is.null(ids) || is.null(d$structure)) return(d)
+  d[d$structure == ids[1], , drop = FALSE]
 }
 
 #' The angle a structure is drawn from
@@ -99,8 +159,7 @@ view_frame <- function(residues, view) {
   list(rotation = turns %*% basis, center = center)
 }
 
-project_residues <- function(residues, view) {
-  frame <- view_frame(residues, view)
+project_residues <- function(residues, view, frame = view_frame(residues, view)) {
   xyz <- sweep(as.matrix(residues[, c("x", "y", "z")]), 2, frame$center)
   p <- xyz %*% t(frame$rotation)
   residues$px <- p[, 1]

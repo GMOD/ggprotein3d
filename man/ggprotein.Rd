@@ -9,7 +9,8 @@ ggprotein(x, mapping = ggplot2::aes(), view = protein_view())
 \arguments{
 \item{x}{A \code{\link[=read_structure]{read_structure()}} structure, or a \code{\link[=map_protein]{map_protein()}} mapping,
 whose protein positions then reach the data as \code{protein_pos}. A
-structure alone is mapped to its own first protein entity.}
+structure alone is mapped to its own first protein entity. Or a list of
+either, to draw them together.}
 
 \item{mapping}{Default aesthetics, added to the residue mapping.}
 
@@ -30,10 +31,22 @@ draws residues as well as the \code{geom_backbone()}, \code{geom_residue()},
 The same plot compiles to an interactive Mol* view with \code{\link[=protein3d]{protein3d()}}:
 the backbone's color scale, each residue layer, each distance and the
 view's angle carry over.
+
+Several structures draw in one plot from a list of them, named or not,
+such as a crystal and a model \code{\link[=superpose]{superpose()}} has moved onto it. The first
+sets the angle, and is the one residue tables, sites and distances name
+and \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} would draw; the data gains a
+\code{structure} column of the list's names, to color or filter by, and every
+structure's \code{protein_pos} is in the first's protein.
 }
 \examples{
 s <- read_structure(system.file("extdata", "AF-P04637-F1.cif.gz", package = "ggprotein3d"))
 ggprotein(s) +
   geom_backbone(ggplot2::aes(colour = plddt)) +
   ggplot2::scale_colour_viridis_c(name = "pLDDT")
+
+# the model on the crystal it predicts
+crystal <- read_structure(system.file("extdata", "1TUP.cif.gz", package = "ggprotein3d"))
+ggprotein(list(crystal = crystal, AlphaFold = superpose(s, crystal))) +
+  geom_backbone(ggplot2::aes(colour = structure))
 }

@@ -22,6 +22,9 @@ First release.
   records (the residue table's `ss` column), or read off the CA trace where a
   file has none. `geom_residue()`, `geom_residue_label()` and `geom_distance()`
   mark sites.
+- `superpose()` moves one structure onto another, fitting the CA atoms of the
+  residues they share through one protein, and `ggprotein()` draws a list of
+  structures in one plot.
 - `pymol_save()` ray-traces the same plot in PyMOL, and `protein3d_save()`
   saves Mol\*'s render of it. `protein3d()` opens it in the protein3d plugin's
   Mol\* view, with its colour scale, marks, distances and angle carried over.

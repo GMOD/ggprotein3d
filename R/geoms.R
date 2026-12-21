@@ -310,8 +310,9 @@ residue_join <- function(data) {
     keys <- c(keys, "ins_code")
   }
   function(d) {
+    meta <- attr(d, "protein3d")
+    d <- reference_residues(d)
     if (!"chain" %in% keys) {
-      meta <- attr(d, "protein3d")
       main <- meta$mapping$chain
       if ("protein_pos" %in% keys || !is.null(main)) {
         d <- d[d$chain %in% (main %||% d$chain), , drop = FALSE]
@@ -459,6 +460,7 @@ geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
                           linetype = "22", label = TRUE, size = 3) {
   stopifnot(length(a) == length(b))
   ends <- function(d) {
+    d <- reference_residues(d)
     pa <- parse_sites(a)
     pb <- parse_sites(b)
     key <- paste(d$chain, d$residue, d$ins_code)

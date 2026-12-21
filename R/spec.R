@@ -90,6 +90,10 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
                            height = 650) {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("protein3d() takes a ggprotein() plot", call. = FALSE)
+  if (length(meta$structures) > 1) {
+    stop("only ggplot2 draws several structures in one plot yet: this one has ",
+      length(meta$structures), call. = FALSE)
+  }
   built <- ggplot2::ggplot_build(plot)
   view <- list(
     type = "ProteinView",

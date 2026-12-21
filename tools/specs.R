@@ -1,5 +1,6 @@
 # Writes the ProteinView specs the README figures and the spec check use, one
-# JSON file per figure, and draws each figure's ggplot2 half.
+# JSON file per figure, and draws each figure's ggplot2 half, and the
+# superposition figure, which only ggplot2 draws.
 #   Rscript tools/specs.R <out dir>
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
@@ -45,3 +46,11 @@ for (name in names(figures)) {
   writeLines(jsonlite::toJSON(spec, auto_unbox = TRUE, null = "null", digits = NA),
     file.path(out, paste0(name, ".json")))
 }
+
+fit <- superpose(af, tup)
+ggsave(file.path(out, "superpose-ggplot.png"),
+  ggprotein(list(`1TUP` = tup, AlphaFold = fit), view = protein_view(chains = "A")) +
+    geom_backbone(aes(colour = structure),
+      data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
+    scale_colour_manual(values = c(`1TUP` = "#5b9bd5", AlphaFold = "#e69f00"), name = NULL),
+  width = 7, height = 5.2, dpi = 120, bg = "white")
