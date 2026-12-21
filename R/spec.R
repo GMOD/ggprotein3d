@@ -223,9 +223,18 @@ backbone_color <- function(plot, layer, built, meta) {
     rlang::as_string(expr[[3]])
   }
   color <- c(scale_spec(scale), list(legend = drop_null(list(title = title))))
-  # the view has a color of its own for each structure, which it names by
-  # the structure's label
+  # the view keys each structure by an id it deals in the order the spec
+  # lists them, so a scale with no domain takes the plot's colors and labels
+  # in the plot's order of structures
   if (identical(column, "structure") && length(meta$structures) > 1) {
+    if (inherits(scale, "ScaleDiscrete")) {
+      ids <- meta$structures
+      return(list(color = list(field = "structure", scale = list(
+        type = "ordinal",
+        range = as.list(hex(scale$map(ids))),
+        names = as.list(as.character(scale$get_labels(ids)))
+      ), legend = color$legend)))
+    }
     return(list(color = list(field = "structure", legend = color$legend)))
   }
   # a value by protein position is the first structure's, which the view

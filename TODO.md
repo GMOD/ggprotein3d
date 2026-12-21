@@ -21,9 +21,6 @@ from this file and note the change in NEWS.md.
 
 ## 3D renders
 
-- **Per-structure colour in the plugin.** In a plot of several structures, the
-  protein3d plugin colours each structure from its own palette, not the plot's
-  `scale_colour_manual()`. PyMOL already takes the plot's colours.
 - **Ligands of superposed structures.** PyMOL shows only the first structure's
   ligands, so superposed copies of one ligand don't pile up. A plot that colors
   a second structure's ligand gets no ligand in PyMOL.

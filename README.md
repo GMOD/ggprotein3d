@@ -206,14 +206,14 @@ p <- ggprotein(list(`1TUP` = crystal, AlphaFold = fit), view = protein_view(chai
 <tr><th width="33%">ggplot2</th><th width="33%">pymol_save(p)</th><th width="33%">protein3d(p)</th></tr>
 <tr><td><img src="man/figures/superpose-ggplot.png" alt="p53's DNA-binding domain twice over, drawn by ggplot2: chain A of the 1TUP crystal in blue and the same residues of the AlphaFold model in orange, lying on one another strand for strand and differing only in a few loops"></td>
 <td><img src="man/figures/superpose-pymol.png" alt="The same overlay ray-traced by PyMOL at the same angle, blue and orange cartoons interleaved"></td>
-<td><img src="man/figures/superpose-protein3d.png" alt="The same overlay in the protein3d plugin: both structures in one Mol* view under a key naming 1TUP and the AlphaFold model, at the same angle"></td></tr>
+<td><img src="man/figures/superpose-protein3d.png" alt="The same overlay in the protein3d plugin: both structures in one Mol* view, in the plot's blue and orange under a key naming 1TUP and the AlphaFold model, at the same angle"></td></tr>
 </table>
 
 - The fit leaves out the pairs that lie farthest apart and refits, as PyMOL's
   `super` does. `on` fits on chosen protein positions, such as one domain's.
 - PyMOL loads each file and moves it exactly as `superpose()` did.
 - The plugin superposes the structures itself, through the same protein, and
-  colors each structure from its own palette rather than the plot's scale.
+  colors each structure as the plot's discrete scale does.
 - Both draw, and frame, only the chains and residues the plot's backbones draw.
 
 ## Static images

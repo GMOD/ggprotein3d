@@ -102,6 +102,10 @@ test_that("several structures reach the 3D view and PyMOL", {
   expect_equal(spec$structures[[2]]$userProvidedTranscriptSequence,
     spec$structures[[1]]$userProvidedTranscriptSequence)
   expect_equal(spec$encoding$color$field, "structure")
+  # the plot's colors, in the order the view deals its structures
+  expect_equal(spec$encoding$color$scale$range, list("#5B9BD5", "#E69F00"))
+  expect_equal(spec$encoding$color$scale$names, list("crystal", "model"))
+  expect_null(spec$encoding$color$scale$domain)
   # each draws what the plot draws of it
   expect_equal(spec$structures[[1]]$chains, list("A"))
   expect_null(spec$structures[[2]]$chains)
