@@ -171,3 +171,9 @@ protein positions as papers cite them. `residue` is a structure's author number
 (`auth_seq_id`), the one a paper cites, such as R248 in 1TUP chain A, and
 `ins_code` is its insertion code. `label_seq_id` is the residue's place in its
 entity's full sequence, which is how Mol\* addresses it.
+
+## Data
+
+The bundled examples in `inst/extdata` are the AlphaFold DB model of p53
+(AF-P04637-F1, CC BY 4.0), PDB entry 1TUP (CC0), UniProt P04637's sequence
+(CC BY 4.0), and NCBI RefSeq NM_000546.6's coding exons as UCSC serves them.
