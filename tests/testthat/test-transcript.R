@@ -52,3 +52,58 @@ test_that("a counted partial first codon holds the codon's last bases", {
   expect_equal(first$codon_base, c(2, 3))
   expect_equal(genome_to_residue(numeric(), tx, map_protein(af()))$protein_pos, integer())
 })
+
+td <- function(f) test_path("testdata", f)
+
+test_that("read_cds takes a transcript from RefSeq GFF3, GENCODE GFF3 and GTF", {
+  refseq <- read_cds(ex("tp53_refseq.gff3.gz"), "NM_000546")
+  expect_equal(unique(refseq$transcript), "NM_000546.6")
+  expect_equal(nrow(refseq), 10)
+  # the same CDS parts the hand-made table holds
+  hand <- read.csv(ex("NM_000546.6.cds.csv"))
+  expect_equal(sort(refseq$start), sort(hand$start))
+  expect_equal(sort(refseq$end), sort(hand$end))
+  gff <- read_cds(td("gapdh_gencode.gff3"), "ENST00000229239.10")
+  gtf <- read_cds(td("gapdh_gencode.gtf"), "ENST00000229239")
+  expect_equal(gff[, 1:5], gtf[, 1:5])
+  expect_equal(nrow(gff), 8)
+  expect_equal(gff$phase[1], 0L)
+})
+
+test_that("an id with a version matches only that version", {
+  expect_error(read_cds(ex("tp53_refseq.gff3.gz"), "NM_000546.5"), "no CDS records for NM_000546.5")
+  expect_error(read_cds(ex("tp53_refseq.gff3.gz"), "NM_9"), "no CDS records")
+  expect_error(read_cds(ex("tp53_refseq.gff3.gz"), ""), "name the transcript")
+})
+
+test_that("an id two transcripts share is refused", {
+  f <- tempfile(fileext = ".gff3")
+  writeLines(c(
+    "chr1\t.\tCDS\t1\t9\t.\t+\t0\tParent=tx1.1",
+    "chr1\t.\tCDS\t1\t9\t.\t+\t0\tParent=tx1.2"
+  ), f)
+  expect_error(read_cds(f, "tx1"), "several transcripts: tx1.1, tx1.2")
+  expect_equal(nrow(read_cds(f, "tx1.2")), 1)
+})
+
+test_that("transcript_map reads a file and translates from the genome on either strand", {
+  tx <- transcript_map(ex("tp53_refseq.gff3.gz"), "NM_000546")
+  expect_equal(tx$codons, tp53_tx()$codons)
+  fa <- readLines(ex("tp53_hg38.fa.gz"))
+  protein <- translate_transcript(tx, paste(fa[-1], collapse = ""), start = 7668401)
+  expect_equal(protein, paste0(p53(), "*"))
+  plus <- transcript_map(data.frame(chrom = "c", start = c(1, 8), end = c(4, 12), strand = "+"))
+  expect_equal(translate_transcript(plus, "ATGGNNNCCTGG"), "MAW")
+  expect_error(translate_transcript(tx, "ACGT", start = 7668401), "does not cover")
+})
+
+test_that("a TxDb gives the transcript as its GFF3 does", {
+  skip_if_not_installed("txdbmaker")
+  skip_if_not_installed("GenomicFeatures")
+  txdb <- suppressWarnings(suppressMessages(
+    txdbmaker::makeTxDbFromGFF(td("gapdh_gencode.gff3"), format = "gff3")
+  ))
+  from_txdb <- transcript_map(txdb, "ENST00000229239")
+  from_gff <- transcript_map(td("gapdh_gencode.gff3"), "ENST00000229239")
+  expect_equal(from_txdb$codons, from_gff$codons)
+})

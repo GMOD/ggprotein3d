@@ -4,16 +4,22 @@
 \alias{transcript_map}
 \title{A transcript's codons on the genome}
 \usage{
-transcript_map(cds, partial_codon = c("counted", "dropped"))
+transcript_map(cds, transcript = NULL, partial_codon = c("counted", "dropped"))
 }
 \arguments{
-\item{cds}{The transcript's CDS parts, one row per part, 1-based closed
-coordinates as GFF3 and \code{GenomicRanges} write them: a
+\item{cds}{The transcript's CDS parts: a GFF3 or GTF file (path or URL,
+gzipped or not) together with \code{transcript}, a \code{GenomicFeatures} TxDb
+together with \code{transcript}, or the parts themselves, one row per part in
+1-based closed coordinates as GFF3 and \code{GenomicRanges} write them: a
 \code{GenomicRanges::GRanges} (such as one element of
 \code{GenomicFeatures::cdsBy(txdb, "tx")}), or a data frame with \code{seqnames}
 (or \code{chrom}), \code{start}, \code{end}, \code{strand} (\code{"+"} or \code{"-"}) and optionally
 \code{phase}. Only the phase of the first part in transcription order is read;
 absent, it is 0.}
+
+\item{transcript}{With a file or TxDb, the transcript's id, with or
+without its version: \code{"ENST00000229239"}, \code{"ENST00000229239.10"} or
+\code{"NM_000546.6"}. See \code{\link[=read_cds]{read_cds()}}.}
 
 \item{partial_codon}{How to number a CDS whose first codon is partial:
 \code{"counted"} makes it position 1, as JBrowse translates it, and
@@ -32,6 +38,9 @@ with g2p_mapper: either strand, CDS phase, and a codon split by an intron.
 \examples{
 tp53 <- read.csv(system.file("extdata", "NM_000546.6.cds.csv", package = "ggprotein3d"))
 tx <- transcript_map(tp53)
+# or straight from an annotation file
+gff <- system.file("extdata", "tp53_refseq.gff3.gz", package = "ggprotein3d")
+transcript_map(gff, "NM_000546")
 genome_to_protein(tx, 7674220)
 protein_to_genome(tx, 248)
 }

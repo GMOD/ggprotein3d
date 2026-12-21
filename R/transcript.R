@@ -3,13 +3,18 @@
 #' Maps each codon of a transcript's coding sequence to its genome positions,
 #' with g2p_mapper: either strand, CDS phase, and a codon split by an intron.
 #'
-#' @param cds The transcript's CDS parts, one row per part, 1-based closed
-#'   coordinates as GFF3 and `GenomicRanges` write them: a
+#' @param cds The transcript's CDS parts: a GFF3 or GTF file (path or URL,
+#'   gzipped or not) together with `transcript`, a `GenomicFeatures` TxDb
+#'   together with `transcript`, or the parts themselves, one row per part in
+#'   1-based closed coordinates as GFF3 and `GenomicRanges` write them: a
 #'   `GenomicRanges::GRanges` (such as one element of
 #'   `GenomicFeatures::cdsBy(txdb, "tx")`), or a data frame with `seqnames`
 #'   (or `chrom`), `start`, `end`, `strand` (`"+"` or `"-"`) and optionally
 #'   `phase`. Only the phase of the first part in transcription order is read;
 #'   absent, it is 0.
+#' @param transcript With a file or TxDb, the transcript's id, with or
+#'   without its version: `"ENST00000229239"`, `"ENST00000229239.10"` or
+#'   `"NM_000546.6"`. See [read_cds()].
 #' @param partial_codon How to number a CDS whose first codon is partial:
 #'   `"counted"` makes it position 1, as JBrowse translates it, and
 #'   `"dropped"` numbers from the first complete codon, as NCBI protein FASTA
@@ -21,10 +26,18 @@
 #' @examples
 #' tp53 <- read.csv(system.file("extdata", "NM_000546.6.cds.csv", package = "ggprotein3d"))
 #' tx <- transcript_map(tp53)
+#' # or straight from an annotation file
+#' gff <- system.file("extdata", "tp53_refseq.gff3.gz", package = "ggprotein3d")
+#' transcript_map(gff, "NM_000546")
 #' genome_to_protein(tx, 7674220)
 #' protein_to_genome(tx, 248)
-transcript_map <- function(cds, partial_codon = c("counted", "dropped")) {
+transcript_map <- function(cds, transcript = NULL, partial_codon = c("counted", "dropped")) {
   partial_codon <- match.arg(partial_codon)
+  if (is.character(cds) && length(cds) == 1) {
+    cds <- read_cds(cds, transcript)
+  } else if (inherits(cds, "TxDb")) {
+    cds <- txdb_cds(cds, transcript)
+  }
   cds <- as_cds_frame(cds)
   strand <- unique(cds$strand)
   chrom <- unique(cds$chrom)
@@ -54,6 +67,153 @@ transcript_map <- function(cds, partial_codon = c("counted", "dropped")) {
     class = "transcript_map"
   )
 }
+
+#' A transcript's CDS parts from an annotation file
+#'
+#' Reads the CDS records of one transcript from a GFF3 or GTF file, streaming
+#' it so a genome-wide annotation such as GENCODE's never sits in memory
+#' whole. A record belongs to the transcript when its `Parent` (GFF3) or
+#' `transcript_id` (GFF3 or GTF) names it, with the prefixes Ensembl and
+#' RefSeq put before an id (`transcript:`, `rna-`) set aside. An id without
+#' a version matches any version; with one, only that version.
+#'
+#' @param file A GFF3 or GTF file, path or URL, gzipped or not.
+#' @param transcript The transcript id.
+#' @return A data frame with a row per CDS part: `chrom`, `start`, `end`
+#'   (1-based closed), `strand`, `phase` and `transcript`, the id as the file
+#'   writes it.
+#' @export
+#' @examples
+#' gff <- system.file("extdata", "tp53_refseq.gff3.gz", package = "ggprotein3d")
+#' read_cds(gff, "NM_000546")
+read_cds <- function(file, transcript) {
+  if (!is.character(transcript) || length(transcript) != 1 || !nzchar(transcript)) {
+    stop("name the transcript, such as \"ENST00000269305\" or \"NM_000546.6\"", call. = FALSE)
+  }
+  bare <- sub("\\.\\d+$", "", transcript)
+  con <- if (grepl("^https?://", file)) {
+    gzcon(url(file, open = "rb"))
+  } else if (grepl("\\.gz$", file)) {
+    gzfile(file, open = "rt")
+  } else {
+    file(file, open = "rt")
+  }
+  on.exit(close(con))
+  hits <- character()
+  repeat {
+    lines <- readLines(con, n = 100000L, warn = FALSE)
+    if (!length(lines)) break
+    keep <- grepl(bare, lines, fixed = TRUE)
+    lines <- lines[keep]
+    lines <- lines[grepl("\tCDS\t", lines, fixed = TRUE)]
+    hits <- c(hits, lines)
+  }
+  if (!length(hits)) {
+    stop("the file has no CDS records for ", transcript, call. = FALSE)
+  }
+  cols <- strsplit(hits, "\t", fixed = TRUE)
+  attrs <- vapply(cols, `[`, "", 9)
+  owners <- lapply(attrs, record_transcripts)
+  matches <- function(id) {
+    id == transcript | (bare == transcript & sub("\\.\\d+$", "", id) == bare)
+  }
+  owner <- vapply(owners, function(ids) {
+    hit <- ids[matches(ids)]
+    if (length(hit)) hit[1] else NA_character_
+  }, "")
+  keep <- !is.na(owner)
+  if (!any(keep)) {
+    stop("the file has no CDS records for ", transcript, call. = FALSE)
+  }
+  found <- unique(owner[keep])
+  if (length(found) > 1) {
+    stop(transcript, " names several transcripts: ", paste(found, collapse = ", "),
+      "; give its version", call. = FALSE)
+  }
+  cols <- cols[keep]
+  field <- function(k) vapply(cols, `[`, "", k)
+  phase <- suppressWarnings(as.integer(field(8)))
+  data.frame(
+    chrom = field(1), start = as.numeric(field(4)), end = as.numeric(field(5)),
+    strand = field(7), phase = ifelse(is.na(phase), 0L, phase),
+    transcript = found
+  )
+}
+
+# The transcript ids a GFF3 or GTF record names: GFF3's Parent and
+# transcript_id, GTF's transcript_id, with the prefixes Ensembl
+# (transcript:) and RefSeq (rna-) put before an id set aside
+record_transcripts <- function(attr) {
+  gtf <- regmatches(attr, regexpr('transcript_id "[^"]+"', attr))
+  ids <- sub('transcript_id "([^"]+)"', "\\1", gtf)
+  pairs <- strsplit(strsplit(attr, ";", fixed = TRUE)[[1]], "=", fixed = TRUE)
+  for (kv in pairs) {
+    if (length(kv) == 2 && trimws(kv[1]) %in% c("Parent", "transcript_id")) {
+      ids <- c(ids, strsplit(utils::URLdecode(kv[2]), ",", fixed = TRUE)[[1]])
+    }
+  }
+  unique(sub("^(transcript:|rna-)", "", ids))
+}
+
+txdb_cds <- function(txdb, transcript) {
+  rlang::check_installed("GenomicFeatures", "to read a TxDb")
+  cds <- GenomicFeatures::cdsBy(txdb, by = "tx", use.names = TRUE)
+  ids <- names(cds)
+  hit <- which(ids == transcript | sub("\\.\\d+$", "", ids) == transcript)
+  if (!length(hit)) stop("the TxDb has no coding transcript ", transcript, call. = FALSE)
+  if (length(hit) > 1) {
+    stop(transcript, " names several transcripts: ", paste(ids[hit], collapse = ", "), call. = FALSE)
+  }
+  cds[[hit]]
+}
+
+#' Translate a transcript from the genome
+#'
+#' Reads each codon's bases off the genome through the transcript's codons,
+#' complementing them on the minus strand, and translates them with the
+#' standard genetic code. The protein comes from the genome the transcript is
+#' annotated on, so it is the sequence to align to a structure even where a
+#' reference protein differs.
+#'
+#' @param transcript A [transcript_map()].
+#' @param sequence The genome sequence covering the transcript's coding
+#'   sequence: a string, or a `Biostrings::DNAString`.
+#' @param start The 1-based genome position of `sequence`'s first base.
+#' @return The protein, one letter per codon, `*` for a stop and `X` for a
+#'   codon with a base other than A, C, G or T or one cut short.
+#' @export
+#' @examples
+#' tx <- transcript_map(data.frame(chrom = "chr1", start = 1, end = 12, strand = "+"))
+#' translate_transcript(tx, "ATGGCCTGGTAA")
+translate_transcript <- function(transcript, sequence, start = 1) {
+  sequence <- toupper(as.character(sequence))
+  cod <- transcript$codons
+  at <- cod$pos - start + 1
+  if (any(at < 1 | at > nchar(sequence))) {
+    stop("the sequence does not cover the transcript's coding sequence, ",
+      format(min(cod$pos), big.mark = ","), "-", format(max(cod$pos), big.mark = ","),
+      call. = FALSE)
+  }
+  base <- substring(sequence, at, at)
+  if (transcript$strand == "-") base <- chartr("ACGT", "TGCA", base)
+  # bases in codon order, a partial first codon padded where its missing
+  # bases would be
+  triplets <- vapply(split(seq_along(base), cod$protein_pos), function(i) {
+    b <- rep("N", 3)
+    b[cod$codon_base[i]] <- base[i]
+    paste(b, collapse = "")
+  }, "")
+  aa <- unname(GENETIC_CODE[triplets])
+  aa[is.na(aa)] <- "X"
+  paste(aa, collapse = "")
+}
+
+GENETIC_CODE <- local({
+  bases <- c("T", "C", "A", "G")
+  codons <- paste0(rep(bases, each = 16), rep(rep(bases, each = 4), 4), rep(bases, 16))
+  aa <- strsplit("FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG", "")[[1]]
+  stats::setNames(aa, codons)
+})
 
 as_cds_frame <- function(cds) {
   if (inherits(cds, "GRanges")) {

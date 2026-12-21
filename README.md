@@ -111,7 +111,7 @@ ex <- function(f) system.file("extdata", f, package = "ggprotein3d")
 p53 <- paste(readLines(ex("P04637.fasta"))[-1], collapse = "")
 tup <- pdb_structure("1TUP")                      # p53 core domains on DNA
 m <- map_protein(tup, p53)                        # picks chains A, B, C over the DNA
-tx <- transcript_map(read.csv(ex("NM_000546.6.cds.csv")))  # or a GRanges of CDS parts
+tx <- transcript_map(ex("tp53_refseq.gff3.gz"), "NM_000546")  # GFF3, GTF, TxDb or a table
 
 v <- genome_to_residue(
   data.frame(pos = c(7675088, 7674220, 7673802), id = c("R175H", "R248W", "R273H")),

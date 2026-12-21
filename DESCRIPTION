@@ -28,9 +28,11 @@ Imports:
 Suggests:
     Biostrings,
     chromote,
+    GenomicFeatures,
     GenomicRanges,
     S4Vectors,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    txdbmaker
 Config/testthat/edition: 3
 Encoding: UTF-8
 biocViews:

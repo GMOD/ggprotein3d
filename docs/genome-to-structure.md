@@ -8,7 +8,7 @@ places it on the enzyme's crystal structure. Each step uses a different tool:
   data engine
 - g2p_mapper (`transcript_map()`) gives every codon of the MANE transcript its
   three genome positions, so each base's score reaches its residue, and the
-  transcript translates from the genome itself
+  transcript translates from the genome itself (`translate_transcript()`)
 - p2s_mapper (`map_protein()`) finds that protein in PDB 1U8F's four chains and
   numbers each residue as the crystal does
 
@@ -37,35 +37,30 @@ dna <- jbrowse_sequence(e("gapdh_hg38.fa.gz"), region)
 
 ## 2. Codons, by g2p_mapper
 
-The MANE Select transcript's CDS parts come straight from the GFF3, with their
-phase:
+`transcript_map()` reads the MANE Select transcript's CDS parts from the
+GFF3, phase included, by its id:
 
 ```r
-gff <- read.delim(e("gapdh_gencode.gff3.gz"), header = FALSE, comment.char = "#")
-mane <- gff[gff$V3 == "CDS" & grepl("Parent=ENST00000229239.10;", gff$V9), ]
-tx <- transcript_map(data.frame(chrom = mane$V1, start = mane$V4, end = mane$V5,
-  strand = mane$V7, phase = mane$V8))
+tx <- transcript_map(e("gapdh_gencode.gff3.gz"), "ENST00000229239")
 tx
 #> <transcript_map> chr12 +, 336 codons, 6,534,833-6,538,170
 ```
 
 `tx$codons` has a row per coding base: its protein position, its place in the
-codon, and its genome position. Reading those bases from the genome and
-translating them gives the protein, which matches UniProt P04406 letter for
+codon, and its genome position. `translate_transcript()` reads those bases off
+the genome and translates them. The result matches UniProt P04406 letter for
 letter:
 
 ```r
-codons <- tx$codons
-start <- conservation$regions$start
-codons$base <- substring(dna, codons$pos - start, codons$pos - start)
-triplets <- tapply(codons$base, codons$protein_pos, paste, collapse = "")
-protein <- sub("\\*$", "", paste(Biostrings::GENETIC_CODE[triplets], collapse = ""))
+start <- conservation$regions$start  # the region's 0-based start
+protein <- sub("\\*$", "", translate_transcript(tx, dna, start = start + 1))
 ```
 
 The same rows carry each base's phyloP to its residue:
 
 ```r
 bins <- conservation$bins
+codons <- tx$codons
 codons$phylop <- bins$score[match(codons$pos - 1, bins$start)]  # bins are 0-based
 residues <- aggregate(phylop ~ protein_pos, codons, mean)
 ```
@@ -137,7 +132,6 @@ are more conserved than the rest of the chain.
 
 The ribbons between the genome and the protein come from the codon table too:
 each CDS part's genome span, joined to the lowest and highest protein position
-among its codons. GAPDH-201's first exon is all 5' UTR, so its coding exons are
-2 to 9. The protein axis is drawn across the same width as the
+among its codons. The protein axis is drawn across the same width as the
 genome, so patchwork can stack the gene model, the tracks, the ribbons, the
 per-residue bars and the structure in one figure.

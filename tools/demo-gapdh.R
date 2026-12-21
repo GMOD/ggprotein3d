@@ -3,7 +3,7 @@
 # and p2s_mapper places the residues on a crystal structure. Draws the
 # README's linked figure and its PyMOL render.
 #   Rscript tools/demo-gapdh.R <out dir>
-# Needs ggjbrowse (GMOD/ggjbrowse), Biostrings, patchwork, and PyMOL for the
+# Needs ggjbrowse (GMOD/ggjbrowse), patchwork, and PyMOL for the
 # render (options(ggprotein3d.pymol = <path>)).
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
@@ -22,17 +22,12 @@ dna <- jbrowse_sequence(e("gapdh_hg38.fa.gz"), region)
 dna_start <- conservation$regions$start # 0-based start of the region
 
 # --- the transcript's codons, by g2p_mapper -------------------------------
-gff <- utils::read.delim(e("gapdh_gencode.gff3.gz"), header = FALSE, comment.char = "#")
-mane <- gff[gff$V3 == "CDS" & grepl("Parent=ENST00000229239.10;", gff$V9), ]
-cds <- data.frame(chrom = mane$V1, start = mane$V4, end = mane$V5,
-  strand = mane$V7, phase = as.integer(mane$V8))
-tx <- transcript_map(cds)
+tx <- transcript_map(e("gapdh_gencode.gff3.gz"), "ENST00000229239")  # MANE Select
+cds <- read_cds(e("gapdh_gencode.gff3.gz"), "ENST00000229239")
+codons <- tx$codons
 
 # translate the transcript from the genome through its codons
-codons <- tx$codons
-codons$base <- substring(dna, codons$pos - dna_start, codons$pos - dna_start)
-triplets <- tapply(codons$base, codons$protein_pos, paste, collapse = "")
-protein <- sub("\\*$", "", paste(Biostrings::GENETIC_CODE[triplets], collapse = ""))
+protein <- sub("\\*$", "", translate_transcript(tx, dna, start = dna_start + 1))
 
 # each residue's conservation: the mean phyloP of its codon's three bases
 bins <- conservation$bins
@@ -80,19 +75,11 @@ conservation_panel <- ggplot(conservation) +
   labs(x = NULL, y = "phyloP") +
   panel_theme + theme(axis.text.x = element_blank(), legend.position = "none")
 
-# each CDS part named by the transcript exon it lies in: GAPDH-201's first
-# exon is all 5' UTR, so its coding exons are 2 to 9
-exons <- gff[gff$V3 == "exon" & grepl("Parent=ENST00000229239.10;", gff$V9), ]
-cds$exon <- vapply(seq_len(nrow(cds)), function(i) {
-  which(exons$V4 <= cds$start[i] & exons$V5 >= cds$end[i])
-}, 1L)
-exon_names <- paste("exon", cds$exon)
-
 # each CDS part's genome span joined to the residues its codons encode
 spans <- do.call(rbind, lapply(seq_len(nrow(cds)), function(i) {
   p <- codons$protein_pos[codons$pos >= cds$start[i] & codons$pos <= cds$end[i]]
   p <- p[p <= n]
-  data.frame(exon = exon_names[i],
+  data.frame(exon = i,
     x = c(cds$start[i], cds$end[i], to_x(max(p) + 0.5), to_x(min(p) - 0.5)),
     y = c(1, 1, 0, 0))
 }))
@@ -100,7 +87,7 @@ title_theme <- theme(plot.title = element_text(size = 9, face = "bold", hjust = 
   plot.title.position = "plot")
 # alternating greys tell neighbouring exons apart; the figure's one colour
 # scale is conservation
-spans$shade <- factor(match(spans$exon, exon_names) %% 2)
+spans$shade <- factor(spans$exon %% 2)
 ribbon_panel <- ggplot(spans, aes(x, y, group = exon, fill = shade)) +
   geom_polygon(colour = "white", linewidth = 0.3) +
   scale_fill_manual(values = c("0" = "grey62", "1" = "grey80"), guide = "none") +
