@@ -43,6 +43,10 @@ v
 
 ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
   geom_backbone(aes(colour = chain)) +
+  scale_colour_manual(
+    values = c(A = "#4c72b0", B = "#9fb7d9", C = "#c5d3e8", E = "#e1a95f", F = "#d98c3a"),
+    labels = c(A = "p53 A", B = "p53 B", C = "p53 C", E = "DNA E", F = "DNA F"), name = NULL
+  ) +
   geom_residue(data = ~ subset(.x, !polymer), fill = "grey50", size = 2.5) +  # zinc
   geom_residue(data = v, fill = "#d1007a", size = 4) +
   geom_residue_label(aes(label = id), data = v) +
@@ -51,9 +55,13 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 
 <table>
 <tr><th width="50%">ggplot2</th><th width="50%">protein3d(p)</th></tr>
-<tr><td><img src="../man/figures/variants-ggplot.png" alt="1TUP drawn by ggplot2 in ggplot2's default hues, a key for each chain: p53 chains A, B and C in red, olive and green on a DNA duplex whose strands E and F are blue and pink, the R175H, R248W and R273H sites of chain A as labelled magenta spheres, R248 and R273 touching the DNA, and a dashed distance from chain A's R248 to chain B's"></td>
-<td><img src="../man/figures/variants-protein3d.png" alt="The same plot in the protein3d plugin: the Mol* cartoon at the same angle, chains colored as in the plot under a key of p53 A, B, C and DNA E, F, and the three sites as magenta spheres against the DNA"></td></tr>
+<tr><td><img src="../man/figures/variants-ggplot.png" alt="1TUP drawn by ggplot2: p53 chains A, B and C in dark, mid and pale blue on a DNA duplex whose strands E and F are orange, the R175H, R248W and R273H sites of chain A as labelled magenta spheres, R248 and R273 touching the DNA, and a dashed line from chain A's R248 to chain B's labelled 22.8 Å"></td>
+<td><img src="../man/figures/variants-protein3d.png" alt="The same plot in the protein3d plugin: the Mol* cartoon at the same angle, chains in the plot's blues and oranges under a key of p53 A, B, C and DNA E, F, the three sites as magenta spheres against the DNA, and the distance labelled 14.32 Å"></td></tr>
 </table>
+
+The plot measures `geom_distance()` between CA atoms, 22.8 Å here. Mol\*
+measures between the two residues' nearest atoms, here the tips of the two
+arginines' side chains, 14.32 Å apart.
 
 ## Two structures, superposed
 

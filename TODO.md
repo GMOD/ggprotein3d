@@ -5,13 +5,6 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **The Mol\* screenshots in docs/mapping.md predate the plot's colours.**
-  `variants-protein3d.png` shows p53 in blues and the DNA in oranges, where
-  `protein3d()` now takes the plot's discrete scale, ggplot2's default hues.
-  `protein3d_save()` redraws it in the plot's colours, but without the
-  plugin's key that the screenshot and its alt text show, and it writes the
-  A:248 to B:248 distance as 14.32 Å where the plot writes the CA-CA 22.8 Å;
-  find which atoms the plugin measures before retaking it.
 - **Two ribbons crossed like scissors.** Of two chains passing through each
   other, the one in front over each few residues is drawn over the other
   (`coincident_offset()`), up to a straight cut where they swap. A ribbon in
