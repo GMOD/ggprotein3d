@@ -31,10 +31,6 @@ from this file and note the change in NEWS.md.
 
 ## Gallery
 
-- **Re-render the older PyMOL halves.** The plddt, clinvar, alphamissense,
-  pocket, interface and track PyMOL images have not been re-rendered since
-  `pymol_script()` last changed. Their plots draw every residue, so they should
-  come out the same; re-run `tools/gallery.R` with PyMOL to confirm.
 - **Stories not yet built**, from isoform-explorer and interface-explorer:
   - LEF1 and β-catenin: isoforms -3, -4 and -7 lack all 28 interface residues of
     AF-0000000210844536. The isoform models' pLDDT is 55-61, so say "lacks the
