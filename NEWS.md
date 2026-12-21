@@ -26,11 +26,23 @@ First release.
   strand's ribbon lies in its residues' peptide planes, the plane a CA and
   its carbonyl O share with the next CA, where PyMOL lays it, smoothed with
   Mol\*'s weights; a helix's lies on the cylinder its residues coil round, as
-  PyMOL's round helices do. A ribbon has a thickness (`ribbon_thickness`), so
-  one seen edge-on shows its side. A nucleic acid draws a rung from each C4'
-  to its base's N1 or N3, as PyMOL's ladder does (`rungs`). Ribbons, tubes and
-  `geom_residue()`'s spheres are lit by PyMOL's default lighting terms. The
-  residue table carries the guide atom as `gx`, `gy` and `gz`.
+  PyMOL's round helices do. The cartoon is solid: a tube `tube_radius`
+  angstroms round its curve, a helix as an oval tube, and a strand as a box
+  as thick as `ribbon_thickness`, so one seen edge-on shows its side. A
+  nucleic acid draws a rung from each C4' to its base's N1 or N3, as PyMOL's
+  ladder does (`rungs`). The cartoon and `geom_residue()`'s spheres are lit
+  by PyMOL's default lighting terms. The residue table has the guide atom as
+  `gx`, `gy` and `gz`.
+- `geom_backbone()` hides surfaces as a ray tracer does, and its drawing is
+  still vector graphics. When the plot is drawn, it ray-casts the cartoon
+  into an image with pixels `sampling` mm wide and reads from it which
+  polygons show and the order to paint them in. Two polygons that pass
+  through each other are each cut along the line they meet on, so a
+  superposed model's strand and its crystal's each show on the side where it
+  is nearer, split along the strand as PyMOL and Mol\* split them. An
+  outline (`outline_width`) is drawn wherever a surface turns out of sight in
+  front of a farther one, and a thinner line (`crease_width`) along the edge
+  of a strand's face. On a small page both lines thin with the tube.
 - A plot facets as any ggplot does: a layer whose data has the facet column
   splits across the panels, and a layer without it, such as the backbone, draws
   in each. `geom_residue()`'s legend keys take the layer's sizes, so a
@@ -40,11 +52,7 @@ First release.
   it. Each residue is drawn from half way to the one before it to half way to
   the next, as Mol\* draws it, so a helix or strand changes shape where it
   changes colour. The fog starts 45% of the way back, PyMOL's `fog_start`, so
-  the front of a structure keeps the colours its scale gives it, and a tube
-  darkens toward its rim as a lit cylinder does.
-- Two chains passing through each other, as a superposed model does its
-  crystal, no longer stripe into each other: the one in front over each few
-  residues is drawn over the other, up to where they swap.
+  the front of a structure keeps the colours its scale gives it.
 - `superpose()` moves one structure onto another, fitting the CA atoms of the
   residues they share through one protein, and `ggprotein()` draws a list of
   structures in one plot, which `pymol_save()` and `protein3d()` render too,

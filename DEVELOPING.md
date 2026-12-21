@@ -70,6 +70,26 @@ node tools/check-specs.mjs /tmp/specs --shots    # and screenshot each in JBrows
 and fails on a page error or on any notice the view shows, such as a spec member
 the launch ignored. The 3D figures in docs/rendering.md and docs/mapping.md are those screenshots.
 
+## The cartoon
+
+`geom_backbone()` draws in three steps, each in a file of `R/`:
+
+- `cartoon.R`: `run_pieces()` cuts each run of residues into pieces along
+  Mol\*'s spline, each with its kind (tube, helix or strand) and the ribbon's
+  direction across it at both ends. `StatBackbone` returns these, in
+  angstroms.
+- `scene.R`: `cartoon_scene()` builds the polygons that face the viewer,
+  which are a tube's and helix's strips, a strand's box, and a fin behind
+  each edge where a surface turns out of sight. The fins are the outline.
+- `visibility.R`: `visible_order()` ray-casts those polygons into a coarse
+  image, drops the hidden ones, cuts two that pass through each other along
+  the line they meet on, and returns the rest in the order to paint them.
+
+The last two run in `makeContent()`, when the plot is drawn, because the
+outline's width and the image's pixels are in mm of the page. The tests call
+`cartoon_polygons()` in `geoms.R`, which runs both for a page of a given
+scale.
+
 ## Static renders
 
 `pymol_script()` in `R/pymol.R` compiles from the same `protein3d_spec()` the

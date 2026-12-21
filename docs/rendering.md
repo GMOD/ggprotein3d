@@ -45,6 +45,15 @@ The ggplot is vector graphics, so it composes with other plots (patchwork,
 facets of a residue table) and scales to any size. The PyMOL and Mol\* images
 are the cartoons structural biologists expect, from the same plot.
 
+`geom_backbone()` paints its cartoon as flat polygons: a tube, an oval helix
+and a box strand, lit as PyMOL lights them. When the plot is drawn, the layer
+ray-casts the cartoon into an image with 0.1 mm pixels (`sampling`) and reads
+from it which polygons show and the order to paint them in. Two polygons that
+pass through each other are each cut along the line they meet on, so two
+superposed chains interleave as they do in PyMOL and Mol\*, and a hidden
+polygon is left out of the file. The cartoon is built again each time the plot
+is drawn, in about a second for a protein of 400 residues.
+
 `pymol_script(p)` returns the PyMOL script, if you want to adjust it by hand. It
 sets each residue's colour from the plot's scale, so the PyMOL image matches the
 ggplot exactly, censored values and `na.value` included. `protein3d_save()`

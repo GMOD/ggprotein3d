@@ -95,3 +95,6 @@ p <- ggprotein(list(`1TUP` = crystal, AlphaFold = fit), view = protein_view(chai
 - The plugin superposes the structures itself, through the same protein, and
   colors each structure as the plot's discrete scale does.
 - Both draw, and frame, only the chains and residues the plot's backbones draw.
+- Where a strand of the model passes through the crystal's, ggplot2, PyMOL
+  and the plugin each draw the nearer one at every point, so the strand is
+  blue along one edge and orange along the other.

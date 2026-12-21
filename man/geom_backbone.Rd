@@ -13,15 +13,17 @@ geom_backbone(
   cartoon = TRUE,
   ribbon_width = 2.8,
   ribbon_thickness = 0.5,
+  tube_radius = 0.3,
   rungs = TRUE,
   shade = 0.5,
   smooth = 10,
   outline = "grey15",
-  outline_width = 0.5,
+  outline_width = 0.2,
+  crease_width = 0.1,
   fog = 0.55,
   background = "white",
-  taper = 0.45,
-  slices = 40,
+  taper = 0,
+  sampling = 0.1,
   na.rm = FALSE,
   inherit.aes = TRUE
 )
@@ -83,18 +85,26 @@ a strand's arrowhead is half as wide again.}
 \item{ribbon_thickness}{Thickness of a helix's or strand's ribbon, in
 angstroms, whose side shows where it turns edge-on; 0 for a flat ribbon.}
 
+\item{tube_radius}{Radius of the tube, in angstroms, for a piece whose
+\code{linewidth} does not set its width in mm.}
+
 \item{rungs}{Whether a nucleic acid draws a rung from its backbone across
 each base, as PyMOL's ladder does.}
 
-\item{shade}{How far a ribbon and tube are lit as PyMOL lights them, 0 to
-1: a ribbon's face turned from the light darkens and one turned to it
-catches a highlight, and a tube darkens toward its rim; 0 for flat color.}
+\item{shade}{How far the cartoon is lit as PyMOL lights it, 0 to 1: a
+surface turned from the light darkens and one turned to it catches a
+highlight; 0 for flat color.}
 
 \item{smooth}{Pieces each residue's stretch is drawn in.}
 
-\item{outline}{Color of the tube's outline; \code{NA} for none.}
+\item{outline}{Color of the outline; \code{NA} for none.}
 
-\item{outline_width}{Width the outline adds to the tube, in mm.}
+\item{outline_width}{Width of the outline, in mm; on a page small enough
+that the tube is thinner than 2.5 times this, two fifths of the tube's
+width.}
+
+\item{crease_width}{Width of the line along the edge where a strand's
+face meets its side, in mm; 0 for none.}
 
 \item{fog}{How far the back of the structure fades toward \code{background},
 0 to 1. The front 45\% of its depth keeps its color, as under PyMOL's
@@ -104,9 +114,9 @@ fog.}
 
 \item{taper}{How much thinner the tube's back is than its front, 0 to 1.}
 
-\item{slices}{Depth slices the tube is drawn in, back to front; within one,
-every outline is drawn under every fill, so more slices outline crossings
-more finely and fewer join a stretch's pieces more smoothly.}
+\item{sampling}{Width, in mm, of the pixels of the image that decides
+which polygons show. A smaller width resolves finer overlaps and takes
+longer.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
@@ -119,23 +129,31 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 \description{
 Draws each polymer chain as a cartoon through its residues' points: a
 helix as a coiled ribbon, a strand as a flat arrow and the rest as a
-smooth tube, outlined, farther parts fogged and nearer parts drawn over
-them. Each stretch takes the aesthetics of its residue, so \code{colour} maps
-any residue column: \code{plddt}, \code{chain}, or a column joined on. A chain
-breaks where residues are missing from the model.
+smooth tube, outlined, with the farther parts fogged. Each stretch takes
+the aesthetics of its residue, so \code{colour} maps any residue column:
+\code{plddt}, \code{chain}, or a column joined on. A chain breaks where residues
+are missing from the model.
 }
 \details{
-A ribbon is a flat band with a thickness, lit by PyMOL's default
-lighting. A strand's lies in its residues' peptide planes, where PyMOL
-lays it and Mol* very nearly, and a helix's on the cylinder its residues
-coil round, as PyMOL's round helices do. The curve is Mol*'s: a spline through the
-residues' points, tighter through a helix, which keeps its coil round.
-Each residue is drawn from half way to the one before it to half way to
-the next, so a helix or strand takes its shape where it takes its color.
+The cartoon is solid, as PyMOL's and Mol*'s are: a tube round its curve, a
+helix as a tube flattened into an oval, as PyMOL's default helices are,
+and a strand as a box as thick as \code{ribbon_thickness}. A strand's ribbon
+lies in its residues' peptide planes, where PyMOL lays it and Mol* very
+nearly, and a helix's on the cylinder its residues coil round. The curve
+is Mol*'s: a spline through the residues' points, tighter through a
+helix, which keeps its coil round. Each residue is drawn from half way to
+the one before it to half way to the next, so a helix or strand takes its
+shape where it takes its color. Every surface is lit by PyMOL's default
+lighting.
 
-Where two chains pass through each other, as a \code{\link[=superpose]{superpose()}}d model does
-its crystal, the one in front over each few residues is drawn over the
-other.
+The drawing is vector graphics: flat polygons, painted from the back. To
+find which polygons show and the order to paint them in, the layer
+ray-casts the cartoon into an image with pixels \code{sampling} mm wide when
+the plot is drawn. A polygon hidden at every pixel is left out. Two
+polygons that pass through each other, as a \code{\link[=superpose]{superpose()}}d model's strand
+and its crystal's do, are each cut along the line they meet on, so each
+shows on the side where it is nearer, as in a ray-traced image. An outline
+is drawn wherever a surface turns out of sight in front of a farther one.
 
 Helices and strands are the residues' \code{ss} (see \code{\link[=structure_residues]{structure_residues()}}),
 the file's own record of them, which \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw
@@ -145,6 +163,6 @@ A nucleic acid draws as a tube, with a rung across each base.
 \section{Aesthetics}{
  \code{x}, \code{y}, \code{depth}, \code{chain}, \code{seq} and \code{ss}, which
 \code{\link[=ggprotein]{ggprotein()}} maps, and \code{colour}, \code{alpha}, and \code{linewidth}, the tube's
-width in mm.
+width in mm, in place of \code{tube_radius}.
 }
 

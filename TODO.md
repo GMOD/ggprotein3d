@@ -5,17 +5,20 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **Two ribbons crossed like scissors.** Of two chains passing through each
-  other, the one in front over each few residues is drawn over the other
-  (`coincident_offset()`), up to a straight cut where they swap. A ribbon in
-  front along one edge and behind along the other shows whole or not at all,
-  where PyMOL's depth buffer draws the line they cross on. Where a tube runs
-  through a ribbon, the pieces either side of the point they meet at lie
-  closer in depth than one piece's step and show as two or three dashes: in
-  the KRAS row the GDP state's residue 59 passes 1.7 angstroms over the GTP
-  strand's arrowhead and then under its residues 59 and 60. Sorting each half
-  of a ribbon's width by its own depth was tried for this and left the dashes
-  as they were. No outline is drawn between two ribbons in one depth slice.
+- **Spheres drawn over the cartoon.** `geom_residue()` is a layer above
+  `geom_backbone()`, so ggplot2 draws every sphere over the whole cartoon,
+  where PyMOL and Mol\* hide a sphere behind a nearer helix. The spheres
+  would have to join the backbone's scene for `visible_order()` to sort them
+  with its polygons.
+- **Cartoon proportions against PyMOL's.** In the gallery the ggplot2
+  strands are wider than PyMOL's beside them and the tubes thicker:
+  `ribbon_width` is 2.8 angstroms and `tube_radius` 0.3, against PyMOL's
+  `cartoon_rect_length` of 1.4 and `cartoon_loop_radius` of 0.2. Measure
+  PyMOL's strand across before changing the defaults.
+- **The size of a vector file.** A cartoon is tens of thousands of polygons,
+  and the PDF of a domain of 200 residues is about half a megabyte.
+  Neighbouring strips of one tube that are lit alike could be painted as one
+  polygon.
 - **Spheres on strands.** `geom_residue()` marks the CA, and a strand's ribbon
   runs down the middle of its pleats, so a sphere can sit about 1 Å off the
   ribbon. PyMOL does the same unless flat sheets are turned off.

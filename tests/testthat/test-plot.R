@@ -26,14 +26,14 @@ test_that("protein_view turns the projection", {
 test_that("geom_backbone draws one tube per run, broken at gaps", {
   s <- tup()
   b <- layer_data(ggprotein(s) + geom_backbone(smooth = 2, cartoon = FALSE))
-  expect_true(all(c("x", "y", "xend", "yend", "depth") %in% names(b)))
-  expect_false(any(b$ribbon))
+  expect_true(all(c("x", "y", "xend", "yend", "depth", "depthend") %in% names(b)))
+  expect_true(all(b$kind == "C"))
   # no piece of tube spans a gap, and the DNA draws as well as the protein
   len <- sqrt((b$xend - b$x)^2 + (b$yend - b$y)^2)
   expect_lt(max(len), 4.4)
   expect_setequal(unique(b$chain), c("A", "B", "C", "E", "F"))
-  expect_silent(ggplotGrob(ggprotein(s) + geom_backbone()))
-  expect_silent(ggplotGrob(ggprotein(s) + geom_backbone(outline = NA)))
+  expect_silent(drawn(ggprotein(s) + geom_backbone()))
+  expect_silent(drawn(ggprotein(s) + geom_backbone(outline = NA)))
 })
 
 test_that("the trace's own shape gives its helices and strands", {
@@ -56,19 +56,31 @@ test_that("the trace's own shape gives its helices and strands", {
 test_that("a helix or strand draws as ribbon as wide as asked, coil as tube", {
   b <- layer_data(ggprotein(af()) + geom_backbone(ribbon_width = 3))
   # ribbon where the residues' ss says, and nowhere else
-  expect_setequal(unique(b$ss[b$ribbon]), c("H", "E"))
+  expect_setequal(unique(b$kind), c("C", "H", "E"))
+  expect_true(all(b$ss[b$kind != "C"] == b$kind[b$kind != "C"]))
   none <- layer_data(ggprotein(af()) + geom_backbone(aes(ss = "C")))
-  expect_false(any(none$ribbon))
-  rib <- b[b$ribbon, ]
-  expect_gt(nrow(rib), 0)
-  expect_true(all(is.na(b$xmin[!b$ribbon])))
-  wide <- function(x, y, xo, yo) sqrt((x - xo)^2 + (y - yo)^2)
-  # on the page a ribbon is no wider than its arrowhead, half as wide again
-  expect_lte(max(wide(rib$x, rib$y, rib$xmin, rib$ymin)), 4.5 + 1e-9)
-  expect_true(all(rib$light >= 0 & rib$light <= 1))
+  expect_true(all(none$kind == "C"))
+  # a tube has no direction across it, and a ribbon one square to its curve
+  expect_true(all(is.na(b$sx[b$kind == "C"])))
+  rib <- b[b$kind != "C", ]
+  expect_equal(rib$sx^2 + rib$sy^2 + rib$sz^2, rep(1, nrow(rib)))
+  expect_equal(rib$sx * rib$tx + rib$sy * rib$ty + rib$sz * rib$tz, rep(0, nrow(rib)))
+  # a helix swells to its full width and no wider, and a strand's arrowhead
+  # is half as wide again
+  expect_equal(range(c(b$wa, b$wb)[b$kind == "H"]), c(0, 1))
+  expect_equal(max(b$wa[b$kind == "E"]), 1.5)
+  expect_true(all(b$wa[b$kind == "C"] == 0))
+  # the panel makes room for the ribbon either side of its curve
+  expect_equal(max(b$xmax - pmax(b$x, b$xend)), 1.5 * 3 / 2)
   expect_true(all(b$cue >= 0 & b$cue <= 1))
   # the disordered N terminus stays tube
-  expect_false(any(b$ribbon[b$seq <= 10]))
+  expect_true(all(b$kind[b$seq <= 10] == "C"))
+  # and on the page no polygon lies farther from the curve than the
+  # arrowhead reaches, with its thickness
+  p <- cartoon_polygons(b, 2, ribbon_width = 3, outline = NA)
+  reach <- sqrt((1.5 * 3 / 2)^2 + 0.25^2)
+  expect_gte(min(p$x), min(b$x) - reach)
+  expect_lte(max(p$x), max(b$x) + reach)
 })
 
 test_that("a helix splines round, at Mol*'s tension", {
@@ -90,7 +102,7 @@ test_that("a helix splines round, at Mol*'s tension", {
 test_that("a residue is drawn in one shape, from half way to each neighbour", {
   b <- layer_data(ggprotein(tup()) + geom_backbone())
   b <- b[!b$rung, ]
-  shapes <- tapply(b$ribbon, paste(b$chain, b$seq), function(x) length(unique(x)))
+  shapes <- tapply(b$kind, paste(b$chain, b$seq), function(x) length(unique(x)))
   expect_true(all(shapes == 1))
   # a strand between two stretches of coil: ribbon from half a residue
   # before its first residue to half a residue after its last
@@ -99,25 +111,32 @@ test_that("a residue is drawn in one shape, from half way to each neighbour", {
   ss <- c("C", "C", "E", "E", "E", "E", "C", "C", "C")
   guide <- p + cbind(0, rep(2.3, n), 0)
   run <- data.frame(x = p[, 1], y = 0, depth = 0, colour = "grey", seq = seq_len(n))
-  s <- run_pieces(run, p, ss, 4, 3, guide = guide)
-  expect_equal(s$ribbon, s$seq %in% 3:6)
-  expect_equal(range(s$piece[s$ribbon]), c(7, 22))
-  # square at its start, and an arrowhead over its last residue
-  wide <- sqrt((s$x - s$xmin)^2 + (s$y - s$ymin)^2)
-  expect_equal(wide[s$piece %in% 7:18], rep(3, 12))
-  expect_equal(wide[s$piece %in% 19:22], 4.5 * c(1, 0.75, 0.5, 0.25))
-  expect_equal(s$piece[s$cap], c(7, 19))
-  # a helix swells over its first residue and back over its last. Its
-  # ribbon lies across the plane its residues bend in, here an arc toward
-  # and away from the viewer
+  s <- run_pieces(run, p, ss, 4, guide = guide)
+  expect_equal(s$kind == "E", s$seq %in% 3:6)
+  expect_equal(range(s$piece[s$kind == "E"]), c(7, 22))
+  # square at its start, and an arrowhead over its last residue, down to a
+  # point
+  expect_equal(s$wa[s$piece %in% 7:18], rep(1, 12))
+  expect_equal(s$wa[s$piece %in% 19:22], 1.5 * c(1, 0.75, 0.5, 0.25))
+  expect_equal(s$wb[s$piece %in% 19:22], 1.5 * c(0.75, 0.5, 0.25, 0))
+  # each piece ends where the next starts
+  expect_equal(s$xend[-nrow(s)], s$x[-1])
+  expect_equal(s$txend[-nrow(s)], s$tx[-1])
+  # a helix swells over its first residue and back over its last
   bend <- seq_len(n) * 20 * pi / 180
   p <- cbind(10 * sin(bend), 0, 10 * cos(bend))
   run <- data.frame(x = p[, 1], y = 0, depth = p[, 3], colour = "grey", seq = seq_len(n))
-  h <- run_pieces(run, p, sub("E", "H", ss), 4, 3)
-  wide <- sqrt((h$x - h$xmin)^2 + (h$y - h$ymin)^2)
-  expect_equal(wide[h$piece %in% c(7, 11:19)], c(0, rep(3, 9)))
-  expect_true(all(diff(wide[h$piece %in% 7:11]) > 0))
-  expect_true(all(diff(wide[h$piece %in% 19:22]) < 0))
+  h <- run_pieces(run, p, sub("E", "H", ss), 4)
+  expect_equal(h$wa[h$piece %in% c(7, 11:19)], c(0, rep(1, 9)))
+  expect_equal(h$wb[h$piece == 22], 0)
+  expect_true(all(diff(h$wa[h$piece %in% 7:11]) > 0))
+  expect_true(all(diff(h$wa[h$piece %in% 19:22]) < 0))
+  # its ribbon lies across the plane its residues bend in, here an arc
+  # toward and away from the viewer, so across the page
+  expect_equal(abs(h$sy[h$kind == "H"]), rep(1, sum(h$kind == "H")))
+  # and it knows which way its axis lies: toward the middle of the arc
+  mid <- h[h$piece == 15, ]
+  expect_lt(mid$ix * mid$x + mid$iz * mid$depth, 0)
 })
 
 test_that("the front of a structure keeps its color, and the back fades", {
@@ -126,24 +145,32 @@ test_that("the front of a structure keeps its color, and the back fades", {
   expect_equal(fog_at(0.275, 0.6), 0.3)
 })
 
-test_that("of two runs lying on each other, the one in front is drawn nearer", {
-  # two strands 0.2 apart in depth, rising toward the viewer, the back one's
-  # residues half a step along from the front one's
-  i <- 1:10
-  front <- cbind(3.3 * i, 0, 2 * i + 0.2)
-  back <- cbind(3.3 * (i + 0.5), 0, 2 * (i + 0.5))
-  offset <- coincident_offset(rbind(front, back), rep(1:2, each = 10))
-  expect_true(all(offset[1:10] > 0))
-  expect_true(all(offset[11:20] < 0))
-  # one run alone, or two apart, are left where they are
-  expect_equal(coincident_offset(front, rep(1, 10)), rep(0, 10))
-  apart <- sweep(back, 2, c(0, 6, 0), "+")
-  expect_equal(coincident_offset(rbind(front, apart), rep(1:2, each = 10)), rep(0, 20))
-  # its pieces are drawn that much nearer, all of them
-  run <- data.frame(x = front[, 1], y = 0, depth = front[, 3], colour = "grey")
-  near <- run_pieces(run, front, rep("C", 10), 4, 3, offset = offset[1:10])
-  flat <- run_pieces(run, front, rep("C", 10), 4, 3)
-  expect_equal(near$depth - flat$depth, rep(COINCIDENT_OFFSET, nrow(flat)))
+test_that("two ribbons passing through each other each show on the side they are nearer on", {
+  # two strands along x on the same line, each tilted about it the other
+  # way, so one is nearer above the line and the other below
+  n <- 8
+  i <- seq_len(n)
+  p <- cbind(3.3 * i, 0, 0)
+  strand <- function(tilt, colour, chain) {
+    data.frame(x = p[, 1], y = 0, depth = 0, chain = chain, seq = i, ss = "E", colour = colour,
+      guide_x = p[, 1] + 1.65, guide_y = cos(tilt), guide_depth = sin(tilt), nucleotide = FALSE)
+  }
+  d <- rbind(strand(0.3, "red", "A"), strand(-0.3, "blue", "B"))
+  pieces <- StatBackbone$compute_panel(d, NULL, smooth = 4)
+  pieces$linewidth <- NA
+  pieces$alpha <- NA
+  shown <- cartoon_polygons(pieces, 4, shade = 0, fog = 0, outline = NA)
+  # along the middle of the strands, either side of the line they cross on
+  px <- rep(seq(8, 20, by = 0.5), 2)
+  py <- rep(c(0.7, -0.7), each = length(px) / 2)
+  top <- shown$fill[shows_at(shown, px, py)]
+  expect_equal(unique(top[py > 0]), "#FF0000FF")
+  expect_equal(unique(top[py < 0]), "#0000FFFF")
+  # and each was cut along that line, not painted whole over the other
+  start <- polygon_starts(shown$len)
+  y_of <- function(k) shown$y[start[k] + 0:(shown$len[k] - 1)]
+  on_line <- vapply(seq_along(shown$len), function(k) any(abs(y_of(k)) < 1e-6), NA)
+  expect_true(any(on_line))
 })
 
 test_that("geom_residue joins residue tables by residue, site or protein position", {
@@ -207,21 +234,14 @@ test_that("a ribbon turns its face across its residues' carbonyls", {
   p <- cbind(3.3 * i, 0.9 * (-1)^i, 0)
   guide <- p + cbind(0, 2.3 * (-1)^i, 0)
   run <- data.frame(x = p[, 1], y = p[, 2], depth = 0, colour = "grey")
-  wide <- function(b) {
-    r <- b[b$ribbon & b$piece < 4 * 5, ]
-    median(sqrt((r$x - r$xmin)^2 + (r$y - r$ymin)^2))
-  }
-  by_carbonyl <- run_pieces(run, p, rep("E", n), 5, 3, guide = guide)
-  by_bend <- run_pieces(run, p, rep("E", n), 5, 3)
-  expect_equal(wide(by_carbonyl), 3, tolerance = 0.05)
-  expect_lt(wide(by_bend), 0.1)
+  across <- function(b, k) stats::median(abs(b[[k]][b$piece < 4 * 5]))
+  by_carbonyl <- run_pieces(run, p, rep("E", n), 5, guide = guide)
+  by_bend <- run_pieces(run, p, rep("E", n), 5)
+  expect_equal(across(by_carbonyl, "sy"), 1, tolerance = 0.01)
+  expect_equal(across(by_bend, "sz"), 1, tolerance = 0.01)
 })
 
 test_that("a strand's ribbon lies in its sheet, and a helix's on its cylinder", {
-  wide <- function(b) {
-    r <- b[b$ribbon, ]
-    stats::median(sqrt((r$x - r$xmin)^2 + (r$y - r$ymin)^2))
-  }
   # a strand along x in a sheet flat on the page, its pleats toward and away
   # from the viewer. Each carbonyl O lies in the peptide plane, beside the
   # middle of the step to the next CA, so the line to it from CA leans out
@@ -231,8 +251,8 @@ test_that("a strand's ribbon lies in its sheet, and a helix's on its cylinder", 
   p <- cbind(3.3 * i, 0, 0.9 * (-1)^i)
   o <- cbind(3.3 * (i + 0.5), 1.7 * (-1)^i, 0)
   run <- data.frame(x = p[, 1], y = 0, depth = p[, 3], colour = "grey")
-  strand <- run_pieces(run, p, rep("E", n), 4, 3, guide = o)
-  expect_equal(wide(strand[strand$piece <= 24, ]), 3, tolerance = 0.01)
+  strand <- run_pieces(run, p, rep("E", n), 4, guide = o)
+  expect_equal(abs(strand$sy[strand$piece <= 24]), rep(1, 24), tolerance = 1e-4)
   # an ideal alpha helix seen down its axis: the ribbon is on the cylinder,
   # so it shows only the 20 degrees it climbs by, whichever way its
   # carbonyls lean
@@ -240,22 +260,42 @@ test_that("a strand's ribbon lies in its sheet, and a helix's on its cylinder", 
   p <- cbind(2.3 * cos(turn), 2.3 * sin(turn), 1.5 * (1:14))
   lean <- cbind(-0.9 * cos(turn), -0.9 * sin(turn), 1.2)
   run <- data.frame(x = p[, 1], y = p[, 2], depth = p[, 3], colour = "grey")
-  helix <- run_pieces(run, p, rep("H", 14), 4, 3, guide = p + lean)
-  expect_lt(wide(helix[helix$piece %in% 13:40, ]), 3 * 0.4)
-  expect_equal(helix$x, run_pieces(run, p, rep("H", 14), 4, 3)$x)
+  helix <- run_pieces(run, p, rep("H", 14), 4, guide = p + lean)
+  on_page <- sqrt(helix$sx^2 + helix$sy^2)[helix$piece %in% 13:40]
+  expect_lt(stats::median(on_page), 0.4)
+  expect_equal(helix$sx, run_pieces(run, p, rep("H", 14), 4)$sx)
 })
 
 test_that("a ribbon shows a side as thick as asked", {
-  b <- layer_data(ggprotein(tup()) + geom_backbone(ribbon_thickness = 0.8))
-  rib <- b[b$ribbon, ]
-  side <- sqrt((rib$xmin - rib$bx)^2 + (rib$ymin - rib$by)^2)
-  expect_lte(max(side), 0.8 + 1e-9)
-  # edge-on somewhere, so its side shows nearly whole
-  expect_gt(max(side), 0.6)
-  expect_true(all(rib$side_light >= 0 & rib$side_light <= 1))
-  flat <- layer_data(ggprotein(tup()) + geom_backbone(ribbon_thickness = 0))
-  expect_true(all(is.na(flat$bx)))
-  expect_silent(ggplotGrob(ggprotein(tup()) + geom_backbone(ribbon_thickness = 0)))
+  # a strand along x seen edge-on, its ribbon toward the viewer: all that
+  # shows is its side, as tall on the page as the ribbon is thick
+  f <- straight_run(8)
+  pieces <- run_pieces(f$run, f$p, rep("E", 8), 4, guide = sweep(f$p, 2, c(1.65, 0, 2), "+"))
+  pieces$rung <- FALSE
+  pieces$linewidth <- NA
+  pieces$alpha <- NA
+  pieces$cue <- 1
+  tall <- function(thick) diff(range(cartoon_polygons(pieces, 4, ribbon_thickness = thick, outline = NA)$y))
+  expect_equal(tall(0.8), 0.8)
+  expect_equal(tall(0.3), 0.3)
+  # and an outline adds its width on each side, in mm on a page of 4 mm to
+  # the angstrom
+  lined <- cartoon_polygons(pieces, 4, ribbon_thickness = 0.8, outline_width = 0.4)
+  expect_equal(diff(range(lined$y)), 0.8 + 2 * 0.4 / 4)
+})
+
+test_that("on a small page the outline thins with the tube", {
+  f <- straight_run(6)
+  pieces <- with_radius(run_pieces(f$run, f$p, rep("C", 6), 4))
+  tall <- function(mm) diff(range(cartoon_polygons(pieces, mm, tube_radius = 0.3, outline_width = 0.2)$y))
+  # a tube of 0.6 angstroms is 1.2 mm wide at 2 mm to the angstrom, and
+  # its outline the 0.2 mm asked for
+  expect_equal(tall(2), 0.6 + 2 * 0.2 / 2)
+  # and 0.24 mm wide at 0.4, its outline two fifths of that
+  expect_equal(tall(0.4), 0.6 + 2 * 0.4 * 0.6)
+  # a linewidth sets the tube's width in mm at any scale
+  pieces$linewidth <- 1
+  expect_equal(tall(0.4), (1 + 2 * 0.2) / 0.4)
 })
 
 test_that("a nucleic acid draws a rung across each base", {
