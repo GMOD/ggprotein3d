@@ -7,7 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 before=$(pnpm list --depth Infinity --json)
-pnpm update --latest --silent
+# molstar stays at the plugin's version: tests/conformance compares against
+# the Mol* the plugin ships, not the newest
+pnpm update --latest --silent '!molstar'
 tools/bundle.sh >&2
 after=$(pnpm list --depth Infinity --json)
 

@@ -642,6 +642,32 @@
   };
   var NUCLEOTIDES = /* @__PURE__ */ new Set(["DA", "DC", "DG", "DT", "DU", "DI", "A", "C", "G", "U", "I"]);
   var WATER = /* @__PURE__ */ new Set(["HOH", "WAT", "DOD", "H2O"]);
+  var STANDARD = /* @__PURE__ */ new Set([
+    "ALA",
+    "ARG",
+    "ASN",
+    "ASP",
+    "CYS",
+    "GLN",
+    "GLU",
+    "GLY",
+    "HIS",
+    "ILE",
+    "LEU",
+    "LYS",
+    "MET",
+    "PHE",
+    "PRO",
+    "SER",
+    "THR",
+    "TRP",
+    "TYR",
+    "VAL",
+    ...NUCLEOTIDES
+  ]);
+  function pdbOneLetter(comp) {
+    return STANDARD.has(comp) ? oneLetter(comp) : "X";
+  }
   function oneLetter(comp) {
     return THREE_TO_ONE[comp] ?? "X";
   }
@@ -1008,7 +1034,7 @@
       if (WATER.has(compId)) {
         continue;
       }
-      const chain = line.slice(21, 22).trim();
+      const chain = line.slice(21, 22);
       const authSeqId = Number(line.slice(22, 26));
       const insCode = line.slice(26, 27).trim();
       const key = `${chain}|${authSeqId}${insCode}|${compId}`;
@@ -1083,7 +1109,7 @@
       });
       return {
         entityId,
-        seq: comps.map(oneLetter).join(""),
+        seq: comps.map(pdbOneLetter).join(""),
         seqIds,
         chains: [chain],
         nucleicAcid: comps.every((c) => NUCLEOTIDES.has(c))

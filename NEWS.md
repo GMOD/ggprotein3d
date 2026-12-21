@@ -1,0 +1,27 @@
+# ggprotein3d 0.1.0
+
+First release.
+
+## Mapping
+
+- `transcript_map()` maps a transcript's codons onto the genome with
+  g2p_mapper. It reads the transcript from a GFF3 or GTF file or a TxDb by id
+  (`read_cds()`), or takes its CDS parts as a data frame or `GRanges`.
+  `translate_transcript()` translates it from the genome sequence.
+- `read_structure()`, `alphafold_structure()` and `pdb_structure()` read mmCIF
+  and PDB files. They number residues as Mol\* does, which
+  `tools/molstar-conformance.mjs` checks against Mol\* itself.
+- `map_protein()` picks the chain of a structure that is a protein and aligns
+  the two, with p2s_mapper. `genome_to_residue()` carries genome positions
+  through both mappings to each chain's residues.
+
+## Figures
+
+- `ggprotein()` projects a structure for ggplot2. `geom_backbone()` draws a
+  cartoon: helices as ribbons and strands as arrows, from the file's own
+  records (the residue table's `ss` column), or read off the CA trace where a
+  file has none. `geom_residue()`, `geom_residue_label()` and `geom_distance()`
+  mark sites.
+- `pymol_save()` ray-traces the same plot in PyMOL, and `protein3d_save()`
+  saves Mol\*'s render of it. `protein3d()` opens it in the protein3d plugin's
+  Mol\* view, with its colour scale, marks, distances and angle carried over.

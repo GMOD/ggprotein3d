@@ -24,6 +24,8 @@ jobs:
       - run: pnpm bundle
       - name: The tracked bundle is the pinned releases'
         run: git diff --exit-code inst/js
+      - name: Residues are numbered as Mol* numbers them
+        run: node tools/molstar-conformance.mjs
 
   check:
     name: R CMD check

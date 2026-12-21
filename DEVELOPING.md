@@ -32,6 +32,19 @@ current:
 A mapper release can start the update at once:
 `gh api repos/GMOD/ggprotein3d/dispatches -f event_type=dependency-released`.
 
+## Numbering checked against Mol*
+
+`node tools/molstar-conformance.mjs`, which check.yml runs on every push, reads
+each file in `tests/conformance`, plus synthetic PDB files built around Mol*'s
+PDB rules, with both `readStructure()` and Mol*. Mol* is pinned in
+`package.json` to the plugin's version, and the plugin's own
+`extractEntities()` from p2s_mapper does the reading. The script then compares
+every polymer entity's sequence and label_seq_ids, and every observed residue's
+label_seq_id. The files cover SEQRES (1TUP, 1ATP, 1HHO), insertion codes (1PPB,
+in both formats), NMR models (1D3Z), modified residues (1ATP's TPO and SEP), DNA
+and hemes. `tools/update-deps.sh` leaves Mol* where it is; move it with the
+plugin. A file that reads differently from Mol* is a fixture to add here.
+
 That matches p2s_mapper's `Entity` (see its `extractStructureSequences.ts`). A
 mapping rule change belongs in p2s_mapper; bump the pin and rebundle.
 

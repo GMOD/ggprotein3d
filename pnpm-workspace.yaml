@@ -4,6 +4,8 @@ minimumReleaseAgeExclude:
   - 'g2p_mapper'
   - 'p2s_mapper'
 allowBuilds:
+  # install-time telemetry that molstar pulls in
+  '@scarf/scarf': false
   esbuild: true
   # its Chrome comes from `pnpm exec puppeteer browsers install chrome`
   puppeteer: false

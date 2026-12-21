@@ -241,11 +241,12 @@ pml_string <- function(x) paste0('"', gsub('"', "'", x, fixed = TRUE), '"')
 # A Python string literal, for a path in a `/cmd.` line
 py_string <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
 
-pml_chain <- function(chain) if (nzchar(chain)) chain else '""'
+# a blank chain id, which a PDB file may have, is PyMOL's ""
+pml_chain <- function(chain) if (nzchar(trimws(chain))) chain else '""'
 
 pml_site <- function(site) {
   p <- parse_sites(site)
-  sprintf("(s and chain %s and resi %s)", pml_chain(p$chain),
+  sprintf("(s and chain %s and resi %s)", vapply(p$chain, pml_chain, ""),
     gsub("-", "\\\\-", paste0(p$residue, p$ins_code)))
 }
 

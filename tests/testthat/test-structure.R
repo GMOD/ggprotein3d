@@ -96,7 +96,8 @@ test_that("a modified residue in a HETATM record stays in the chain", {
     het(2, " N  ", 3), het(3, " CA ", 3.8), het(4, " C  ", 4.6),
     atom(5, "SER", "A", 12, 7.6)
   ))
-  expect_equal(s$entities$sequence, "GTS")
+  # a PDB file names no parent for TPO, so its letter is X, as Mol* reads it
+  expect_equal(s$entities$sequence, "GXS")
   expect_true(all(s$residues$polymer))
 })
 

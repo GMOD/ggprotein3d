@@ -118,7 +118,7 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
       }))
     }
   }
-  unnamed <- function(site) grepl("^:", site)
+  unnamed <- function(site) grepl("^\\s*:", site)
   dropped <- vapply(marks, function(m) unnamed(m$site), NA)
   dropped_d <- vapply(distances, function(d) unnamed(d$a) || unnamed(d$b), NA)
   if (any(dropped) || any(dropped_d)) {

@@ -325,7 +325,8 @@ residue_join <- function(data) {
 }
 
 parse_sites <- function(site) {
-  m <- regmatches(site, regexec("^([^:@[:space:]]+):(-?\\d+)([A-Za-z]?)$", site))
+  # a blank chain, which a PDB file may have, is a space
+  m <- regmatches(site, regexec("^([^:@[:space:]]+| ):(-?\\d+)([A-Za-z]?)$", site))
   ok <- lengths(m) == 4
   if (!all(ok)) {
     stop("a site is chain:residue, such as A:248 or A:100A; not ", site[!ok][1], call. = FALSE)

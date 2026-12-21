@@ -31,6 +31,18 @@ const THREE_TO_ONE = {
 const NUCLEOTIDES = new Set(['DA', 'DC', 'DG', 'DT', 'DU', 'DI', 'A', 'C', 'G', 'U', 'I'])
 const WATER = new Set(['HOH', 'WAT', 'DOD', 'H2O'])
 
+// A PDB file names no modified residue's parent, so Mol* reads every residue
+// but the standard amino acids and nucleotides as X, MSE included; an mmCIF
+// file's canonical sequence names them
+const STANDARD = new Set([
+  'ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GLN', 'GLU', 'GLY', 'HIS', 'ILE', 'LEU',
+  'LYS', 'MET', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL',
+  ...NUCLEOTIDES,
+])
+function pdbOneLetter(comp) {
+  return STANDARD.has(comp) ? oneLetter(comp) : 'X'
+}
+
 function oneLetter(comp) {
   return THREE_TO_ONE[comp] ?? 'X'
 }
@@ -423,8 +435,8 @@ function readPdb(text) {
     if (WATER.has(compId)) {
       continue
     }
-    // Mol* keeps a blank chain id blank
-    const chain = line.slice(21, 22).trim()
+    // Mol* keeps a blank chain id as the space it is
+    const chain = line.slice(21, 22)
     const authSeqId = Number(line.slice(22, 26))
     const insCode = line.slice(26, 27).trim()
     const key = `${chain}|${authSeqId}${insCode}|${compId}`
@@ -509,7 +521,7 @@ function readPdb(text) {
     })
     return {
       entityId,
-      seq: comps.map(oneLetter).join(''),
+      seq: comps.map(pdbOneLetter).join(''),
       seqIds,
       chains: [chain],
       nucleicAcid: comps.every(c => NUCLEOTIDES.has(c)),
