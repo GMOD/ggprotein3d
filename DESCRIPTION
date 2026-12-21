@@ -30,7 +30,9 @@ Suggests:
     chromote,
     GenomicFeatures,
     GenomicRanges,
+    IRanges,
     S4Vectors,
+    scales,
     testthat (>= 3.0.0),
     txdbmaker
 Config/testthat/edition: 3
