@@ -15,7 +15,13 @@ places it on the enzyme's crystal structure. Each step uses a different tool:
 The whole script is [tools/demo-gapdh.R](../tools/demo-gapdh.R). It runs on
 data installed with ggjbrowse, apart from 1U8F, which it fetches from RCSB.
 
-<p align="center"><img src="../man/figures/gapdh-linked.webp" width="80%" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12, phyloP across it with tall bars over the coding exons, coloured ribbons joining each coding exon to the stretch of residues its codons encode, a bar per residue of the codon's mean phyloP, and GAPDH's tetramer with one chain coloured by that conservation, its NAD and catalytic C152 marked"></p>
+<p align="center"><img src="../man/figures/gapdh-linked.webp" width="80%" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; a ribbon per coding exon, exons 2 to 9 each in its own colour, joining its genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P in those same exon colours, its NAD and catalytic C152 marked"></p>
+
+The figure has one colour per coding exon. GAPDH-201's first exon is all
+5' UTR, so the coding exons are 2 to 9. A ribbon joins each exon's genome span
+to the residues its codons encode, and on the structure chain P's residues take
+the colour of the exon that encodes them. A codon split by an intron goes with
+the exon that holds two of its three bases.
 
 ## 1. Read the genome with ggjbrowse
 
@@ -80,27 +86,36 @@ protein_to_residue(m, c(1, 2, 3, 152), chain = "P")
 ```
 
 The crystal doesn't resolve M1 or G2, so those positions map to no residue.
-`protein_pos` joins `residues` to the structure. The script colours chain P,
-which binds NAD in 1U8F:
+`protein_pos` joins the per-residue table to the structure. The script colours
+chain P, which binds NAD in 1U8F, and greys the other chains. In the figure it
+colours by exon:
 
 ```r
+residues$exon <- ...  # each residue's exon, from the codon table
 on_p <- function(d) {
   d <- merge(d, residues, all.x = TRUE)
-  d$phylop[d$chain != "P"] <- NA
+  d[d$chain != "P", c("exon", "phylop")] <- NA
   d
 }
-structure_panel <- ggprotein(m, view = protein_view(chains = "P", turn = 200, tilt = 20)) +
-  geom_backbone(aes(colour = phylop), data = on_p, fog = 0.7) +
-  scale_colour_viridis_c(option = "mako", direction = -1, limits = c(-1, 9),
-    oob = scales::squish, na.value = "grey88", name = "phyloP") +
-  geom_residue(data = ~ subset(.x, residue_name == "NAD" & chain == "P"), fill = "#e66100", size = 4) +
-  geom_residue(data = data.frame(chain = "P", residue = 152), fill = "#ffd21f", size = 3.5) +
-  geom_residue_label(data = data.frame(chain = "P", residue = 152))
-
-pymol_save(structure_panel, "gapdh.png")
+structure_base <- ggprotein(m, view = protein_view(chains = "P", turn = 200, tilt = 20))
+structure_base +
+  geom_backbone(aes(colour = exon), data = on_p, fog = 0.7) +
+  scale_colour_manual(values = exon_colours, na.value = "grey88")
 ```
 
-<p align="center"><img src="../man/figures/gapdh-pymol.webp" width="70%" alt="The structure half ray-traced by PyMOL: chain P's cartoon in dark blues where conserved and paler teal where less so, NAD in orange spheres in the Rossmann fold beside a yellow C152, the three other chains in grey with their NAD as sticks"></p>
+Mapped to `phylop`, the same layer paints conservation on the structure. Here it
+is ray-traced by `pymol_save()`, darker for more conserved, on the phyloP scale
+of the figure's bars (squished to -1 to 9):
+
+```r
+conservation_structure <- structure_base +
+  geom_backbone(aes(colour = phylop), data = on_p, fog = 0.7) +
+  scale_colour_viridis_c(option = "mako", direction = -1, limits = c(-1, 9),
+    oob = scales::squish, na.value = "grey88", name = "phyloP")
+pymol_save(conservation_structure, "gapdh-phylop.png")
+```
+
+<p align="center"><img src="../man/figures/gapdh-pymol-phylop.webp" width="70%" alt="Chain P ray-traced by PyMOL in mako blues, darkest where most conserved, with NAD in dark spheres in the Rossmann fold beside a yellow C152, the three other chains grey with their NAD as sticks"></p>
 
 ## 4. The ribbons
 

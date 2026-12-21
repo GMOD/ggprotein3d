@@ -81,19 +81,37 @@ conservation_panel <- ggplot(conservation) +
   labs(x = NULL, y = "phyloP") +
   panel_theme + theme(axis.text.x = element_blank(), legend.position = "none")
 
+# each CDS part named by the transcript exon it lies in: GAPDH-201's first
+# exon is all 5' UTR, so its coding exons are 2 to 9
+exons <- gff[gff$V3 == "exon" & grepl("Parent=ENST00000229239.10;", gff$V9), ]
+cds$exon <- vapply(seq_len(nrow(cds)), function(i) {
+  which(exons$V4 <= cds$start[i] & exons$V5 >= cds$end[i])
+}, 1L)
+exon_names <- paste("exon", cds$exon)
+names(exon_colours) <- exon_names
+
+# each residue's exon: the one holding most of its codon's bases, so a codon
+# split by an intron goes with its larger part
+codons$exon <- exon_names[findInterval(codons$pos, cds$start)]
+residues$exon <- tapply(codons$exon, codons$protein_pos, function(e) names(which.max(table(e))))[
+  as.character(residues$protein_pos)]
+
 # each CDS part's genome span joined to the residues its codons encode
-cds$exon <- seq_len(nrow(cds))
-spans <- do.call(rbind, lapply(cds$exon, function(i) {
+spans <- do.call(rbind, lapply(seq_len(nrow(cds)), function(i) {
   p <- codons$protein_pos[codons$pos >= cds$start[i] & codons$pos <= cds$end[i]]
   p <- p[p <= n]
-  data.frame(exon = i, x = c(cds$start[i], cds$end[i], to_x(max(p) + 0.5), to_x(min(p) - 0.5)),
+  data.frame(exon = exon_names[i],
+    x = c(cds$start[i], cds$end[i], to_x(max(p) + 0.5), to_x(min(p) - 0.5)),
     y = c(1, 1, 0, 0))
 }))
-ribbon_panel <- ggplot(spans, aes(x, y, group = exon, fill = factor(exon))) +
-  geom_polygon(alpha = 0.55, colour = NA) +
+title_theme <- theme(plot.title = element_text(size = 9, face = "bold", hjust = 0),
+  plot.title.position = "plot")
+ribbon_panel <- ggplot(spans, aes(x, y, group = exon, fill = exon)) +
+  geom_polygon(alpha = 0.8, colour = NA) +
   scale_fill_manual(values = exon_colours, guide = "none") +
-  genome_x() + labs(x = NULL, y = "codons") +
-  panel_theme + theme(axis.text = element_blank())
+  genome_x() + labs(x = NULL, y = NULL,
+    title = "Each coding exon's codons, genome above and protein below (g2p_mapper)") +
+  panel_theme + title_theme + theme(axis.text = element_blank())
 
 # the protein, residue by residue, on the same width
 marks <- data.frame(protein_pos = 152, label = "C152")
@@ -104,26 +122,48 @@ protein_panel <- ggplot(residues, aes(to_x(protein_pos), phylop, fill = phylop))
   coord_cartesian(xlim = c(x0, x1), ylim = c(-1, 10.2), expand = FALSE) +
   scale_x_continuous(breaks = to_x(c(1, 50, 100, 150, 200, 250, 300, n)),
     labels = c(1, 50, 100, 150, 200, 250, 300, n)) +
-  labs(x = "GAPDH residue", y = "phyloP\nper residue") +
-  panel_theme + theme(legend.position = "none")
+  labs(x = "GAPDH residue", y = "phyloP",
+    title = "Each residue's conservation: the mean phyloP of its codon's three bases") +
+  panel_theme + title_theme + theme(legend.position = "none")
 
-# the structure: chain P in conservation, its partners pale, its NAD and
-# C152 marked (1U8F resolves NAD in chains P, Q and R)
+# the structure, chain P: 1U8F resolves NAD in chains P, Q and R
 on_p <- function(d) {
   d <- merge(d, residues, all.x = TRUE)
+  d$exon[d$chain != "P"] <- NA
   d$phylop[d$chain != "P"] <- NA
   d
 }
-structure_panel <- ggprotein(m, view = protein_view(chains = "P", turn = 200, tilt = 20)) +
+nad <- ~ subset(.x, residue_name == "NAD" & chain == "P")
+c152 <- data.frame(chain = "P", residue = 152)
+structure_base <- ggprotein(m, view = protein_view(chains = "P", turn = 200, tilt = 20))
+site_layers <- list(
+  geom_residue(data = nad, fill = "grey15", size = 4),
+  geom_residue_label(aes(label = "NAD"), data = nad, nudge_y = -4),
+  geom_residue(data = c152, fill = "#ffd21f", size = 3.5),
+  geom_residue_label(data = c152)
+)
+
+# in the figure, each residue in the colour of the exon that encodes it
+structure_panel <- structure_base +
+  geom_backbone(aes(colour = exon), data = on_p, fog = 0.7) +
+  scale_colour_manual(values = exon_colours, na.value = "grey88", breaks = exon_names,
+    name = "chain P, by\nthe exon\nencoding\neach residue") +
+  site_layers +
+  labs(title = "GAPDH on 1U8F, chain P coloured by exon, the other chains grey (p2s_mapper)") +
+  title_theme
+
+# and on its own, by conservation
+conservation_structure <- structure_base +
   geom_backbone(aes(colour = phylop), data = on_p, fog = 0.7) +
   phylop_scale("colour") +
-  geom_residue(data = ~ subset(.x, residue_name == "NAD" & chain == "P"), fill = "#e66100", size = 4) +
-  geom_residue_label(aes(label = "NAD"), data = ~ subset(.x, residue_name == "NAD" & chain == "P"), nudge_y = -4) +
-  geom_residue(data = data.frame(chain = "P", residue = 152), fill = "#ffd21f", size = 3.5) +
-  geom_residue_label(data = data.frame(chain = "P", residue = 152))
+  site_layers
+
+gene_panel <- gene_panel + labs(title = "GAPDH-201 (MANE Select) on chr12, from GENCODE (ggjbrowse)") + title_theme
+conservation_panel <- conservation_panel + labs(title = "phyloP 100-way conservation per base (ggjbrowse)") + title_theme
 
 figure <- gene_panel / conservation_panel / ribbon_panel / protein_panel / structure_panel +
   plot_layout(heights = c(0.5, 0.9, 0.7, 0.9, 5))
-ggsave(file.path(out, "gapdh-linked.png"), figure, width = 8, height = 11, dpi = 150, bg = "white")
+ggsave(file.path(out, "gapdh-linked.png"), figure, width = 8, height = 11.5, dpi = 150, bg = "white")
 pymol_save(structure_panel, file.path(out, "gapdh-pymol.png"), width = 1400, height = 1200, dpi = 200)
+pymol_save(conservation_structure, file.path(out, "gapdh-pymol-phylop.png"), width = 1400, height = 1200, dpi = 200)
 message("translated protein matches the structure: ", m$description)

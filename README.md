@@ -62,8 +62,12 @@ places the residues on the 1U8F crystal structure. The walkthrough is in
 
 <table>
 <tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
-<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12, phyloP across it with tall bars over the coding exons, coloured ribbons joining each coding exon to the residues its codons encode, a bar per residue of the codon's mean phyloP, and GAPDH's tetramer with one chain coloured by that conservation, its NAD and catalytic C152 marked"></td>
-<td><img src="man/figures/gapdh-pymol.webp" alt="The structure ray-traced by PyMOL: chain P in dark blues where conserved, NAD in orange spheres beside a yellow C152, the other chains in grey"></td></tr>
+<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; a ribbon per coding exon, exons 2 to 9 each in its own colour, joining its genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P in those same exon colours, its NAD and catalytic C152 marked"></td>
+<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P's cartoon in the eight exon colours, NAD in dark spheres beside a yellow C152, the other chains in grey"></td></tr>
+<tr><td colspan="2">The ribbons and chain P share one colour per coding exon: a ribbon joins an
+exon's genome span to the residues its codons encode, and those residues take
+its colour on the structure. Conservation is in the per-residue bars; the
+walkthrough also paints it on the structure.</td></tr>
 </table>
 
 ## A structure by pLDDT, with marked residues
