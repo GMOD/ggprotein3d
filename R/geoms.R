@@ -110,12 +110,12 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
       if (length(i) < 2) return(NULL)
       run_pieces(data[i, , drop = FALSE], xyz[i, , drop = FALSE], ss[i], smooth, ribbon_width)
     })
-    # numbered so that only two pieces that join differ by one
+    # numbered along each run, with a gap between runs no join spans
     start <- 0
     for (k in seq_along(pieces)) {
       if (is.null(pieces[[k]])) next
       pieces[[k]]$piece <- pieces[[k]]$piece + start
-      start <- max(pieces[[k]]$piece) + 1
+      start <- max(pieces[[k]]$piece) + 1000
     }
     out <- do.call(rbind, pieces)
     if (is.null(out)) return(data.frame())
@@ -214,20 +214,28 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     # nearer piece's outline, which would ring it there, and its gloss drawn
     # again over the nearer piece's round end
     slice <- pmin(floor(d * slices), slices - 1)
-    at <- match(c(data$piece - 1, data$piece + 1), data$piece)
-    behind <- matrix(at, ncol = 2)
+    # a round end reaches past the next piece or two, so half a residue's
+    # a round end reaches past the next piece or two, so half a residue's,
+    # and the gloss of two pieces more, which the refilled pieces' own round
+    # ends reach
+    reach <- max(1, ceiling(smooth / 2)) + 2
+    steps <- c(-seq_len(reach), seq_len(reach))
+    behind <- vapply(steps, function(k) match(data$piece + k, data$piece), integer(n))
+    dim(behind) <- c(n, length(steps))
     behind[!is.na(behind) & slice[behind] >= slice] <- NA
+    refilled <- abs(steps) <= reach - 2
     grobs <- lapply(split(seq_len(n), slice), function(i) {
       tube <- i[!ribbon[i]]
       rib <- i[ribbon[i]]
       cap <- rib[data$cap[rib]]
-      joined <- sort(unique(stats::na.omit(c(behind[i, ]))))
+      joined <- sort(unique(stats::na.omit(c(behind[i, refilled]))))
+      glossed <- sort(unique(stats::na.omit(c(behind[i, ]))))
       c(list(
         if (!is.null(edge) && length(tube)) segments(tube, "x", "y", "xend", "yend", edge[tube], width[tube] + edge_lwd),
         if (!is.null(edge) && length(rib)) segments(rib, "x", "y", "xend", "yend", edge[rib], edge_lwd),
         if (!is.null(edge) && length(rib)) segments(rib, "xmin", "ymin", "xmax", "ymax", edge[rib], edge_lwd),
         if (!is.null(edge) && length(cap)) segments(cap, "xmin", "ymin", "x", "y", edge[cap], edge_lwd)
-      ), if (!is.null(edge)) fills(joined), fills(i), list(glosses(joined[!ribbon[joined]])))
+      ), if (!is.null(edge)) fills(joined), fills(i), list(glosses(glossed[!ribbon[glossed]])))
     })
     grobs <- Filter(Negate(is.null), unlist(grobs, recursive = FALSE))
     do.call(grid::grobTree, grobs)
