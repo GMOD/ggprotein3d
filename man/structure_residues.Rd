@@ -13,13 +13,21 @@ structure_residues(structure, mapping = NULL)
 }
 \value{
 A data frame: \code{chain} (author chain id), \code{entity}, \code{label_seq_id},
-\code{residue} (author number), \code{ins_code}, \code{residue_name}, \code{aa}, \code{x}, \code{y},
-\code{z} (angstroms), \code{b_factor}, \code{plddt} (the B-factor of a model that states
-it holds pLDDT, else \code{NA}), \code{polymer}, and \code{protein_pos} with a mapping.
+\code{residue} (author number), \code{ins_code}, \code{residue_name}, \code{aa}, \code{ss}, \code{x},
+\code{y}, \code{z} (angstroms), \code{b_factor}, \code{plddt} (the B-factor of a model that
+states it holds pLDDT, else \code{NA}), \code{polymer}, and \code{protein_pos} with a
+mapping.
 }
 \description{
 One row per residue of the structure's first model, its point the CA atom
 (a nucleotide's C4'), a ligand's the centroid of its atoms. With a
 \code{\link[=map_protein]{map_protein()}} mapping, \code{protein_pos} gives each residue of the mapped
 chains its 1-based position in the protein.
+}
+\details{
+\code{ss} is each residue's secondary structure, \code{"H"} in a helix, \code{"E"} in a
+strand and \code{"C"} elsewhere, as the file records it (an mmCIF file's
+\code{struct_conf} and \code{struct_sheet_range}, a PDB file's \code{HELIX} and \code{SHEET}),
+which is what PyMOL and Mol* draw. A file that records none, as a bare
+model often does, has it read off the shape of its CA trace instead.
 }

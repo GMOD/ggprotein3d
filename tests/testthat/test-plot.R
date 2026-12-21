@@ -55,6 +55,10 @@ test_that("the trace's own shape gives its helices and strands", {
 
 test_that("a helix or strand draws as ribbon as wide as asked, coil as tube", {
   b <- layer_data(ggprotein(af()) + geom_backbone(ribbon_width = 3))
+  # ribbon where the residues' ss says, and nowhere else
+  expect_setequal(unique(b$ss[b$ribbon]), c("H", "E"))
+  none <- layer_data(ggprotein(af()) + geom_backbone(aes(ss = "C")))
+  expect_false(any(none$ribbon))
   rib <- b[b$ribbon, ]
   expect_gt(nrow(rib), 0)
   expect_true(all(is.na(b$xmin[!b$ribbon])))

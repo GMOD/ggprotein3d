@@ -39,7 +39,7 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
   base <- ggplot2::aes(
     x = .data$px, y = .data$py, depth = .data$depth, cue = .data$depth_cue,
     chain = .data$chain,
-    seq = .data$label_seq_id
+    seq = .data$label_seq_id, ss = .data$ss
   )
   ggplot2::ggplot(data, utils::modifyList(base, mapping)) +
     ggplot2::coord_fixed() +

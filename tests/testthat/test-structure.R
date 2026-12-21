@@ -108,3 +108,32 @@ test_that("each PDB chain is its own entity, as Mol* makes them", {
   expect_equal(s$entities$entity, c("1", "2"))
   expect_equal(unlist(s$entities$chains), c("A", "B"))
 })
+
+test_that("ss is the file's record of helices and strands, else the trace's", {
+  r <- af()$residues
+  expect_setequal(unique(r$ss), c("H", "E", "C"))
+  # AlphaFold DB records the tetramerization helix and this strand; its
+  # polyproline stretches are no helix a cartoon draws
+  expect_true(all(r$ss[r$residue %in% 336:354] == "H"))
+  expect_true(all(r$ss[r$residue %in% 156:163] == "E"))
+  expect_true(all(r$ss[r$residue %in% 83:89] == "C"))
+  # 1TUP's records name chains by label_asym_id, and its DNA has none
+  t <- tup()$residues
+  expect_true(all(t$ss[t$chain == "A" & t$residue %in% 278:287] == "H"))
+  expect_true(all(t$ss[t$chain == "A" & t$residue %in% 264:274] == "E"))
+  expect_true(all(t$ss[t$chain %in% c("E", "F")] == "C"))
+
+  # a PDB file's HELIX and SHEET records, by chain and author number
+  atom <- function(i, x) sprintf("ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00  0.00           C", i, i, x, 0, 0)
+  pdb <- c(
+    "HELIX    1   1 ALA A    2  ALA A    4  1                                   3",
+    "SHEET    1   A 2 ALA A   6  ALA A   7  0",
+    vapply(1:8, function(i) atom(i, i * 3.8), "")
+  )
+  f <- tempfile(fileext = ".pdb")
+  writeLines(pdb, f)
+  expect_equal(read_structure(f)$residues$ss, c("C", "H", "H", "H", "C", "E", "E", "C"))
+  # with no records, the trace decides: a straight line of CAs is all coil
+  writeLines(pdb[-(1:2)], f)
+  expect_equal(read_structure(f)$residues$ss, rep("C", 8))
+})

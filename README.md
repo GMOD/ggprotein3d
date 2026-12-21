@@ -141,7 +141,7 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 
 | function            | what it draws                                                                                                    | needs                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `ggsave(p)`         | ggplot2's own drawing: a cartoon through each residue's CA, helices and strands read off the trace, as PDF, SVG or PNG | nothing more                                                         |
+| `ggsave(p)`         | ggplot2's own drawing: a cartoon through each residue's CA, helices and strands as the file records them, as PDF, SVG or PNG | nothing more                                                         |
 | `pymol_save(p)`     | a PyMOL cartoon (helices, sheets, ligands as sticks), ray-traced headless, as PNG                                | `pip install pymol-open-source`, or `options(ggprotein3d.pymol = <path>)`  |
 | `protein3d_save(p)` | the protein3d plugin's Mol\* cartoon, from Mol\*'s own image export in headless Chrome, as PNG                   | chromote and Chrome                                                        |
 

@@ -745,7 +745,8 @@
       y: [],
       z: [],
       b: [],
-      polymer: []
+      polymer: [],
+      ss: []
     };
   }
   function collectResidues(atoms) {
@@ -777,8 +778,50 @@
       out.z.push(mean("z"));
       out.b.push(ca.b);
       out.polymer.push(r.polymer);
+      out.ss.push("C");
     }
     return out;
+  }
+  function markRanges(residues, ranges, chainOf, numberOf) {
+    const byChain = /* @__PURE__ */ new Map();
+    for (const r of ranges) {
+      byChain.set(r.chain, [...byChain.get(r.chain) ?? [], r]);
+    }
+    residues.polymer.forEach((polymer, i) => {
+      const n = numberOf(i);
+      const hit = polymer && byChain.get(chainOf(i))?.find((r) => n >= r.start && n <= r.end);
+      if (hit) {
+        residues.ss[i] = hit.ss;
+      }
+    });
+    return ranges.length > 0;
+  }
+  var COILED = /* @__PURE__ */ new Set(["1", "3", "5"]);
+  function cifRanges(cats) {
+    const ranges = [];
+    const conf = cats.struct_conf;
+    conf?.conf_type_id?.forEach((type, i) => {
+      const helixClass = conf.pdbx_PDB_helix_class?.[i];
+      const ss = type.startsWith("STRN") ? "E" : type === "HELX_P" ? missing(helixClass) || COILED.has(helixClass) ? "H" : void 0 : /^HELX_RH_(AL|3T|PI)_P$/.test(type) ? "H" : void 0;
+      if (ss) {
+        ranges.push({
+          chain: conf.beg_label_asym_id[i],
+          start: Number(conf.beg_label_seq_id[i]),
+          end: Number(conf.end_label_seq_id[i]),
+          ss
+        });
+      }
+    });
+    const sheet = cats.struct_sheet_range;
+    sheet?.beg_label_asym_id?.forEach((chain, i) => {
+      ranges.push({
+        chain,
+        start: Number(sheet.beg_label_seq_id[i]),
+        end: Number(sheet.end_label_seq_id[i]),
+        ss: "E"
+      });
+    });
+    return ranges;
   }
   function readCif(text) {
     const cats = parseCif(text);
@@ -830,6 +873,7 @@
       });
     }
     const residues = collectResidues(atoms);
+    const hasSs = markRanges(residues, cifRanges(cats), (i) => residues.labelAsym[i], (i) => residues.labelSeqId[i]);
     const poly = cats.entity_poly ?? {};
     const polySeq = cats.entity_poly_seq ?? {};
     const ids = poly.entity_id ?? [...new Set(residues.entity.filter((e, i) => residues.polymer[i]))];
@@ -877,6 +921,7 @@
       title: missing(title) ? "" : title,
       // a ModelCIF file states its B-factor column holds pLDDT
       plddt: Boolean(cats.ma_qa_metric_local || cats.ma_qa_metric_global),
+      hasSs,
       entities,
       residues
     };
@@ -928,6 +973,7 @@
   function readPdb(text) {
     const atoms = [];
     const seqres = /* @__PURE__ */ new Map();
+    const ranges = [];
     let models = 0;
     const altSeen = /* @__PURE__ */ new Map();
     for (const line of text.split(/\r?\n/)) {
@@ -935,6 +981,17 @@
         const chain2 = line.slice(11, 12).trim();
         const comps = line.slice(19).trim().split(/\s+/).filter(Boolean);
         seqres.set(chain2, [...seqres.get(chain2) ?? [], ...comps]);
+        continue;
+      }
+      if (line.startsWith("HELIX ")) {
+        const helixClass = line.slice(38, 40).trim();
+        if (!helixClass || COILED.has(helixClass)) {
+          ranges.push({ chain: line.slice(19, 20).trim(), start: Number(line.slice(21, 25)), end: Number(line.slice(33, 37)), ss: "H" });
+        }
+        continue;
+      }
+      if (line.startsWith("SHEET ")) {
+        ranges.push({ chain: line.slice(21, 22).trim(), start: Number(line.slice(22, 26)), end: Number(line.slice(33, 37)), ss: "E" });
         continue;
       }
       if (line.startsWith("MODEL")) {
@@ -995,6 +1052,7 @@
       a.polymer = !r.hetatm || r.names.has("N") && r.names.has("CA") && r.names.has("C") || r.names.has("P") && r.names.has("C4'") || (seqres.get(r.chain)?.includes(r.compId) ?? false);
     }
     const residues = collectResidues(atoms);
+    const hasSs = markRanges(residues, ranges, (i) => residues.chain[i], (i) => residues.authSeqId[i]);
     const linear = seqres.size > 0 || residues.insCode.some((c) => c !== "");
     const chains = [...new Set(residues.chain.filter((c, i) => residues.polymer[i]))];
     const entities = chains.map((chain, k) => {
@@ -1037,6 +1095,7 @@
       id: header?.[1] ?? "",
       title: "",
       plddt: false,
+      hasSs,
       entities,
       residues
     };

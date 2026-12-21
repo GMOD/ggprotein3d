@@ -13,7 +13,7 @@ geom_backbone(
   cartoon = TRUE,
   ribbon_width = 2.8,
   shade = 0.5,
-  smooth = 6,
+  smooth = 10,
   outline = "grey15",
   outline_width = 0.5,
   fog = 0.55,
@@ -115,13 +115,13 @@ any residue column: \code{plddt}, \code{chain}, or a column joined on. A chain
 breaks where residues are missing from the model.
 }
 \details{
-Helices and strands are read off the shape of the trace itself, so a
-model of CA atoms alone draws as any other does, and they can differ by a
-residue or two at their ends from the file's own records, which
-\code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw. A nucleic acid draws as a tube.
+Helices and strands are the residues' \code{ss} (see \code{\link[=structure_residues]{structure_residues()}}),
+the file's own record of them, which \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw
+too; without the \code{ss} aesthetic they are read off the shape of the trace.
+A nucleic acid draws as a tube.
 }
 \section{Aesthetics}{
- \code{x}, \code{y}, \code{depth}, \code{chain} and \code{seq}, which
+ \code{x}, \code{y}, \code{depth}, \code{chain}, \code{seq} and \code{ss}, which
 \code{\link[=ggprotein]{ggprotein()}} maps, and \code{colour}, \code{alpha}, and \code{linewidth}, the tube's
 width in mm.
 }

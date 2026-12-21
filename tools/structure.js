@@ -8,6 +8,11 @@
 // - PDB: Mol* builds the sequence from the observed residues, and label_seq_id
 //   is the author number, so seqIds are auth_seq_id
 //
+// A residue's secondary structure is the file's own record of it, 'H' in a
+// helix, 'E' in a strand and 'C' elsewhere, and hasSs says whether the file
+// records any. A polyproline or left-handed helix is no coil a cartoon
+// draws, so it stays 'C'.
+//
 // A residue's point is its CA (a nucleotide's C4'), or the centroid of its
 // atoms when that atom is missing; a ligand's point is its centroid. Only the
 // first model is read, and of alternate locations only the first.
@@ -124,7 +129,7 @@ function parseCif(text) {
 function residueTable() {
   return {
     chain: [], labelAsym: [], entity: [], labelSeqId: [], authSeqId: [],
-    insCode: [], compId: [], x: [], y: [], z: [], b: [], polymer: [],
+    insCode: [], compId: [], x: [], y: [], z: [], b: [], polymer: [], ss: [],
   }
 }
 
@@ -160,8 +165,60 @@ function collectResidues(atoms) {
     out.z.push(mean('z'))
     out.b.push(ca.b)
     out.polymer.push(r.polymer)
+    out.ss.push('C')
   }
   return out
+}
+
+// Marks the residues of each range, which names a chain by `chainOf` and
+// its ends by `numberOf`
+function markRanges(residues, ranges, chainOf, numberOf) {
+  const byChain = new Map()
+  for (const r of ranges) {
+    byChain.set(r.chain, [...(byChain.get(r.chain) ?? []), r])
+  }
+  residues.polymer.forEach((polymer, i) => {
+    const n = numberOf(i)
+    const hit = polymer && byChain.get(chainOf(i))?.find(r => n >= r.start && n <= r.end)
+    if (hit) {
+      residues.ss[i] = hit.ss
+    }
+  })
+  return ranges.length > 0
+}
+
+// PDB helix classes 1, 3 and 5: right-handed alpha, pi and 3-10
+const COILED = new Set(['1', '3', '5'])
+
+function cifRanges(cats) {
+  const ranges = []
+  const conf = cats.struct_conf
+  conf?.conf_type_id?.forEach((type, i) => {
+    const helixClass = conf.pdbx_PDB_helix_class?.[i]
+    const ss = type.startsWith('STRN')
+      ? 'E'
+      : type === 'HELX_P'
+        ? missing(helixClass) || COILED.has(helixClass) ? 'H' : undefined
+        : /^HELX_RH_(AL|3T|PI)_P$/.test(type) ? 'H' : undefined
+    if (ss) {
+      ranges.push({
+        chain: conf.beg_label_asym_id[i],
+        start: Number(conf.beg_label_seq_id[i]),
+        end: Number(conf.end_label_seq_id[i]),
+        ss,
+      })
+    }
+  })
+  const sheet = cats.struct_sheet_range
+  sheet?.beg_label_asym_id?.forEach((chain, i) => {
+    ranges.push({
+      chain,
+      start: Number(sheet.beg_label_seq_id[i]),
+      end: Number(sheet.end_label_seq_id[i]),
+      ss: 'E',
+    })
+  })
+  return ranges
 }
 
 function readCif(text) {
@@ -216,6 +273,7 @@ function readCif(text) {
     })
   }
   const residues = collectResidues(atoms)
+  const hasSs = markRanges(residues, cifRanges(cats), i => residues.labelAsym[i], i => residues.labelSeqId[i])
 
   const poly = cats.entity_poly ?? {}
   const polySeq = cats.entity_poly_seq ?? {}
@@ -270,6 +328,7 @@ function readCif(text) {
     title: missing(title) ? '' : title,
     // a ModelCIF file states its B-factor column holds pLDDT
     plddt: Boolean(cats.ma_qa_metric_local || cats.ma_qa_metric_global),
+    hasSs,
     entities,
     residues,
   }
@@ -329,6 +388,7 @@ function alignToSeqres(seqres, observed) {
 function readPdb(text) {
   const atoms = []
   const seqres = new Map()
+  const ranges = []
   let models = 0
   const altSeen = new Map()
   for (const line of text.split(/\r?\n/)) {
@@ -336,6 +396,17 @@ function readPdb(text) {
       const chain = line.slice(11, 12).trim()
       const comps = line.slice(19).trim().split(/\s+/).filter(Boolean)
       seqres.set(chain, [...(seqres.get(chain) ?? []), ...comps])
+      continue
+    }
+    if (line.startsWith('HELIX ')) {
+      const helixClass = line.slice(38, 40).trim()
+      if (!helixClass || COILED.has(helixClass)) {
+        ranges.push({ chain: line.slice(19, 20).trim(), start: Number(line.slice(21, 25)), end: Number(line.slice(33, 37)), ss: 'H' })
+      }
+      continue
+    }
+    if (line.startsWith('SHEET ')) {
+      ranges.push({ chain: line.slice(21, 22).trim(), start: Number(line.slice(22, 26)), end: Number(line.slice(33, 37)), ss: 'E' })
       continue
     }
     if (line.startsWith('MODEL')) {
@@ -402,6 +473,7 @@ function readPdb(text) {
       (seqres.get(r.chain)?.includes(r.compId) ?? false)
   }
   const residues = collectResidues(atoms)
+  const hasSs = markRanges(residues, ranges, i => residues.chain[i], i => residues.authSeqId[i])
 
   // label_seq_id as Mol* numbers a PDB file: against SEQRES where it has
   // one, linearly from 1 when any residue has an insertion code, else the
@@ -449,6 +521,7 @@ function readPdb(text) {
     id: header?.[1] ?? '',
     title: '',
     plddt: false,
+    hasSs,
     entities,
     residues,
   }

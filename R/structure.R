@@ -110,6 +110,7 @@ new_structure <- function(s, source, remote, text) {
     stringsAsFactors = FALSE
   )
   residues$aa <- one_letter(residues$residue_name)
+  residues$ss <- if (isTRUE(s$hasSs)) as.character(r$ss) else residue_trace_ss(residues)
   residues$plddt <- if (isTRUE(s$plddt)) residues$b_factor else NA_real_
   entities <- data.frame(
     entity = vapply(s$entities, function(e) e$entityId, ""),
@@ -157,12 +158,19 @@ print.protein_structure <- function(x, ...) {
 #' [map_protein()] mapping, `protein_pos` gives each residue of the mapped
 #' chains its 1-based position in the protein.
 #'
+#' `ss` is each residue's secondary structure, `"H"` in a helix, `"E"` in a
+#' strand and `"C"` elsewhere, as the file records it (an mmCIF file's
+#' `struct_conf` and `struct_sheet_range`, a PDB file's `HELIX` and `SHEET`),
+#' which is what PyMOL and Mol* draw. A file that records none, as a bare
+#' model often does, has it read off the shape of its CA trace instead.
+#'
 #' @param structure A [read_structure()] structure.
 #' @param mapping Optional, a [map_protein()] mapping of this structure.
 #' @return A data frame: `chain` (author chain id), `entity`, `label_seq_id`,
-#'   `residue` (author number), `ins_code`, `residue_name`, `aa`, `x`, `y`,
-#'   `z` (angstroms), `b_factor`, `plddt` (the B-factor of a model that states
-#'   it holds pLDDT, else `NA`), `polymer`, and `protein_pos` with a mapping.
+#'   `residue` (author number), `ins_code`, `residue_name`, `aa`, `ss`, `x`,
+#'   `y`, `z` (angstroms), `b_factor`, `plddt` (the B-factor of a model that
+#'   states it holds pLDDT, else `NA`), `polymer`, and `protein_pos` with a
+#'   mapping.
 #' @export
 structure_residues <- function(structure, mapping = NULL) {
   r <- structure$residues

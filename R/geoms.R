@@ -7,10 +7,10 @@
 #' any residue column: `plddt`, `chain`, or a column joined on. A chain
 #' breaks where residues are missing from the model.
 #'
-#' Helices and strands are read off the shape of the trace itself, so a
-#' model of CA atoms alone draws as any other does, and they can differ by a
-#' residue or two at their ends from the file's own records, which
-#' [protein3d()] and [pymol_save()] draw. A nucleic acid draws as a tube.
+#' Helices and strands are the residues' `ss` (see [structure_residues()]),
+#' the file's own record of them, which [protein3d()] and [pymol_save()] draw
+#' too; without the `ss` aesthetic they are read off the shape of the trace.
+#' A nucleic acid draws as a tube.
 #'
 #' @inheritParams ggplot2::geom_path
 #' @param cartoon `FALSE` to draw helices and strands as tube too.
@@ -28,12 +28,12 @@
 #' @param slices Depth slices the tube is drawn in, back to front; within one,
 #'   every outline is drawn under every fill, so more slices outline crossings
 #'   more finely and fewer join a stretch's pieces more smoothly.
-#' @section Aesthetics: `x`, `y`, `depth`, `chain` and `seq`, which
+#' @section Aesthetics: `x`, `y`, `depth`, `chain`, `seq` and `ss`, which
 #'   [ggprotein()] maps, and `colour`, `alpha`, and `linewidth`, the tube's
 #'   width in mm.
 #' @export
 geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
-                          ribbon_width = 2.8, shade = 0.5, smooth = 6,
+                          ribbon_width = 2.8, shade = 0.5, smooth = 10,
                           outline = "grey15", outline_width = 0.5, fog = 0.55,
                           background = "white", taper = 0.45, slices = 40,
                           na.rm = FALSE, inherit.aes = TRUE) {
@@ -90,16 +90,22 @@ backbone_runs <- function(data) {
 StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
   # seq is NA on a ligand, which the stat leaves out without a warning
   required_aes = c("x", "y", "depth", "chain"),
-  optional_aes = "seq",
-  dropped_aes = c("chain", "seq"),
-  compute_panel = function(data, scales, smooth = 6, cartoon = TRUE, ribbon_width = 2.8) {
+  optional_aes = c("seq", "ss"),
+  dropped_aes = c("chain", "seq", "ss"),
+  compute_panel = function(data, scales, smooth = 10, cartoon = TRUE, ribbon_width = 2.8) {
     if (is.null(data$seq)) stop("geom_backbone() needs the seq aesthetic, which ggprotein() maps", call. = FALSE)
     data <- data[!is.na(data$seq), , drop = FALSE]
     if (!nrow(data)) return(data.frame())
     data$z3 <- data$depth
     data <- backbone_runs(data)
     xyz <- as.matrix(data[, c("x", "y", "depth")])
-    ss <- if (cartoon) trace_ss(xyz, data$run) else rep("C", nrow(data))
+    ss <- if (!cartoon) {
+      rep("C", nrow(data))
+    } else if (is.null(data$ss)) {
+      trace_ss(xyz, data$run)
+    } else {
+      ifelse(data$ss %in% c("H", "E"), data$ss, "C")
+    }
     pieces <- lapply(split(seq_len(nrow(data)), data$run), function(i) {
       if (length(i) < 2) return(NULL)
       run_pieces(data[i, , drop = FALSE], xyz[i, , drop = FALSE], ss[i], smooth, ribbon_width)
@@ -155,7 +161,7 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
   },
   draw_panel = function(data, panel_params, coord, outline = "grey15",
                         outline_width = 0.5, fog = 0.55, background = "white",
-                        taper = 0.45, smooth = 6, slices = 40, cartoon = TRUE,
+                        taper = 0.45, smooth = 10, slices = 40, cartoon = TRUE,
                         ribbon_width = 2.8, shade = 0.5) {
     if (!nrow(data)) return(grid::nullGrob())
     data <- coord$transform(data, panel_params)
@@ -169,6 +175,9 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     # is darker than its outer one
     dark <- shade * (1 - data$light[ribbon]) * 0.7 + shade * 0.4 * data$inside[ribbon]
     col[ribbon] <- mix_colour(col[ribbon], "black", dark)
+    col[ribbon] <- mix_colour(col[ribbon], "white", shade * 0.5 * data$light[ribbon]^8)
+    # a tube catches the light along its middle
+    gloss <- mix_colour(mix_colour(col, "white", shade * 0.55), background, fog * (1 - d))
     col <- mix_colour(col, background, fog * (1 - d))
     edge <- if (is.na(outline)) NULL else mix_colour(rep(outline, n), background, fog * (1 - d))
     edge_lwd <- outline_width * 2 * ggplot2::.pt
@@ -178,11 +187,15 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
         gp = grid::gpar(col = col, lwd = lwd, lineend = "round")
       )
     }
+    glosses <- function(tube) {
+      if (length(tube) && shade > 0) segments(tube, "x", "y", "xend", "yend", gloss[tube], width[tube] * 0.3)
+    }
     fills <- function(i) {
       tube <- i[!ribbon[i]]
       rib <- i[ribbon[i]]
       list(
         if (length(tube)) segments(tube, "x", "y", "xend", "yend", col[tube], width[tube]),
+        glosses(tube),
         # stroked in its own color, which closes the hairline an antialiased
         # device leaves between two pieces
         if (length(rib)) grid::polygonGrob(
@@ -198,7 +211,8 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     # the pieces of one stretch, which share a slice, draw as one tube or
     # ribbon rather than ringed at every piece. Where a stretch crosses into
     # the next slice, the piece behind the crossing is filled again over the
-    # nearer piece's outline, which would ring it there
+    # nearer piece's outline, which would ring it there, and its gloss drawn
+    # again over the nearer piece's round end
     slice <- pmin(floor(d * slices), slices - 1)
     at <- match(c(data$piece - 1, data$piece + 1), data$piece)
     behind <- matrix(at, ncol = 2)
@@ -213,7 +227,7 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
         if (!is.null(edge) && length(rib)) segments(rib, "x", "y", "xend", "yend", edge[rib], edge_lwd),
         if (!is.null(edge) && length(rib)) segments(rib, "xmin", "ymin", "xmax", "ymax", edge[rib], edge_lwd),
         if (!is.null(edge) && length(cap)) segments(cap, "xmin", "ymin", "x", "y", edge[cap], edge_lwd)
-      ), if (!is.null(edge)) fills(joined), fills(i))
+      ), if (!is.null(edge)) fills(joined), fills(i), list(glosses(joined[!ribbon[joined]])))
     })
     grobs <- Filter(Negate(is.null), unlist(grobs, recursive = FALSE))
     do.call(grid::grobTree, grobs)

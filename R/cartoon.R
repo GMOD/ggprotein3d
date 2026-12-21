@@ -75,6 +75,20 @@ trace_ss <- function(p, run) {
   ss
 }
 
+# trace_ss() of a residue table, for a file that records none
+residue_trace_ss <- function(residues) {
+  ss <- rep("C", nrow(residues))
+  i <- which(residues$polymer & !is.na(residues$label_seq_id))
+  if (!length(i)) return(ss)
+  i <- i[order(residues$chain[i], residues$label_seq_id[i])]
+  d <- backbone_runs(data.frame(
+    chain = residues$chain[i], seq = residues$label_seq_id[i],
+    x = residues$x[i], y = residues$y[i], z3 = residues$z[i]
+  ))
+  ss[i] <- trace_ss(as.matrix(d[, c("x", "y", "z3")]), d$run)
+  ss
+}
+
 # Where the light comes from: over the viewer's left shoulder
 LIGHT <- c(-0.35, 0.45, 0.82) / sqrt(sum(c(-0.35, 0.45, 0.82)^2))
 
@@ -94,6 +108,10 @@ smoothstep <- function(u) u * u * (3 - 2 * u)
 run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5) {
   n <- nrow(p)
   keep <- setdiff(names(run), c("x", "y", "depth"))
+  # a helix under three residues or a strand of one has no ribbon to draw
+  element <- rle(ss)
+  element$values[element$lengths < ifelse(element$values == "H", 3, 2)] <- "C"
+  ss <- inverse.rle(element)
   element <- cumsum(c(TRUE, ss[-1] != ss[-n]))
   mid <- if (n >= 3) 2:(n - 1) else integer()
 
