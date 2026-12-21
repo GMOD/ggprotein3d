@@ -77,6 +77,8 @@ test_that("residue, label and distance layers become marks and distances", {
   texts <- Filter(function(m) identical(m$mark, "text"), sp$marks)
   expect_equal(vapply(texts, function(m) m$encoding$text$value, ""), c("R175", "R248"))
   expect_equal(sp$distances[[1]][c("a", "b")], list(a = "A:175", b = "A:248"))
+  # PyMOL's own fields stay out of the plugin's spec, whose schema refuses them
+  expect_false(any(startsWith(unlist(lapply(c(sp$marks, sp$distances), names)), ".")))
 })
 
 test_that("the camera sees what the plot draws", {

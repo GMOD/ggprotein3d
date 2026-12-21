@@ -531,25 +531,30 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
 #' Residue labels
 #'
 #' Writes a label beside each residue, on a white ground as [protein3d()]'s
-#' text marks are. `data` picks residues as [geom_residue()]'s does, and
-#' `label` defaults to the residue as cited, such as `R248`.
+#' text marks are, with a leader line back to the residue. `data` picks
+#' residues as [geom_residue()]'s does, and `label` defaults to the residue as
+#' cited, such as `R248`. Its text is 11 pt, the size of the theme's legend
+#' text; [pymol_save()] writes it at that size too.
 #'
 #' @inheritParams ggplot2::geom_label
 #' @inheritParams geom_residue
 #' @param nudge_x,nudge_y How far to set the label from its residue, in
-#'   angstroms on the page.
+#'   angstroms on the page. [pymol_save()] sets its labels as far off.
+#' @param leader Draw a line from the residue to its label.
 #' @export
 geom_residue_label <- function(mapping = NULL, data = NULL, ..., nudge_x = 0,
-                               nudge_y = 2.5, na.rm = FALSE,
+                               nudge_y = 3, leader = TRUE, na.rm = FALSE,
                                show.legend = FALSE, inherit.aes = TRUE) {
   ggplot2::layer(
     stat = "identity", geom = GeomResidueLabel, data = residue_join(data),
-    mapping = with_site(mapping),
-    position = ggplot2::position_nudge(nudge_x, nudge_y),
+    mapping = with_site(mapping), position = "identity",
     show.legend = show.legend, inherit.aes = inherit.aes,
-    params = list(na.rm = na.rm, ...)
+    params = list(nudge_x = nudge_x, nudge_y = nudge_y, leader = leader, na.rm = na.rm, ...)
   )
 }
+
+# the label text's size, mm: 11 pt, theme_grey()'s legend text
+LABEL_SIZE <- 11 / ggplot2::.pt
 
 #' @rdname geom_residue_label
 #' @format NULL
@@ -560,15 +565,36 @@ GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
   optional_aes = c("site", "label_default", "structure_index"),
   default_aes = utils::modifyList(
     ggplot2::GeomLabel$default_aes,
-    ggplot2::aes(fill = "white", colour = "grey10", size = 3.2, label = NA, alpha = 0.85)
+    ggplot2::aes(fill = "white", colour = "grey10", size = LABEL_SIZE, label = NA, alpha = NA)
   ),
-  draw_panel = function(self, data, panel_params, coord, ...) {
+  # draw_panel() hands the rest to GeomLabel's, so names its own on top
+  parameters = function(self, extra = FALSE) {
+    c(ggplot2::GeomLabel$parameters(extra), "nudge_x", "nudge_y", "leader")
+  },
+  draw_panel = function(self, data, panel_params, coord, nudge_x = 0, nudge_y = 3,
+                        leader = TRUE, ...) {
     if (!"label" %in% names(data) || all(is.na(data$label))) {
       data$label <- data$label_default
     } else {
       data$label[is.na(data$label)] <- data$label_default[is.na(data$label)]
     }
-    ggplot2::ggproto_parent(ggplot2::GeomLabel, self)$draw_panel(data, panel_params, coord, ...)
+    at <- data
+    data$x <- data$x + nudge_x
+    data$y <- data$y + nudge_y
+    label <- ggplot2::ggproto_parent(ggplot2::GeomLabel, self)$draw_panel(data, panel_params, coord, ...)
+    if (!leader || !nrow(data) || (nudge_x == 0 && nudge_y == 0)) return(label)
+    # from just off the residue's sphere to the label's middle, under the
+    # label's ground
+    from <- coord$transform(at, panel_params)
+    to <- coord$transform(data, panel_params)
+    gap <- grid::unit(GeomResidue$default_aes$size * 0.6, "mm")
+    angle <- atan2(to$y - from$y, to$x - from$x)
+    line <- grid::segmentsGrob(
+      grid::unit(from$x, "native") + gap * cos(angle), grid::unit(from$y, "native") + gap * sin(angle),
+      grid::unit(to$x, "native"), grid::unit(to$y, "native"),
+      gp = grid::gpar(col = grDevices::adjustcolor(data$colour, 0.7), lwd = 0.8)
+    )
+    grid::grobTree(line, label)
   }
 )
 
@@ -611,7 +637,7 @@ geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
     stat = "identity", geom = GeomDistance, data = ends,
     mapping = ggplot2::aes(x = .data$px, y = .data$py, xend = .data$pxend, yend = .data$pyend, site = .data$site),
     position = "identity", show.legend = FALSE, inherit.aes = FALSE,
-    params = list(colour = colour, linewidth = linewidth, linetype = linetype)
+    params = list(colour = colour, linewidth = linewidth, linetype = linetype, label = label)
   ))
   if (label) {
     layers[[2]] <- ggplot2::layer(
@@ -633,5 +659,10 @@ geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
 #' @usage NULL
 #' @export
 GeomDistance <- ggplot2::ggproto("GeomDistance", ggplot2::GeomSegment,
-  optional_aes = "site"
+  optional_aes = "site",
+  # `label` is the layer's, for pymol_save(): the label is a layer of its own
+  parameters = function(self, extra = FALSE) c(ggplot2::GeomSegment$parameters(extra), "label"),
+  draw_panel = function(self, data, panel_params, coord, ..., label = TRUE) {
+    ggplot2::ggproto_parent(ggplot2::GeomSegment, self)$draw_panel(data, panel_params, coord, ...)
+  }
 )

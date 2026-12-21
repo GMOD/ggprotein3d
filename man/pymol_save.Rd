@@ -26,6 +26,7 @@ pymol_script(
   structure_file,
   width = 2000,
   height = 1500,
+  dpi = 300,
   outline = TRUE,
   shadows = FALSE,
   fog = 0.35,
@@ -43,7 +44,9 @@ pymol_executable()
 
 \item{width, height}{Image size, px.}
 
-\item{dpi}{Resolution written into the PNG.}
+\item{dpi}{Resolution written into the PNG, and the page the plot's
+sizes in mm are read on: a sphere or label is as large a share of the
+image as it is of a \code{width / dpi} inch wide ggplot.}
 
 \item{outline}{Black outlines, as PyMOL's \verb{ray_trace_mode 1} draws them;
 \code{FALSE} for its plain shaded look.}

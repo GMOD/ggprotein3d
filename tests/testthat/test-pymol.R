@@ -29,6 +29,28 @@ test_that("marks, labels and distances reach the script", {
   expect_match(script[length(script)], "^set_view \\(")
 })
 
+test_that("PyMOL sets labels, spheres and distances as the plot draws them", {
+  p <- ggprotein(tup()) + geom_backbone() +
+    geom_residue(data = data.frame(site = "A:248")) +
+    geom_residue_label(data = data.frame(site = "A:248"), nudge_x = 5, nudge_y = 0) +
+    geom_distance("A:248", "B:248", label = FALSE)
+  script <- pymol_script(p, structure_file = "s.cif")
+  # the page's nudge, turned into the model's axes, then brought forward
+  offset <- sub("^set label_placement_offset, \\[(.*)\\], .*", "\\1",
+    grep("^set label_placement_offset", script, value = TRUE))
+  v <- as.numeric(strsplit(offset, ",")[[1]])
+  on_page <- v %*% t(attr(p$data, "protein3d")$view$rotation)
+  expect_equal(on_page[1:2], c(5, 0), tolerance = 0.01)
+  expect_gt(on_page[3], 0)
+  expect_true("hide labels, d1" %in% script)
+  # a sphere is as large a share of the image at any resolution
+  scale <- function(dpi) {
+    line <- grep("^set sphere_scale, .* and polymer", pymol_script(p, "s.cif", dpi = dpi), value = TRUE)
+    as.numeric(sub("^set sphere_scale, ([0-9.e-]+),.*", "\\1", line))
+  }
+  expect_equal(scale(300) / scale(150), 2, tolerance = 0.01)
+})
+
 test_that("the PyMOL view looks down the plot's depth axis", {
   p <- ggprotein(af(), view = protein_view(turn = 40, tilt = -20))
   view <- as.numeric(strsplit(sub("set_view \\((.*)\\)", "\\1",

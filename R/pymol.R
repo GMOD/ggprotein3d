@@ -15,7 +15,9 @@
 #' @param plot A [ggprotein()] plot.
 #' @param file The PNG to write.
 #' @param width,height Image size, px.
-#' @param dpi Resolution written into the PNG.
+#' @param dpi Resolution written into the PNG, and the page the plot's
+#'   sizes in mm are read on: a sphere or label is as large a share of the
+#'   image as it is of a `width / dpi` inch wide ggplot.
 #' @param outline Black outlines, as PyMOL's `ray_trace_mode 1` draws them;
 #'   `FALSE` for its plain shaded look.
 #' @param shadows Cast shadows.
@@ -59,7 +61,7 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
   }, "")
   out <- normalizePath(file, mustWork = FALSE)
   script <- pymol_script(plot,
-    structure_file = structure_file, width = width, height = height,
+    structure_file = structure_file, width = width, height = height, dpi = dpi,
     outline = outline, shadows = shadows, fog = fog, surface = surface,
     transparent = transparent, background = background
   )
@@ -79,12 +81,12 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
 #'   structure of a plot of several, in their order.
 #' @export
 pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
-                         outline = TRUE, shadows = FALSE, fog = 0.35,
+                         dpi = 300, outline = TRUE, shadows = FALSE, fog = 0.35,
                          surface = FALSE, transparent = FALSE,
                          background = "white") {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("pymol_script() takes a ggprotein() plot", call. = FALSE)
-  spec <- protein3d_spec(plot)
+  spec <- spec_view(plot)
   palette <- new_palette()
   others <- lapply(meta$others, `[[`, "structure")
   if (length(structure_file) != 1 + length(others)) {
@@ -157,34 +159,57 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     lines <- c(lines, sprintf("show surface, %s and polymer", every),
       sprintf("set transparency, %g", if (is.numeric(surface)) surface else 0.6))
   }
+  # a length on the plot's page, mm, in angstroms of this render, on a page
+  # width / dpi inches wide
+  fit <- view_fit(meta, drawn)
+  page_to_model <- function(v) as.vector(v %*% meta$view$rotation)
+  angstrom_per_px <- 2 * pymol_half(fit, width / height) / height
+  mm_to_angstrom <- function(mm) mm / 25.4 * dpi * angstrom_per_px
   # marks: spheres, sticks and labels on their sites
   for (i in seq_along(spec$marks)) {
     m <- spec$marks[[i]]
     sel <- pml_site(m$site, objects[(m$structure %||% 0L) + 1L])
     col <- palette$name(m$encoding$color$value)
     if (identical(m$mark, "text")) {
-      lines <- c(lines, sprintf("label first (%s and (name CA or name C4' or not polymer)), %s",
-        sel, pml_string(m$encoding$text$value)))
+      atom <- sprintf("first (%s and (name CA or name C4' or not polymer))", sel)
+      offset <- m$.offset %||% c(0, 3)
+      lines <- c(lines,
+        sprintf("label %s, %s", atom, pml_string(m$encoding$text$value)),
+        sprintf("set label_color, %s, %s", col, atom),
+        # PyMOL takes the offset in the model's axes: the page's, and toward
+        # the viewer to the front of the structure, inside the near clip, so
+        # no part of it hides the label
+        sprintf("set label_placement_offset, [%s], %s", paste(sprintf("%.2f", page_to_model(c(
+          offset, max(0, 1.05 * fit$radius - (m$.depth %||% 0))
+        ))), collapse = ", "), atom)
+      )
     } else if (identical(m$mark, "stick")) {
       lines <- c(lines, sprintf("show sticks, %s", sel), sprintf("color %s, %s and elem C", col, sel))
     } else {
-      # a residue as one sphere on its CA, as the plot draws it; a ligand
-      # whole
+      # a residue as one sphere on its CA, as large on the image as the
+      # plot draws it on its page; a ligand whole
       anchor <- sprintf("(%s and (name CA or name C4' or not polymer))", sel)
       size <- m$encoding$size$value %||% 1
+      radius <- mm_to_angstrom(size * GeomResidue$default_aes$size * 0.55)
       lines <- c(lines,
         sprintf("show spheres, %s", anchor), sprintf("color %s, %s", col, anchor),
-        sprintf("set sphere_scale, %g, %s and polymer", 1.1 * size, anchor),
+        sprintf("set sphere_scale, %.3g, %s and polymer", radius / CARBON_VDW, anchor),
         sprintf("set sphere_scale, %g, %s and not polymer", 0.45 * size, anchor)
       )
     }
   }
+  # labels as the plot writes them: 11 pt on a white ground with a line back
+  # to the residue
   lines <- c(lines,
-    "set label_size, -2.2",
-    "set label_color, black",
-    "set label_font_id, 7",
-    "set label_outline_color, white",
-    "set label_position, (0, 3, 8)",
+    sprintf("set label_size, %.1f", LABEL_SIZE / 25.4 * dpi),
+    "set label_font_id, 5",
+    "set label_bg_color, white",
+    "set label_bg_transparency, 0",
+    "set label_bg_outline, 1",
+    "set label_padding, (0.35, 0.15, 0)",
+    "set label_connector, 1",
+    "set label_connector_color, grey40",
+    sprintf("set label_connector_width, %.1f", max(1, dpi / 150)),
     "set float_labels, 1"
   )
   for (i in seq_along(spec$distances)) {
@@ -192,7 +217,8 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     lines <- c(lines,
       sprintf("distance d%d, %s and (name CA or name C4'), %s and (name CA or name C4')",
         i, pml_site(d$a), pml_site(d$b)),
-      sprintf("color %s, d%d", palette$name(d$encoding$color$value), i)
+      sprintf("color %s, d%d", palette$name(d$encoding$color$value), i),
+      if (isFALSE(d$.label)) sprintf("hide labels, d%d", i)
     )
   }
   if (length(spec$distances)) {
@@ -346,7 +372,7 @@ pml_site <- function(site, object = "s") {
 pymol_view <- function(meta, aspect, drawn = NULL) {
   v <- meta$view
   f <- view_fit(meta, drawn)
-  half <- max(f$half[2], f$half[1] / aspect) * 1.08
+  half <- pymol_half(f, aspect)
   fov <- 20 * pi / 180
   dist <- half / tan(fov / 2)
   view <- c(
@@ -358,3 +384,9 @@ pymol_view <- function(meta, aspect, drawn = NULL) {
   )
   sprintf("set_view (%s)", paste(format(view, digits = 8), collapse = ", "))
 }
+
+# Half the render's height, in angstroms: the fit's, with a margin
+pymol_half <- function(fit, aspect) max(fit$half[2], fit$half[1] / aspect) * 1.08
+
+# PyMOL's van der Waals radius for carbon, which a CA's sphere scales
+CARBON_VDW <- 1.7

@@ -104,6 +104,10 @@ test_that("geom_residue_label writes the residue as cited by default", {
   expect_silent(ggplotGrob(p))
   lab <- layer_data(p, 1)
   expect_equal(lab$label_default, "R248")
+  # the label is set off its residue, with a leader back to it
+  grob <- layer_grob(p + geom_residue_label(data = data.frame(residue = 248), nudge_x = 4), 2)[[1]]
+  expect_true(any(vapply(grob$children, inherits, NA, "segments")))
+  expect_equal(layer_data(p, 1)$y, layer_data(ggprotein(tup()) + geom_residue(data = data.frame(residue = 248)), 1)$y)
 })
 
 test_that("geom_distance measures between CA atoms", {

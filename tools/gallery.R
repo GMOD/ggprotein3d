@@ -18,12 +18,16 @@ uniprot_seq <- function(acc) {
 }
 legend_inside <- theme(legend.position = "inside", legend.position.inside = c(0.98, 0.98),
   legend.justification = c(1, 1))
+# The README shows each image about 400 px wide, so each is drawn on a page
+# three quarters the size it names, at 200 dpi, which its 11 pt labels and
+# legends stay legible at; PyMOL's on the structure's page, its spheres and
+# labels as large as ggplot2's
 save <- function(name, p, ggplot_plot = p, width = 7, height = 5.6) {
   if (length(only) && !name %in% only) return(invisible())
   ggsave(file.path(out, paste0(name, "-ggplot.png")), ggplot_plot,
-    width = width, height = height, dpi = 150, bg = "white")
+    width = width * 0.75, height = height * 0.75, dpi = 200, bg = "white")
   pymol_save(p, file.path(out, paste0(name, "-pymol.png")),
-    width = 1400, height = 1120, dpi = 200)
+    width = 1400, height = 1120, dpi = 1400 / (7 * 0.75))
   message("drew ", name)
 }
 
@@ -54,7 +58,10 @@ save("plddt", ggprotein(af, view = protein_view(turn = 20)) +
     breaks = c(50, 70, 90), limits = c(0, 100), name = "pLDDT"
   ) +
   geom_residue(data = data.frame(residue = c(175, 248, 273)), fill = "#d1007a", size = 4) +
-  geom_residue_label(data = data.frame(residue = c(175, 248, 273))) +
+  # set apart, as the three sit within a few angstroms of one another
+  geom_residue_label(data = data.frame(residue = 175), nudge_x = 6, nudge_y = 5) +
+  geom_residue_label(data = data.frame(residue = 248), nudge_x = -9, nudge_y = 4) +
+  geom_residue_label(data = data.frame(residue = 273), nudge_x = -6, nudge_y = -6) +
   legend_inside)
 
 # 2. ClinVar's TP53 missense variants, from the genome onto the crystal:
@@ -161,7 +168,7 @@ save("pocket", ggprotein(mk, view = protein_view(turn = 300, tilt = -30)) +
   geom_residue(data = ~ subset(.x, residue_name == "GDP"), fill = "grey55", size = 3, mark = "stick") +
   geom_residue_label(aes(label = "GDP"), data = ~ subset(.x, residue_name == "GDP"), nudge_x = 6) +
   geom_residue(data = ~ subset(.x, residue_name == "MOV"), fill = "#e66100", size = 5, mark = "stick") +
-  geom_residue_label(aes(label = "sotorasib"), data = ~ subset(.x, residue_name == "MOV"), nudge_y = -6) +
+  geom_residue_label(aes(label = "sotorasib"), data = ~ subset(.x, residue_name == "MOV"), nudge_x = -7, nudge_y = -5) +
   geom_residue(data = data.frame(residue = 12), fill = "#d1007a", size = 3.5) +
   geom_residue_label(data = data.frame(residue = 12)) +
   legend_inside)
@@ -269,7 +276,7 @@ save("sickle", ggprotein(mh, view = protein_view(turn = 180)) +
   geom_residue(data = rs334, fill = "#d1007a", size = 4) +
   geom_residue_label(aes(label = "V6 (rs334)"), data = rs334, nudge_x = 6, nudge_y = 4) +
   geom_distance("H:6", "B:88", label = FALSE) +
-  legend_inside)
+  theme(legend.position = "bottom"))
 
 # 8. What moves when KRAS switches on: the GDP state superposed on the GTP
 # state, each residue colored by how far its CA moved
@@ -296,8 +303,11 @@ save("switch", ggprotein(list(GTP = kras_on, GDP = kras_off), view = protein_vie
   geom_residue(data = ~ subset(.x, structure == "GTP" & residue_name == "GNP"),
     fill = "#4d4d4d", size = 4, mark = "stick") +
   geom_residue(data = hotspots, fill = "#f2b705", size = 3.2) +
-  geom_residue_label(data = hotspots) +
-  legend_inside)
+  geom_residue_label(data = data.frame(residue = 12), nudge_x = 3, nudge_y = -6) +
+  geom_residue_label(data = data.frame(residue = 13), nudge_x = 6, nudge_y = 1) +
+  geom_residue_label(data = data.frame(residue = 61)) +
+  # beside the structure, which the colour bar would cover inside the panel
+  theme(legend.position = "right"))
 print(pair[pair$protein_pos %in% c(12, 13, 61), c("protein_pos", "moved")])
 print(summary(pair$moved[!pair$protein_pos %in% switches]))
 

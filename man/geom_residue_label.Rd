@@ -10,7 +10,8 @@ geom_residue_label(
   data = NULL,
   ...,
   nudge_x = 0,
-  nudge_y = 2.5,
+  nudge_y = 3,
+  leader = TRUE,
   na.rm = FALSE,
   show.legend = FALSE,
   inherit.aes = TRUE
@@ -66,7 +67,9 @@ lists which parameters it can accept.
 }}
 
 \item{nudge_x, nudge_y}{How far to set the label from its residue, in
-angstroms on the page.}
+angstroms on the page. \code{\link[=pymol_save]{pymol_save()}} sets its labels as far off.}
+
+\item{leader}{Draw a line from the residue to its label.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
@@ -86,6 +89,8 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 }
 \description{
 Writes a label beside each residue, on a white ground as \code{\link[=protein3d]{protein3d()}}'s
-text marks are. \code{data} picks residues as \code{\link[=geom_residue]{geom_residue()}}'s does, and
-\code{label} defaults to the residue as cited, such as \code{R248}.
+text marks are, with a leader line back to the residue. \code{data} picks
+residues as \code{\link[=geom_residue]{geom_residue()}}'s does, and \code{label} defaults to the residue as
+cited, such as \code{R248}. Its text is 11 pt, the size of the theme's legend
+text; \code{\link[=pymol_save]{pymol_save()}} writes it at that size too.
 }

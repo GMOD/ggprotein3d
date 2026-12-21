@@ -88,6 +88,15 @@ protein3d_url <- function(plot, config = "/ucsc/hg38/config.json",
 protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
                            occlusion = FALSE, show_alignment = TRUE,
                            height = 650) {
+  drop_private(spec_view(plot, surface = surface, silhouettes = silhouettes,
+    occlusion = occlusion, show_alignment = show_alignment, height = height))
+}
+
+# protein3d_spec()'s view, with what PyMOL draws and the plugin's schema has
+# no field for: a label's offset (.offset) and its residue's depth toward the
+# viewer (.depth), and whether a distance is written (.label). pymol_script() reads them; protein3d_spec() drops them
+spec_view <- function(plot, surface = FALSE, silhouettes = TRUE,
+                      occlusion = FALSE, show_alignment = TRUE, height = 650) {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("protein3d() takes a ggprotein() plot", call. = FALSE)
   built <- ggplot2::ggplot_build(plot)
@@ -111,10 +120,12 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
     } else if (inherits(geom, "GeomResidue")) {
       marks <- c(marks, residue_marks(data, layer, built))
     } else if (inherits(geom, "GeomResidueLabel")) {
-      marks <- c(marks, label_marks(data))
+      marks <- c(marks, label_marks(data, layer))
     } else if (inherits(geom, "GeomDistance")) {
+      written <- !isFALSE(layer$geom_params$label)
       distances <- c(distances, lapply(strsplit(data$site, "|", fixed = TRUE), function(ab) {
-        list(a = ab[1], b = ab[2], encoding = list(color = list(value = hex(data$colour[1]))))
+        list(a = ab[1], b = ab[2], encoding = list(color = list(value = hex(data$colour[1]))),
+          .label = written)
       }))
     }
   }
@@ -152,6 +163,13 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
     }
   }
   view$camera <- view_camera(meta, drawn)
+  view
+}
+
+drop_private <- function(view) {
+  strip <- function(x) x[!startsWith(names(x), ".")]
+  if (!is.null(view$marks)) view$marks <- lapply(view$marks, strip)
+  if (!is.null(view$distances)) view$distances <- lapply(view$distances, strip)
   view
 }
 
@@ -377,7 +395,7 @@ residue_marks <- function(data, layer, built) {
 
 MAX_MARK_SIZE <- 3
 
-label_marks <- function(data) {
+label_marks <- function(data, layer) {
   if (!nrow(data)) return(list())
   text <- if (!is.null(data$label) && !all(is.na(data$label))) {
     ifelse(is.na(data$label), data$label_default, as.character(data$label))
@@ -387,7 +405,9 @@ label_marks <- function(data) {
   lapply(seq_len(nrow(data)), function(i) {
     on_structure(list(
       site = data$site[i], mark = "text",
-      encoding = list(text = list(value = text[i]), color = list(value = hex(data$colour[i])))
+      encoding = list(text = list(value = text[i]), color = list(value = hex(data$colour[i]))),
+      .offset = c(layer$geom_params$nudge_x %||% 0, layer$geom_params$nudge_y %||% 0),
+      .depth = data$depth[i] %||% 0
     ), data$structure_index[i])
   })
 }
