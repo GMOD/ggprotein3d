@@ -1,6 +1,6 @@
-// ggprotein3d bundle: g2p_mapper 2.3.1, p2s_mapper 3.4.0. Built by tools/bundle.sh; do not edit.
+// ggprotein3d bundle: g2p_mapper 2.3.2, p2s_mapper 3.6.0. Built by tools/bundle.sh; do not edit.
 (() => {
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/mappings.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/mappings.js
   var transcriptAlignedSeq = (pa) => pa.alns[0].seq;
   var structureAlignedSeq = (pa) => pa.alns[1].seq;
   var alignmentLength = (pa) => transcriptAlignedSeq(pa).length;
@@ -62,7 +62,7 @@
     return seqPositionToAlignmentMap(transcriptAlignedSeq(pairwiseAlignment));
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/pairwiseAlignment.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/pairwiseAlignment.js
   var AMINO_ACIDS = ["A", "R", "N", "D", "C", "Q", "E", "G", "H", "I", "L", "K", "M", "F", "P", "S", "T", "W", "Y", "V", "B", "Z", "X", "*"];
   var BLOSUM62_RAW = [
     //  A   R   N   D   C   Q   E   G   H   I   L   K   M   F   P   S   T   W   Y   V   B   Z   X   *
@@ -323,6 +323,28 @@
     }
     return chars.join("");
   }
+  function containedAlignment(transcript, structure, algorithm) {
+    const transcriptLonger = transcript.length >= structure.length;
+    const [longer, shorter] = transcriptLonger ? [transcript, structure] : [structure, transcript];
+    const at = shorter ? longer.indexOf(shorter) : -1;
+    if (at === -1) {
+      return void 0;
+    }
+    const after = longer.length - at - shorter.length;
+    const padded = "-".repeat(at) + shorter + "-".repeat(after);
+    const [row1, row2] = transcriptLonger ? [longer, padded] : [padded, longer];
+    const endGap = (length) => length > 0 ? GAP_OPEN + (length - 1) * GAP_EXTEND : 0;
+    return {
+      alignment: {
+        consensus: buildConsensus(row1, row2),
+        alns: [
+          { id: "a", seq: row1 },
+          { id: "b", seq: row2 }
+        ]
+      },
+      score: selfScore(shorter) + (algorithm === "smith_waterman" ? 0 : endGap(at) + endGap(after))
+    };
+  }
   function selfScore(seq) {
     let score = 0;
     for (const c of seq) {
@@ -344,7 +366,7 @@
     };
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/alignmentQuality.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/alignmentQuality.js
   var LOW_IDENTITY_OVER_SHORTER = 0.3;
   var SHORT_ALIGNMENT_RESIDUES = 20;
   var SHORT_ALIGNMENT_IDENTITY = 0.8;
@@ -402,7 +424,7 @@
     return `${Math.round(q.identity * 100)}% identity over ${q.aligned} of ${q.structureLength} structure residues`;
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/stripStopCodon.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/stripStopCodon.js
   function stripStopCodon(seq) {
     return seq.replace(/\*+$/, "");
   }
@@ -411,12 +433,12 @@
     return protein.length > 0 && protein === stripStopCodon(b);
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/invertMap.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/invertMap.js
   function invertMap(arg) {
     return Object.fromEntries(Object.entries(arg).map(([a, b]) => [b, +a]));
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/coordinates.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/coordinates.js
   function makeCoordinateMapper(pairwiseAlignment) {
     const { structureSeqToTranscriptSeqPosition, transcriptSeqToStructureSeqPosition } = structureSeqVsTranscriptSeqMap(pairwiseAlignment);
     const s2aln = structurePositionToAlignmentMap(pairwiseAlignment);
@@ -441,13 +463,14 @@
     };
   }
 
-  // node_modules/.pnpm/g2p_mapper@2.3.1/node_modules/g2p_mapper/esm/index.js
+  // node_modules/.pnpm/g2p_mapper@2.3.2/node_modules/g2p_mapper/esm/index.js
   function codingParts(feature, partialCodon = "counted") {
     const strand = feature.strand;
     const refName = feature.refName;
     if (strand !== -1 && strand !== 1) {
       throw new Error(`Invalid strand value: ${strand}. Expected 1 or -1.`);
     }
+    const knownStrand = strand;
     if (!refName) {
       throw new Error("refName is required");
     }
@@ -460,10 +483,10 @@
         }
       }
     }
-    const cds = [...uniqueCds.values()].sort((a, b) => strand * (a.start - b.start));
+    const cds = [...uniqueCds.values()].sort((a, b) => knownStrand * (a.start - b.start));
     const phase = cds[0]?.phase ?? 0;
     const lead = phase > 0 && partialCodon === "counted" ? phase - 3 : phase;
-    return { cds, strand, refName, lead };
+    return { cds, strand: knownStrand, refName, lead };
   }
   function genomeToTranscriptSeqMapping(feature, { partialCodon } = {}) {
     const { cds, strand, refName, lead } = codingParts(feature, partialCodon);
@@ -494,7 +517,7 @@
     return { g2p, p2g, p2gCodon, refName, strand };
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.4.0/node_modules/p2s_mapper/esm/chooseMappedEntity.js
+  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/chooseMappedEntity.js
   var EXPLAINED_PSEUDOCOUNT = 5;
   function explainedFraction(matches, transcriptLength, entityLength) {
     return matches / (Math.min(transcriptLength, entityLength) + EXPLAINED_PSEUDOCOUNT);
@@ -519,10 +542,14 @@
     if (sameProtein(t, s)) {
       return exactAlignment(t);
     }
-    if (!t || !s || alignmentTooLarge(t.length, s.length)) {
+    if (!t || !s) {
       return void 0;
     }
-    const { alignment, score } = scoredAlignment(t, s, algorithm);
+    const aligned = alignmentTooLarge(t.length, s.length) ? containedAlignment(t, s, algorithm) : scoredAlignment(t, s, algorithm);
+    if (!aligned) {
+      return void 0;
+    }
+    const { alignment, score } = aligned;
     const matches = alignmentQuality(alignment).identical;
     return {
       alignment,

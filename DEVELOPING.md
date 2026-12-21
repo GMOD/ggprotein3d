@@ -15,6 +15,23 @@ entities as Mol\* does, so that a residue R names is the one the plugin draws:
   `label_seq_id`
 - PDB: the observed residues of each chain, and seqIds are the author numbers
 
+## Keeping the bundle current
+
+R users get the mappers only through the tracked bundle, so CI keeps it
+current:
+
+- `update-deps.yml`, daily or on a `dependency-released` dispatch, runs
+  `tools/update-deps.sh` (the mappers and esbuild to their latest releases,
+  then `pnpm bundle`) and commits to `main` once `R CMD check` passes
+- `check.yml`, on every push, rebuilds the bundle from the lockfile and fails
+  if it differs from the tracked one, so a hand edit or a stale bundle cannot
+  land
+- `hosted.yml`, weekly, fetches from AlphaFold DB and RCSB, and validates and
+  draws the README's specs in the live plugin
+
+A mapper release can start the update at once:
+`gh api repos/GMOD/ggprotein3d/dispatches -f event_type=dependency-released`.
+
 That matches p2s_mapper's `Entity` (see its `extractStructureSequences.ts`). A
 mapping rule change belongs in p2s_mapper; bump the pin and rebundle.
 

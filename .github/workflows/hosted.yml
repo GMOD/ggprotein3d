@@ -1,0 +1,51 @@
+name: Hosted services
+
+# The services the README and its figures read still answer as the package
+# reads them: AlphaFold DB's prediction API and files, RCSB's mmCIF files,
+# and the protein3d plugin on jbrowse.org, whose ProteinView schema the specs
+# must validate against. R CMD check never touches the network, so a moved
+# file, a new AlphaFold version or a spec change in the plugin would otherwise
+# go unnoticed until someone ran the README.
+on:
+  schedule:
+    - cron: '29 7 * * 1'
+  workflow_dispatch:
+
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GMOD/jbrowse-plugin-protein3d
+          path: protein3d
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          extra-packages: any::devtools
+          needs: check
+      - name: Fetch from AlphaFold DB and RCSB
+        run: |
+          Rscript -e 'devtools::load_all()
+            s <- alphafold_structure("P04637"); stopifnot(s$plddt, nrow(s$residues) == 393)
+            t <- pdb_structure("1TUP"); stopifnot(identical(t$entities$chains[[3]], c("A", "B", "C")))'
+      - name: The specs validate against the plugin's schema and draw in it
+        run: |
+          Rscript tools/specs.R "$RUNNER_TEMP/specs"
+          node tools/check-specs.mjs "$RUNNER_TEMP/specs" --shots
+        env:
+          PROTEIN3D: protein3d

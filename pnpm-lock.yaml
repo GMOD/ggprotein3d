@@ -15,11 +15,11 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
       g2p_mapper:
-        specifier: 2.3.1
-        version: 2.3.1
+        specifier: 2.3.2
+        version: 2.3.2
       p2s_mapper:
-        specifier: 3.4.0
-        version: 3.4.0
+        specifier: 3.6.0
+        version: 3.6.0
       puppeteer:
         specifier: ^26.3.0
         version: 26.3.0
@@ -237,8 +237,8 @@ packages:
   fast-uri@3.1.9:
     resolution: {integrity: sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==}
 
-  g2p_mapper@2.3.1:
-    resolution: {integrity: sha512-98h9iBRszDWUhTLVARBMZpJFrkmSZEvuL5jgTLHqXx8alnCzmTaoo5ptc7qRq89ppGYRDgGSGYOqSEb7rCPMvA==}
+  g2p_mapper@2.3.2:
+    resolution: {integrity: sha512-W62RtOumcdXrVjGKZF/V3clyVo3xTVchb/nU9cNtQ9AaBLD4MrYfXv+7QbG1LlHUy1PjYwjLokLPJjTX3nWCCw==}
 
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
@@ -262,8 +262,8 @@ packages:
     resolution: {integrity: sha512-q17gyzLiCw2wf/Rcl5c3EA5ynB2hOHb5+qMpbaILOQBaTiBx9bumfXC5sMk0wQrVoLtlBhW77dJTnLArlczsGg==}
     engines: {node: '>=18.0.0'}
 
-  p2s_mapper@3.4.0:
-    resolution: {integrity: sha512-yHhFPb68NTaxABjibsjqFq8WDWk/hR3RTdlJJ/AVZxSErrcz2xw4SYKtZQju2Ww5quILlmsqxnYNKpHx4N5Vrw==}
+  p2s_mapper@3.6.0:
+    resolution: {integrity: sha512-UK4GpE8El5eSwnIJiaM1uJGCFVW85wfWbcnjnQF0KvZP7MsJnxrBSBmgUsyOQIQb01p50nuxwOWmKANJTiitrw==}
 
   puppeteer-core@26.3.0:
     resolution: {integrity: sha512-FUwJEAhsIpKZQ6OMI6TkoxLUqbBaxIb7wHgiZ4hmL5efv6IQY56NiIf7m3YWRvdoVn0KeTWXEGJQEnEreSo/ig==}
@@ -474,7 +474,7 @@ snapshots:
 
   fast-uri@3.1.9: {}
 
-  g2p_mapper@2.3.1: {}
+  g2p_mapper@2.3.2: {}
 
   get-caller-file@2.0.5: {}
 
@@ -488,9 +488,9 @@ snapshots:
 
   modern-tar@0.8.7: {}
 
-  p2s_mapper@3.4.0:
+  p2s_mapper@3.6.0:
     dependencies:
-      g2p_mapper: 2.3.1
+      g2p_mapper: 2.3.2
 
   puppeteer-core@26.3.0:
     dependencies:

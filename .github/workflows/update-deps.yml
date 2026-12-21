@@ -1,0 +1,69 @@
+name: Update bundled packages
+
+# R users get g2p_mapper and p2s_mapper only through the bundle git tracks in
+# inst/js, so a mapper release reaches them only once it is rebundled. This
+# takes each release as it comes out: tools/update-deps.sh moves the mappers
+# and esbuild to their latest releases and rebuilds the bundle, and the
+# result is committed to main once R CMD check passes. A failing check leaves
+# main alone and fails the run, so the next run tries again.
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  # a mapper's release can start a run at once, with a token that may
+  # dispatch to this repo:
+  #   gh api repos/GMOD/ggprotein3d/dispatches -f event_type=dependency-released
+  repository_dispatch:
+    types: [dependency-released]
+  workflow_dispatch:
+
+concurrency: update-deps
+
+jobs:
+  update:
+    name: Bundle the latest releases
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Update
+        id: update
+        run: |
+          tools/update-deps.sh > changes.txt
+          cat changes.txt
+          if [ -s changes.txt ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.update.outputs.changed
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          use-public-rspm: true
+      - if: steps.update.outputs.changed
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+      - if: steps.update.outputs.changed
+        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          args: 'c("--no-manual")'
+          error-on: '"note"'
+      - if: steps.update.outputs.changed
+        name: Commit to main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package.json pnpm-lock.yaml inst/js
+          git commit -m "Bundle the latest g2p_mapper and p2s_mapper releases" -m "$(cat changes.txt)"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+        # Passed to this step alone, rather than left in .git/config by
+        # checkout, where the installs, update-deps.sh and R CMD check above
+        # could read a token that pushes to main.
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -11,8 +11,14 @@ Draw protein structures with ggplot2, and map genome positions onto them.
   (`protein3d()`).
 
 ```r
-remotes::install_github("GMOD/ggprotein3d")
+# install.packages("pak")
+pak::pak("GMOD/ggprotein3d")
 ```
+
+pak installs the Bioconductor packages some examples use (GenomicRanges,
+Biostrings) as well. Running `pak::pak("GMOD/ggprotein3d")` again takes in the
+latest g2p_mapper and p2s_mapper, which a daily job rebundles into the package
+once they pass its checks.
 
 ## Gallery
 
