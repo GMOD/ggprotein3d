@@ -75,6 +75,12 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
     chain = .data$chain,
     seq = .data$label_seq_id, ss = .data$ss
   )
+  if (!is.null(data$guide_px)) {
+    base <- utils::modifyList(base, ggplot2::aes(
+      guide_x = .data$guide_px, guide_y = .data$guide_py, guide_depth = .data$guide_depth,
+      nucleotide = .data$residue_name %in% NUCLEOTIDE_NAMES
+    ))
+  }
   # two structures may both have a chain A
   if (!is.null(ids)) base$chain <- ggplot2::aes(chain = paste(.data$structure, .data$chain))$chain
   ggplot2::ggplot(data, utils::modifyList(base, mapping)) +
@@ -170,6 +176,13 @@ project_residues <- function(residues, view, frame = view_frame(residues, view))
   residues$px <- p[, 1]
   residues$py <- p[, 2]
   residues$depth <- p[, 3]
+  # each residue's guide atom, which orients its cartoon, on the page too
+  if (all(c("gx", "gy", "gz") %in% names(residues))) {
+    g <- sweep(as.matrix(residues[, c("gx", "gy", "gz")]), 2, frame$center) %*% t(frame$rotation)
+    residues$guide_px <- g[, 1]
+    residues$guide_py <- g[, 2]
+    residues$guide_depth <- g[, 3]
+  }
   # 0 farthest, 1 nearest, over the whole structure, so every layer's depth
   # cue agrees
   rng <- range(residues$depth[residues$polymer], residues$depth, finite = TRUE)

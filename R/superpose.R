@@ -67,9 +67,14 @@ superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
     keep <- core
   }
   s <- mobile$structure
-  moved <- as.matrix(s$residues[, c("x", "y", "z")]) %*% t(fit$rotation) +
-    rep(fit$translation, each = nrow(s$residues))
-  s$residues[, c("x", "y", "z")] <- moved
+  move <- function(cols) {
+    if (!all(cols %in% names(s$residues))) return(s$residues)
+    s$residues[, cols] <- as.matrix(s$residues[, cols]) %*% t(fit$rotation) +
+      rep(fit$translation, each = nrow(s$residues))
+    s$residues
+  }
+  s$residues <- move(c("x", "y", "z"))
+  s$residues <- move(c("gx", "gy", "gz"))
   # what has moved the residues from where the file has them, for a renderer
   # that reads the file
   before <- s$transform %||% list(rotation = diag(3), translation = c(0, 0, 0))

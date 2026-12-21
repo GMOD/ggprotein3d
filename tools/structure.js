@@ -16,6 +16,12 @@
 // A residue's point is its CA (a nucleotide's C4'), or the centroid of its
 // atoms when that atom is missing; a ligand's point is its centroid. Only the
 // first model is read, and of alternate locations only the first.
+//
+// A polymer residue's guide atom (gx, gy, gz) is the atom PyMOL and Mol*
+// orient its cartoon by: an amino acid's carbonyl O, which a ribbon's face
+// turns toward, and a nucleotide's N1 (purine) or N3 (pyrimidine), the far
+// end of the rung drawn from its C4' across the base pair. It is null where
+// the residue lacks that atom.
 
 const THREE_TO_ONE = {
   ALA: 'A', ARG: 'R', ASN: 'N', ASP: 'D', CYS: 'C', GLN: 'Q', GLU: 'E',
@@ -29,6 +35,7 @@ const THREE_TO_ONE = {
   A: 'A', C: 'C', G: 'G', U: 'U', T: 'T', I: 'I',
 }
 const NUCLEOTIDES = new Set(['DA', 'DC', 'DG', 'DT', 'DU', 'DI', 'A', 'C', 'G', 'U', 'I'])
+const PURINES = new Set(['DA', 'DG', 'DI', 'A', 'G', 'I'])
 const WATER = new Set(['HOH', 'WAT', 'DOD', 'H2O'])
 
 // A PDB file names no modified residue's parent, so Mol* reads every residue
@@ -141,7 +148,8 @@ function parseCif(text) {
 function residueTable() {
   return {
     chain: [], labelAsym: [], entity: [], labelSeqId: [], authSeqId: [],
-    insCode: [], compId: [], x: [], y: [], z: [], b: [], polymer: [], ss: [],
+    insCode: [], compId: [], x: [], y: [], z: [], gx: [], gy: [], gz: [], b: [],
+    polymer: [], ss: [],
   }
 }
 
@@ -165,6 +173,10 @@ function collectResidues(atoms) {
     const pts = anchor ? [anchor] : r.atoms
     const mean = f => pts.reduce((s, a) => s + a[f], 0) / pts.length
     const ca = r.atoms.find(a => a.atom === 'CA') ?? r.atoms[0]
+    const guideName = !r.polymer ? undefined
+      : !nucleic ? 'O'
+      : PURINES.has(r.compId) ? 'N1' : 'N3'
+    const guide = guideName && r.atoms.find(a => a.atom === guideName)
     out.chain.push(r.chain)
     out.labelAsym.push(r.labelAsym)
     out.entity.push(r.entity)
@@ -175,6 +187,9 @@ function collectResidues(atoms) {
     out.x.push(mean('x'))
     out.y.push(mean('y'))
     out.z.push(mean('z'))
+    out.gx.push(guide ? guide.x : null)
+    out.gy.push(guide ? guide.y : null)
+    out.gz.push(guide ? guide.z : null)
     out.b.push(ca.b)
     out.polymer.push(r.polymer)
     out.ss.push('C')

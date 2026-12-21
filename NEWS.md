@@ -22,6 +22,13 @@ First release.
   records (the residue table's `ss` column), or read off the CA trace where a
   file has none. `geom_residue()`, `geom_residue_label()` and `geom_distance()`
   mark sites.
+- `geom_backbone()` draws its cartoon by PyMOL's and Mol\*'s methods. A ribbon
+  turns across each residue's CA-to-carbonyl-O line, smoothed with Mol\*'s
+  weights. It has a thickness (`ribbon_thickness`), so a ribbon seen edge-on
+  shows its side. A nucleic acid draws a rung from each C4' to its base's N1
+  or N3, as PyMOL's ladder does (`rungs`). Ribbons, tubes and
+  `geom_residue()`'s spheres are lit by PyMOL's default lighting terms. The
+  residue table carries the guide atom as `gx`, `gy` and `gz`.
 - `superpose()` moves one structure onto another, fitting the CA atoms of the
   residues they share through one protein, and `ggprotein()` draws a list of
   structures in one plot, which `pymol_save()` and `protein3d()` render too,

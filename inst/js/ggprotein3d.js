@@ -641,6 +641,7 @@
     I: "I"
   };
   var NUCLEOTIDES = /* @__PURE__ */ new Set(["DA", "DC", "DG", "DT", "DU", "DI", "A", "C", "G", "U", "I"]);
+  var PURINES = /* @__PURE__ */ new Set(["DA", "DG", "DI", "A", "G", "I"]);
   var WATER = /* @__PURE__ */ new Set(["HOH", "WAT", "DOD", "H2O"]);
   var STANDARD = /* @__PURE__ */ new Set([
     "ALA",
@@ -770,6 +771,9 @@
       x: [],
       y: [],
       z: [],
+      gx: [],
+      gy: [],
+      gz: [],
       b: [],
       polymer: [],
       ss: []
@@ -792,6 +796,8 @@
       const pts = anchor ? [anchor] : r.atoms;
       const mean = (f) => pts.reduce((s, a) => s + a[f], 0) / pts.length;
       const ca = r.atoms.find((a) => a.atom === "CA") ?? r.atoms[0];
+      const guideName = !r.polymer ? void 0 : !nucleic ? "O" : PURINES.has(r.compId) ? "N1" : "N3";
+      const guide = guideName && r.atoms.find((a) => a.atom === guideName);
       out.chain.push(r.chain);
       out.labelAsym.push(r.labelAsym);
       out.entity.push(r.entity);
@@ -802,6 +808,9 @@
       out.x.push(mean("x"));
       out.y.push(mean("y"));
       out.z.push(mean("z"));
+      out.gx.push(guide ? guide.x : null);
+      out.gy.push(guide ? guide.y : null);
+      out.gz.push(guide ? guide.z : null);
       out.b.push(ca.b);
       out.polymer.push(r.polymer);
       out.ss.push("C");

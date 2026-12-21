@@ -5,12 +5,9 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **Nucleic acid base rungs.** DNA and RNA draw as a plain tube, where PyMOL
-  and Mol\* draw a rung per base. The parser needs a second atom per nucleotide
-  (C4' and N1/N3), so this is a bundle change. 1TUP's DNA is in three README
-  figures, so it is the most visible gain here.
-- **Ribbon thickness.** A ribbon seen edge-on draws as its outline alone; PyMOL's
-  has a visible side. Side faces would roughly double the pieces drawn.
+- **Gallery figures predate the PyMOL and Mol\* methods.** The README's
+  ggplot2 halves still show flat ribbons and DNA without rungs; re-run
+  `tools/gallery.R`.
 - **Coincident ribbons stripe.** Two ribbons at almost the same depth, such as
   superposed strands (p53's model on 1TUP, KRAS's switch I) or a Kunitz domain
   on its own model, stripe into each other and break up the outline between

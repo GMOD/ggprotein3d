@@ -89,8 +89,23 @@ residue_trace_ss <- function(residues) {
   ss
 }
 
-# Where the light comes from: over the viewer's left shoulder
-LIGHT <- c(-0.35, 0.45, 0.82) / sqrt(sum(c(-0.35, 0.45, 0.82)^2))
+# Where the light comes from: over the viewer's left shoulder, PyMOL's
+# default light (-0.4, -0.4, -1) in its camera, turned to point at the light
+LIGHT <- c(-0.4, 0.4, 1) / sqrt(sum(c(-0.4, 0.4, 1)^2))
+
+# How brightly a surface of unit normals `n` (rows, z toward the viewer) is
+# lit, by the terms PyMOL's ray tracer sums at its default settings: ambient
+# 0.14, a headlight of 0.45 down the view, and 0.49 from LIGHT, capped at 1
+# (`bright`); and the white of its highlight, 0.5 at shininess 55, toward the
+# half-way vector between the light and the viewer (`spec`)
+HALFWAY <- (LIGHT + c(0, 0, 1)) / sqrt(sum((LIGHT + c(0, 0, 1))^2))
+lighting <- function(n) {
+  n <- matrix(n, ncol = 3)
+  list(
+    bright = pmin(0.14 + 0.45 * pmax(n[, 3], 0) + 0.49 * pmax(drop(n %*% LIGHT), 0), 1),
+    spec = 0.5 * pmax(drop(n %*% HALFWAY), 0)^55
+  )
+}
 
 smoothstep <- function(u) u * u * (3 - 2 * u)
 
@@ -105,7 +120,19 @@ smoothstep <- function(u) u * u * (3 - 2 * u)
 # how squarely a ribbon piece faces the light, 0 to 1, `inside` whether it
 # shows a helix's inner face, and `cap` whether the edge it starts at, from
 # (xmin, ymin) to (x, y), is an edge of the ribbon.
-run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5) {
+#
+# A ribbon is `thickness` thick. Its face toward the viewer is the
+# quadrilateral above, and the side it shows, its edge from (xmin, ymin) to
+# (xmax, ymax), runs down to (bx, by) and (bxend, byend), the side's far edge;
+# `side_light` is how brightly that side is lit, and `spec` and `side_spec`
+# the highlight on each.
+#
+# `guide` holds each residue's guide atom, its carbonyl O, where the file has
+# one: a ribbon turns its face across the line from CA to O, as PyMOL and Mol*
+# turn theirs, where without it the face lies across the plane the trace bends
+# in.
+run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5,
+                       guide = NULL, thickness = 0) {
   n <- nrow(p)
   keep <- setdiff(names(run), c("x", "y", "depth"))
   # a helix under three residues or a strand of one has no ribbon to draw
@@ -136,21 +163,34 @@ run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5) {
     inward[1, ] <- inward[2, ]
     inward[n, ] <- inward[n - 1, ]
   }
+  carbonyl <- if (is.null(guide)) rep(FALSE, n) else is.finite(rowSums(guide))
+  if (any(carbonyl)) across[carbonyl, ] <- guide[carbonyl, , drop = FALSE] - p[carbonyl, , drop = FALSE]
   across <- unit3(across)
   for (idx in split(seq_len(n), element)) {
     kind <- ss[idx[1]]
     if (kind == "C") next
     a <- across[idx, , drop = FALSE]
     m <- length(idx)
-    if (kind == "E") {
+    by_carbonyl <- all(carbonyl[idx])
+    # a strand's carbonyls, and the bends of its trace, alternate sides
+    if (kind == "E" || by_carbonyl) {
       for (j in seq_len(m)[-1]) {
         if (sum(a[j, ] * a[j - 1, ]) < 0) a[j, ] <- -a[j, ]
       }
     }
-    reach <- if (kind == "H") 2 else 1
-    across[idx, ] <- unit3(t(vapply(seq_len(m), function(j) {
-      colMeans(a[max(1, j - reach):min(m, j + reach), , drop = FALSE])
-    }, numeric(3))))
+    # Mol*'s weights for carbonyls, (previous + 2 this + next) / 4; wider
+    # for a bend, which turns more from one residue to the next
+    smoothed <- if (by_carbonyl) {
+      t(vapply(seq_len(m), function(j) {
+        a[max(1, j - 1), ] + 2 * a[j, ] + a[min(m, j + 1), ]
+      }, numeric(3)))
+    } else {
+      reach <- if (kind == "H") 2 else 1
+      t(vapply(seq_len(m), function(j) {
+        colMeans(a[max(1, j - reach):min(m, j + reach), , drop = FALSE])
+      }, numeric(3)))
+    }
+    across[idx, ] <- unit3(smoothed)
   }
 
   sm <- catmull_rom(centre, smooth)
@@ -171,6 +211,8 @@ run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5) {
   out$piece <- seq_len(np - 1)
   out$ribbon <- FALSE
   out$light <- 1
+  out$bx <- out$by <- out$bxend <- out$byend <- NA_real_
+  out$side_light <- out$spec <- out$side_spec <- 0
   out$inside <- out$cap <- FALSE
 
   ribbon <- ss[-n] != "C" & element[-n] == element[-1]
@@ -205,10 +247,20 @@ run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5) {
   toward_axis <- lerp(inward)
 
   r <- which(ribbon[interval])
-  la <- a[r, , drop = FALSE] - side[r, , drop = FALSE] * wa[r]
-  ra <- a[r, , drop = FALSE] + side[r, , drop = FALSE] * wa[r]
-  lb <- b[r, , drop = FALSE] - side[r + 1, , drop = FALSE] * wb[r]
-  rb <- b[r, , drop = FALSE] + side[r + 1, , drop = FALSE] * wb[r]
+  # The ribbon's cross-section is a flat rectangle, as PyMOL's and Mol*'s
+  # are: `side` across its width and `up` through its thickness. Of its
+  # four faces the viewer sees the broad one `up` turns toward them, `lift`
+  # off the curve, and the narrow one at the edge `side` turns toward them.
+  up <- unit3(cross3(tangent, side))
+  toward <- ifelse(up[r, 3] + up[r + 1, 3] < 0, -1, 1)
+  lift_a <- up[r, , drop = FALSE] * (toward * thickness / 2)
+  lift_b <- up[r + 1, , drop = FALSE] * (toward * thickness / 2)
+  shown <- ifelse(side[r, 3] + side[r + 1, 3] < 0, -1, 1)
+  # the free edge at -shown, the edge the side hangs from at +shown
+  la <- a[r, , drop = FALSE] - side[r, , drop = FALSE] * (wa[r] * shown) + lift_a
+  ra <- a[r, , drop = FALSE] + side[r, , drop = FALSE] * (wa[r] * shown) + lift_a
+  lb <- b[r, , drop = FALSE] - side[r + 1, , drop = FALSE] * (wb[r] * shown) + lift_b
+  rb <- b[r, , drop = FALSE] + side[r + 1, , drop = FALSE] * (wb[r] * shown) + lift_b
   out$x[r] <- la[, 1]
   out$y[r] <- la[, 2]
   out$xend[r] <- lb[, 1]
@@ -217,13 +269,24 @@ run_pieces <- function(run, p, ss, smooth, ribbon_width, arrow = 1.5) {
   out$ymax[r] <- rb[, 2]
   out$xmin[r] <- ra[, 1]
   out$ymin[r] <- ra[, 2]
+  if (thickness > 0) {
+    out$bx[r] <- ra[, 1] - 2 * lift_a[, 1]
+    out$by[r] <- ra[, 2] - 2 * lift_a[, 2]
+    out$bxend[r] <- rb[, 1] - 2 * lift_b[, 1]
+    out$byend[r] <- rb[, 2] - 2 * lift_b[, 2]
+  }
   out$ribbon[r] <- TRUE
 
-  # the face turned to the viewer
+  # the face turned to the viewer, and the side
   normal <- unit3(cross3(b[r, , drop = FALSE] - a[r, , drop = FALSE],
     side[r, , drop = FALSE] + side[r + 1, , drop = FALSE]))
   normal <- normal * ifelse(normal[, 3] < 0, -1, 1)
-  out$light[r] <- pmax(drop(normal %*% LIGHT), 0)
+  face <- lighting(normal)
+  edge <- lighting(unit3((side[r, , drop = FALSE] + side[r + 1, , drop = FALSE]) * shown))
+  out$light[r] <- face$bright
+  out$spec[r] <- face$spec
+  out$side_light[r] <- edge$bright
+  out$side_spec[r] <- edge$spec
   out$inside[r] <- is_helix[interval[r]] &
     rowSums(normal * (toward_axis[r, , drop = FALSE] + toward_axis[r + 1, , drop = FALSE])) > 0
   # a strand's square start and its arrowhead's base are edges too

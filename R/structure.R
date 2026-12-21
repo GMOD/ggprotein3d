@@ -105,6 +105,7 @@ new_structure <- function(s, source, remote, text) {
     ins_code = as.character(r$insCode),
     residue_name = as.character(r$compId),
     x = as.numeric(r$x), y = as.numeric(r$y), z = as.numeric(r$z),
+    gx = as.numeric(r$gx), gy = as.numeric(r$gy), gz = as.numeric(r$gz),
     b_factor = as.numeric(unlist(lapply(r$b, `%||%`, NA))),
     polymer = as.logical(r$polymer),
     stringsAsFactors = FALSE
@@ -168,7 +169,9 @@ print.protein_structure <- function(x, ...) {
 #' @param mapping Optional, a [map_protein()] mapping of this structure.
 #' @return A data frame: `chain` (author chain id), `entity`, `label_seq_id`,
 #'   `residue` (author number), `ins_code`, `residue_name`, `aa`, `ss`, `x`,
-#'   `y`, `z` (angstroms), `b_factor`, `plddt` (the B-factor of a model that
+#'   `y`, `z` (angstroms), `gx`, `gy`, `gz` (the guide atom a cartoon is
+#'   oriented by: an amino acid's carbonyl O, a nucleotide's N1 or N3, else
+#'   `NA`), `b_factor`, `plddt` (the B-factor of a model that
 #'   states it holds pLDDT, else `NA`), `polymer`, and `protein_pos` with a
 #'   mapping.
 #' @export
@@ -192,6 +195,8 @@ AA3 <- c(
   OCS = "C", DA = "A", DC = "C", DG = "G", DT = "T", DU = "U",
   A = "A", C = "C", G = "G", U = "U"
 )
+
+NUCLEOTIDE_NAMES <- c("DA", "DC", "DG", "DT", "DU", "DI", "A", "C", "G", "U", "I")
 
 one_letter <- function(x) {
   out <- unname(AA3[x])

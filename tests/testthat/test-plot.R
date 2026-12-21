@@ -118,3 +118,46 @@ test_that("geom_distance measures between CA atoms", {
     "lacks: Q:1"
   )
 })
+
+test_that("a ribbon turns its face across its residues' carbonyls", {
+  # a pleated strand along x, pleats in the x-y plane, its carbonyls
+  # alternating along y: the ribbon lies flat on the page across y, where
+  # without them it would lie across the plane of its pleats, edge-on
+  n <- 7
+  i <- seq_len(n)
+  p <- cbind(3.3 * i, 0.9 * (-1)^i, 0)
+  guide <- p + cbind(0, 2.3 * (-1)^i, 0)
+  run <- data.frame(x = p[, 1], y = p[, 2], depth = 0, colour = "grey")
+  wide <- function(b) {
+    r <- b[b$ribbon & b$piece < 4 * 5, ]
+    median(sqrt((r$x - r$xmin)^2 + (r$y - r$ymin)^2))
+  }
+  by_carbonyl <- run_pieces(run, p, rep("E", n), 5, 3, guide = guide)
+  by_bend <- run_pieces(run, p, rep("E", n), 5, 3)
+  expect_equal(wide(by_carbonyl), 3, tolerance = 0.05)
+  expect_lt(wide(by_bend), 0.1)
+})
+
+test_that("a ribbon shows a side as thick as asked", {
+  b <- layer_data(ggprotein(tup()) + geom_backbone(ribbon_thickness = 0.8))
+  rib <- b[b$ribbon, ]
+  side <- sqrt((rib$xmin - rib$bx)^2 + (rib$ymin - rib$by)^2)
+  expect_lte(max(side), 0.8 + 1e-9)
+  # edge-on somewhere, so its side shows nearly whole
+  expect_gt(max(side), 0.6)
+  expect_true(all(rib$side_light >= 0 & rib$side_light <= 1))
+  flat <- layer_data(ggprotein(tup()) + geom_backbone(ribbon_thickness = 0))
+  expect_true(all(is.na(flat$bx)))
+  expect_silent(ggplotGrob(ggprotein(tup()) + geom_backbone(ribbon_thickness = 0)))
+})
+
+test_that("a nucleic acid draws a rung across each base", {
+  s <- tup()
+  b <- layer_data(ggprotein(s) + geom_backbone())
+  rung <- b[b$rung, ]
+  nucleotides <- sum(s$residues$polymer & s$residues$chain %in% c("E", "F"))
+  expect_equal(nrow(rung), 3 * nucleotides)
+  expect_setequal(unique(rung$chain), c("E", "F"))
+  expect_false(any(b$rung[b$chain %in% c("A", "B", "C")]))
+  expect_false(any(layer_data(ggprotein(s) + geom_backbone(rungs = FALSE))$rung))
+})

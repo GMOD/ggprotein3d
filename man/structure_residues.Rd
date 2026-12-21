@@ -14,7 +14,9 @@ structure_residues(structure, mapping = NULL)
 \value{
 A data frame: \code{chain} (author chain id), \code{entity}, \code{label_seq_id},
 \code{residue} (author number), \code{ins_code}, \code{residue_name}, \code{aa}, \code{ss}, \code{x},
-\code{y}, \code{z} (angstroms), \code{b_factor}, \code{plddt} (the B-factor of a model that
+\code{y}, \code{z} (angstroms), \code{gx}, \code{gy}, \code{gz} (the guide atom a cartoon is
+oriented by: an amino acid's carbonyl O, a nucleotide's N1 or N3, else
+\code{NA}), \code{b_factor}, \code{plddt} (the B-factor of a model that
 states it holds pLDDT, else \code{NA}), \code{polymer}, and \code{protein_pos} with a
 mapping.
 }

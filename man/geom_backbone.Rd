@@ -12,6 +12,8 @@ geom_backbone(
   ...,
   cartoon = TRUE,
   ribbon_width = 2.8,
+  ribbon_thickness = 0.5,
+  rungs = TRUE,
   shade = 0.5,
   smooth = 10,
   outline = "grey15",
@@ -78,8 +80,15 @@ lists which parameters it can accept.
 \item{ribbon_width}{Width of a helix's or strand's ribbon, in angstroms;
 a strand's arrowhead is half as wide again.}
 
-\item{shade}{How much a ribbon darkens as it turns from the light, 0 to
-1; 0 for flat color.}
+\item{ribbon_thickness}{Thickness of a helix's or strand's ribbon, in
+angstroms, whose side shows where it turns edge-on; 0 for a flat ribbon.}
+
+\item{rungs}{Whether a nucleic acid draws a rung from its backbone across
+each base, as PyMOL's ladder does.}
+
+\item{shade}{How far a ribbon and tube are lit as PyMOL lights them, 0 to
+1: a face turned from the light darkens and one turned to it catches a
+highlight; 0 for flat color.}
 
 \item{smooth}{Pieces each residue's stretch is drawn in.}
 
@@ -115,10 +124,14 @@ any residue column: \code{plddt}, \code{chain}, or a column joined on. A chain
 breaks where residues are missing from the model.
 }
 \details{
+A ribbon is a flat band with a thickness, turned across the line from each
+residue's CA to its carbonyl O, as PyMOL and Mol* turn theirs, and lit by
+PyMOL's default lighting.
+
 Helices and strands are the residues' \code{ss} (see \code{\link[=structure_residues]{structure_residues()}}),
 the file's own record of them, which \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw
 too; without the \code{ss} aesthetic they are read off the shape of the trace.
-A nucleic acid draws as a tube.
+A nucleic acid draws as a tube, with a rung across each base.
 }
 \section{Aesthetics}{
  \code{x}, \code{y}, \code{depth}, \code{chain}, \code{seq} and \code{ss}, which

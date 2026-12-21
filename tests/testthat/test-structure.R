@@ -141,3 +141,15 @@ test_that("ss is the file's record of helices and strands, else the trace's", {
   writeLines(pdb[-(1:2)], f)
   expect_equal(read_structure(f)$residues$ss, rep("C", 8))
 })
+
+test_that("a residue's guide atom is its carbonyl O, or its base's N1 or N3", {
+  r <- tup()$residues
+  apart <- sqrt((r$x - r$gx)^2 + (r$y - r$gy)^2 + (r$z - r$gz)^2)
+  protein <- r$polymer & r$chain %in% c("A", "B", "C")
+  dna <- r$polymer & r$chain %in% c("E", "F")
+  # the C=O bond and the CA-C bond, about 2.4 A from CA
+  expect_true(all(apart[protein] > 2.2 & apart[protein] < 2.6))
+  # from C4' across the sugar and the base
+  expect_true(all(apart[dna] > 5 & apart[dna] < 8))
+  expect_true(all(is.na(r$gx[!r$polymer])))
+})

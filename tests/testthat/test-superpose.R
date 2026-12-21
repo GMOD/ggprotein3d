@@ -1,8 +1,10 @@
 library(ggplot2)
 
 moved <- function(s, rotation, shift) {
-  s$residues[, c("x", "y", "z")] <- as.matrix(s$residues[, c("x", "y", "z")]) %*% t(rotation) +
-    rep(shift, each = nrow(s$residues))
+  for (cols in list(c("x", "y", "z"), c("gx", "gy", "gz"))) {
+    s$residues[, cols] <- as.matrix(s$residues[, cols]) %*% t(rotation) +
+      rep(shift, each = nrow(s$residues))
+  }
   s
 }
 
@@ -24,6 +26,8 @@ test_that("superpose puts a moved copy back on its structure", {
   expect_message(back <- superpose(away, s), "superposed on 196 of 196 shared CA atoms, RMSD 0.00")
   expect_s3_class(back, "protein_structure")
   expect_equal(back$residues[, c("x", "y", "z")], s$residues[, c("x", "y", "z")], tolerance = 1e-6)
+  # each residue's guide atom moves with it
+  expect_equal(back$residues[, c("gx", "gy", "gz")], s$residues[, c("gx", "gy", "gz")], tolerance = 1e-6)
   # a mapping comes back a mapping, moved
   m <- suppressMessages(superpose(map_protein(away, p53()), map_protein(s, p53())))
   expect_s3_class(m, "protein_mapping")
