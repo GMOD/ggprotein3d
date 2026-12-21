@@ -1,27 +1,14 @@
 # ggprotein3d
 
-Genome, protein and 3D structure coordinates in R, and protein structures drawn
-with ggplot2. One plot gives three outputs: a ggplot, a ray-traced PyMOL image,
-and an interactive Mol\* view in the
-[protein3d plugin](https://github.com/GMOD/jbrowse-plugin-protein3d).
+Draw protein structures with ggplot2, and map genome positions onto them.
 
-- **Mapping:** genome position → codon → protein residue → residue of a
-  structure's chain, with the [g2p_mapper](https://github.com/GMOD/g2p_mapper)
-  and [p2s_mapper](https://github.com/GMOD/p2s_mapper) libraries the plugin
-  uses, run in V8. Any GFF3-style transcript works, on either strand, with CDS
-  phase and introns that split a codon.
-- **Structures:** picks the chain of a PDB entry or AlphaFold model that is your
-  protein, skipping DNA, partner proteins and tags, and numbers residues as Mol\*
-  does.
-- **ggplot2:** `ggprotein()` projects a structure onto the page, and
-  `geom_backbone()`, `geom_residue()`, `geom_residue_label()` and
-  `geom_distance()` draw it. Each layer takes `aes()` mappings and ggplot2's
-  scales.
-- **Static images:** `pymol_save()` ray-traces the plot in PyMOL, and
-  `protein3d_save()` saves Mol\*'s render of it. Both keep the plot's colours,
-  marks and angle.
-- **Interactive:** `protein3d()` is an htmlwidget that opens the plot in
-  JBrowse's Mol\* view.
+- Map a genome position to a protein residue and to a residue of a PDB or
+  AlphaFold structure.
+- Draw structures with `ggprotein()` and `geom_*()` layers.
+- Render the same plot with PyMOL (`pymol_save()`) or Mol\* (`protein3d_save()`),
+  or view it interactively in JBrowse's
+  [protein3d plugin](https://github.com/GMOD/jbrowse-plugin-protein3d)
+  (`protein3d()`).
 
 ```r
 remotes::install_github("GMOD/ggprotein3d")
