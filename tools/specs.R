@@ -1,6 +1,5 @@
 # Writes the ProteinView specs the README figures and the spec check use, one
-# JSON file per figure, and draws each figure's ggplot2 half, and the
-# superposition figure, which only ggplot2 draws.
+# JSON file per figure, and draws each figure's ggplot2 half.
 #   Rscript tools/specs.R <out dir>
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
@@ -39,6 +38,14 @@ figures <- list(
       geom_distance("A:248", "B:248")
   }
 )
+
+# the superposition figure: its ggplot2 third, its spec, and its PyMOL third
+# where PyMOL is installed
+figures$superpose <- ggprotein(list(`1TUP` = tup, AlphaFold = superpose(af, tup)),
+  view = protein_view(chains = "A")) +
+  geom_backbone(aes(colour = structure),
+    data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
+  scale_colour_manual(values = c(`1TUP` = "#5b9bd5", AlphaFold = "#e69f00"), name = NULL)
 for (name in names(figures)) {
   ggsave(file.path(out, paste0(name, "-ggplot.png")), figures[[name]],
     width = 7, height = 5.2, dpi = 120, bg = "white")
@@ -46,11 +53,6 @@ for (name in names(figures)) {
   writeLines(jsonlite::toJSON(spec, auto_unbox = TRUE, null = "null", digits = NA),
     file.path(out, paste0(name, ".json")))
 }
-
-fit <- superpose(af, tup)
-ggsave(file.path(out, "superpose-ggplot.png"),
-  ggprotein(list(`1TUP` = tup, AlphaFold = fit), view = protein_view(chains = "A")) +
-    geom_backbone(aes(colour = structure),
-      data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
-    scale_colour_manual(values = c(`1TUP` = "#5b9bd5", AlphaFold = "#e69f00"), name = NULL),
-  width = 7, height = 5.2, dpi = 120, bg = "white")
+if (nzchar(pymol_executable())) {
+  pymol_save(figures$superpose, file.path(out, "superpose-pymol.png"), width = 840, height = 624, dpi = 120)
+}

@@ -94,15 +94,14 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   objects <- c("s", sprintf("s%d", seq_along(others) + 1))
   every <- if (length(others)) sprintf("(%s)", paste(objects, collapse = " or ")) else "s"
   # of several structures, only what the plot's backbones draw: a model's
-  # disordered tail left out of the plot stays out of the render, and so do
-  # the ligands of a chain it leaves out
+  # disordered tail left out of the plot stays out of the render. Ligands
+  # are the first structure's, of the chains drawn, since superposed copies
+  # of one ligand would pile up
   drawn <- if (length(others)) backbone_colours(plot)
   ligands <- every
   if (!is.null(drawn)) {
-    ligands <- sprintf("(%s)", paste(vapply(unique(drawn$structure), function(k) {
-      chains <- vapply(unique(drawn$chain[drawn$structure == k]), pml_chain, "")
-      sprintf("(%s and chain %s)", objects[k], paste(chains, collapse = "+"))
-    }, ""), collapse = " or "))
+    chains <- vapply(unique(drawn$chain[drawn$structure == 1]), pml_chain, "")
+    ligands <- sprintf("(s and chain %s)", paste(chains, collapse = "+"))
   }
   lines <- c(
     "# written by ggprotein3d::pymol_script()",

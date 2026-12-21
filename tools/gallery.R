@@ -8,6 +8,8 @@ devtools::load_all(quiet = TRUE)
 library(ggplot2)
 out <- commandArgs(TRUE)[1]
 if (is.na(out)) stop("name an out dir")
+# name some figures after the out dir to draw only those
+only <- commandArgs(TRUE)[-1]
 dir.create(out, showWarnings = FALSE, recursive = TRUE)
 ex <- function(f) system.file("extdata", f, package = "ggprotein3d")
 uniprot_seq <- function(acc) {
@@ -17,6 +19,7 @@ uniprot_seq <- function(acc) {
 legend_inside <- theme(legend.position = "inside", legend.position.inside = c(0.98, 0.98),
   legend.justification = c(1, 1))
 save <- function(name, p, ggplot_plot = p, width = 7, height = 5.6) {
+  if (length(only) && !name %in% only) return(invisible())
   ggsave(file.path(out, paste0(name, "-ggplot.png")), ggplot_plot,
     width = width, height = height, dpi = 150, bg = "white")
   pymol_save(p, file.path(out, paste0(name, "-pymol.png")),
@@ -144,3 +147,67 @@ structure_plot <- ggprotein(maf, view = protein_view(turn = 20)) +
 save("track", structure_plot,
   patchwork::wrap_plots(track, structure_plot, ncol = 1, heights = c(1, 3)),
   height = 7)
+
+# 7. One base to one contact: the sickle cell variant rs334, from its place
+# on chr11 to the valine that joins two hemoglobin molecules in the fibre
+hbs <- pdb_structure("2HBS")
+refseq <- jsonlite::fromJSON(paste0(
+  "https://api.genome.ucsc.edu/getData/track?genome=hg38;track=ncbiRefSeqSelect;",
+  "chrom=chr11;start=5225000;end=5229000"
+))$ncbiRefSeqSelect
+hbb_tx <- refseq[refseq$name2 == "HBB", ]
+ends <- function(x) as.integer(strsplit(x, ",")[[1]])
+hbb_cds <- data.frame(chrom = "chr11",
+  start = pmax(ends(hbb_tx$exonStarts), hbb_tx$cdsStart) + 1,
+  end = pmin(ends(hbb_tx$exonEnds), hbb_tx$cdsEnd), strand = hbb_tx$strand)
+# chain H is the beta chain whose valine 6 reaches the next molecule
+mh <- map_protein(hbs, uniprot_seq("P68871"), chain = "H")
+rs334 <- genome_to_residue(data.frame(pos = 5227002), transcript_map(hbb_cds), mh)
+molecules <- function(d) {
+  d$part <- paste(ifelse(d$chain %in% c("A", "B", "C", "D"), "molecule 1", "molecule 2"),
+    ifelse(d$chain %in% c("B", "D", "F", "H"), "\u03b2", "\u03b1"))
+  d
+}
+pocket_sites <- data.frame(site = c("B:85", "B:88"))
+save("sickle", ggprotein(mh, view = protein_view(turn = 180)) +
+  geom_backbone(aes(colour = part), data = molecules) +
+  scale_colour_manual(values = c(
+    "molecule 1 \u03b1" = "#d9dee6", "molecule 1 \u03b2" = "#8fb3d9",
+    "molecule 2 \u03b1" = "#eadfd3", "molecule 2 \u03b2" = "#e3a878"
+  ), name = NULL) +
+  geom_residue(data = pocket_sites, fill = "#2b8c8c", size = 3) +
+  geom_residue_label(aes(label = "F85, L88"), data = data.frame(site = "B:88"), nudge_x = -7, nudge_y = -4) +
+  geom_residue(data = rs334, fill = "#d1007a", size = 4) +
+  geom_residue_label(aes(label = "V6 (rs334)"), data = rs334, nudge_x = 6, nudge_y = 4) +
+  geom_distance("H:6", "B:88", label = FALSE) +
+  legend_inside)
+
+# 8. What moves when KRAS switches on: the GDP state superposed on the GTP
+# state, each residue colored by how far its CA moved
+kras_seq <- uniprot_seq("P01116")
+kras_on <- map_protein(pdb_structure("6GOD"), kras_seq)
+kras_off <- superpose(map_protein(pdb_structure("4OBE"), kras_seq, chain = "A"), kras_on)
+ca <- function(m) {
+  r <- structure_residues(m$structure, m)
+  r[r$chain == m$chain & !is.na(r$protein_pos), c("protein_pos", "x", "y", "z")]
+}
+pair <- merge(ca(kras_on), ca(kras_off), by = "protein_pos", suffixes = c("", ".off"))
+pair$moved <- sqrt((pair$x - pair$x.off)^2 + (pair$y - pair$y.off)^2 + (pair$z - pair$z.off)^2)
+switches <- c(28:40, 57:72) # switch I and II, with a few residues either side
+hotspots <- data.frame(residue = c(12, 13, 61))
+save("switch", ggprotein(list(GTP = kras_on, GDP = kras_off), view = protein_view(turn = 270, tilt = 15)) +
+  geom_backbone(aes(colour = moved), data = function(d) {
+    d <- merge(d[d$chain == "A", ], pair[c("protein_pos", "moved")], all.x = TRUE)
+    # the GDP state only at the switches, in the scale's na.value
+    d$moved[d$structure == "GDP"] <- NA
+    d[d$structure == "GTP" | d$protein_pos %in% switches, ]
+  }) +
+  scale_colour_gradient(low = "#dfe3e8", high = "#c0143c", limits = c(0, 5), oob = scales::squish,
+    na.value = "#2c7fb8", name = "GTP state:\nC\u03b1 moved (\u00c5)") +
+  geom_residue(data = ~ subset(.x, structure == "GTP" & residue_name == "GNP"),
+    fill = "#4d4d4d", size = 4, mark = "stick") +
+  geom_residue(data = hotspots, fill = "#f2b705", size = 3.2) +
+  geom_residue_label(data = hotspots) +
+  legend_inside)
+print(pair[pair$protein_pos %in% c(12, 13, 61), c("protein_pos", "moved")])
+print(summary(pair$moved[!pair$protein_pos %in% switches]))

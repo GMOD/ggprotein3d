@@ -49,6 +49,16 @@ within 9 Å of the other in a darker shade</td></tr>
 patchwork above its AlphaFold model in the same domain colours and with the same hotspots</td></tr>
 <tr><td><img src="man/figures/gallery/track-ggplot.webp" alt="A lollipop plot of pathogenic missense counts along p53 over bars for its transactivation, DNA-binding and tetramerization domains, above p53's structure in the same domain colours with the busiest residues as red spheres"></td>
 <td><img src="man/figures/gallery/track-pymol.webp" alt="The structure half ray-traced by PyMOL: the DNA-binding domain in green with red spheres on its hotspots, the tetramerization helix in orange, the disordered regions in grey"></td></tr>
+<tr><td colspan="2"><b>One base to one contact</b>: the sickle cell variant rs334, carried by
+<code>genome_to_residue()</code> from chr11:5,227,002 to valine 6 of a β chain in deoxyhemoglobin S (2HBS), where it
+reaches the F85 and L88 of the next molecule's β chain and joins the two into a fibre</td></tr>
+<tr><td><img src="man/figures/gallery/sickle-ggplot.webp" alt="Two hemoglobin tetramers drawn by ggplot2 side by side, all helices, the first in blues and the second in oranges, touching at one point where a magenta sphere labelled V6 (rs334) on the second meets two teal spheres labelled F85, L88 on the first"></td>
+<td><img src="man/figures/gallery/sickle-pymol.webp" alt="The same plot ray-traced by PyMOL, each chain's heme in green sticks, the magenta valine of one tetramer against the teal pocket of the other"></td></tr>
+<tr><td colspan="2"><b>What moves when KRAS switches on</b>: the GDP state (4OBE) laid on the GTP state (6GOD) by
+<code>superpose()</code>, the GTP state colored by how far each Cα moved and the GDP state drawn in blue at the two
+switches. The hotspot Q61 rides switch II, 4.9 Å from where it was; G12 and G13 stay put beside the nucleotide</td></tr>
+<tr><td><img src="man/figures/gallery/switch-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey, its two switch loops red where the GTP state has moved and their GDP-state positions in blue beside them, yellow spheres on G12, G13 and Q61, Q61 on the red switch II"></td>
+<td><img src="man/figures/gallery/switch-pymol.webp" alt="The same plot ray-traced by PyMOL: a grey KRAS with its nucleotide in sticks, red and blue copies of the two switches diverging at the left, and three yellow spheres, Q61 on the red loop"></td></tr>
 </table>
 
 ## From genome to structure, with ggjbrowse
@@ -142,7 +152,7 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 `superpose()` moves one structure onto another, pairing residues through the
 protein both map to, so a model and a crystal pair whatever each file numbers
 its residues. A list of structures draws in one plot, with a `structure` column
-to color by.
+to color by, and `pymol_save()` and `protein3d()` draw the same plot.
 
 ```r
 crystal <- pdb_structure("1TUP")
@@ -150,18 +160,25 @@ model <- alphafold_structure("P04637")
 fit <- superpose(model, crystal)
 #> superposed on 172 of 196 shared CA atoms, RMSD 0.41 Å
 
-ggprotein(list(`1TUP` = crystal, AlphaFold = fit), view = protein_view(chains = "A")) +
+p <- ggprotein(list(`1TUP` = crystal, AlphaFold = fit), view = protein_view(chains = "A")) +
   geom_backbone(aes(colour = structure),
     data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
   scale_colour_manual(values = c(`1TUP` = "#5b9bd5", AlphaFold = "#e69f00"), name = NULL)
 ```
 
-<p align="center"><img src="man/figures/superpose-ggplot.png" width="60%" alt="p53's DNA-binding domain twice over, chain A of the 1TUP crystal in blue and the same residues of the AlphaFold model in orange, lying on one another strand for strand and differing only in a few loops"></p>
+<table>
+<tr><th width="33%">ggplot2</th><th width="33%">pymol_save(p)</th><th width="33%">protein3d(p)</th></tr>
+<tr><td><img src="man/figures/superpose-ggplot.png" alt="p53's DNA-binding domain twice over, drawn by ggplot2: chain A of the 1TUP crystal in blue and the same residues of the AlphaFold model in orange, lying on one another strand for strand and differing only in a few loops"></td>
+<td><img src="man/figures/superpose-pymol.png" alt="The same overlay ray-traced by PyMOL at the same angle, blue and orange cartoons interleaved"></td>
+<td><img src="man/figures/superpose-protein3d.png" alt="The same overlay in the protein3d plugin: both structures in one Mol* view under a key naming 1TUP and the AlphaFold model, at the same angle"></td></tr>
+</table>
 
-The fit leaves out the pairs that lie farthest apart and refits, as PyMOL's
-`super` does, and `on` fits on chosen protein positions, such as one domain's.
-Only ggplot2 draws several structures so far: `protein3d()` and `pymol_save()`
-take a plot of one.
+- The fit leaves out the pairs that lie farthest apart and refits, as PyMOL's
+  `super` does. `on` fits on chosen protein positions, such as one domain's.
+- PyMOL loads each file and moves it exactly as `superpose()` did.
+- The plugin superposes the structures itself, through the same protein, and
+  colors each structure from its own palette rather than the plot's scale.
+- Both draw, and frame, only the chains and residues the plot's backbones draw.
 
 ## Static images
 
