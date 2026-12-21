@@ -15,13 +15,13 @@ places it on the enzyme's crystal structure. Each step uses a different tool:
 The whole script is [tools/demo-gapdh.R](../tools/demo-gapdh.R). It runs on
 data installed with ggjbrowse, apart from 1U8F, which it fetches from RCSB.
 
-<p align="center"><img src="../man/figures/gapdh-linked.webp" width="80%" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; a ribbon per coding exon, exons 2 to 9 each in its own colour, joining its genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P in those same exon colours, its NAD and catalytic C152 marked"></p>
+<p align="center"><img src="../man/figures/gapdh-linked.webp" width="80%" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; grey ribbons joining each coding exon's genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P coloured on the same phyloP scale, its NAD and catalytic C152 marked"></p>
 
-The figure has one colour per coding exon. GAPDH-201's first exon is all
-5' UTR, so the coding exons are 2 to 9. A ribbon joins each exon's genome span
-to the residues its codons encode, and on the structure chain P's residues take
-the colour of the exon that encodes them. A codon split by an intron goes with
-the exon that holds two of its three bases.
+One colour scale runs through the figure: phyloP, per base on the genome
+track, and per residue, as the mean over its codon, in the bars and on the
+structure. The ribbons are grey and show only which residues each coding exon
+encodes. Exon boundaries rarely match structural units, so the figure doesn't
+colour the fold by exon.
 
 ## 1. Read the genome with ggjbrowse
 
@@ -87,40 +87,57 @@ protein_to_residue(m, c(1, 2, 3, 152), chain = "P")
 
 The crystal doesn't resolve M1 or G2, so those positions map to no residue.
 `protein_pos` joins the per-residue table to the structure. The script colours
-chain P, which binds NAD in 1U8F, and greys the other chains. In the figure it
-colours by exon:
+chain P, which binds NAD in 1U8F, and greys the other chains:
 
 ```r
-residues$exon <- ...  # each residue's exon, from the codon table
 on_p <- function(d) {
   d <- merge(d, residues, all.x = TRUE)
-  d[d$chain != "P", c("exon", "phylop")] <- NA
+  d$phylop[d$chain != "P"] <- NA
   d
 }
-structure_base <- ggprotein(m, view = protein_view(chains = "P", turn = 200, tilt = 20))
-structure_base +
-  geom_backbone(aes(colour = exon), data = on_p, fog = 0.7) +
-  scale_colour_manual(values = exon_colours, na.value = "grey88")
-```
-
-Mapped to `phylop`, the same layer paints conservation on the structure. Here it
-is ray-traced by `pymol_save()`, darker for more conserved, on the phyloP scale
-of the figure's bars (squished to -1 to 9):
-
-```r
-conservation_structure <- structure_base +
+structure_panel <- ggprotein(m, view = protein_view(chains = "P", turn = 200, tilt = 20)) +
   geom_backbone(aes(colour = phylop), data = on_p, fog = 0.7) +
   scale_colour_viridis_c(option = "mako", direction = -1, limits = c(-1, 9),
-    oob = scales::squish, na.value = "grey88", name = "phyloP")
-pymol_save(conservation_structure, "gapdh-phylop.png")
+    oob = scales::squish, na.value = "grey88", name = "phyloP") +
+  geom_residue(data = ~ subset(.x, residue_name == "NAD" & chain == "P"), fill = "grey15", size = 4) +
+  geom_residue(data = data.frame(chain = "P", residue = 152), fill = "#ffd21f", size = 3.5) +
+  geom_residue_label(data = data.frame(chain = "P", residue = 152))
+
+pymol_save(structure_panel, "gapdh.png")
 ```
 
-<p align="center"><img src="../man/figures/gapdh-pymol-phylop.webp" width="70%" alt="Chain P ray-traced by PyMOL in mako blues, darkest where most conserved, with NAD in dark spheres in the Rossmann fold beside a yellow C152, the three other chains grey with their NAD as sticks"></p>
+<p align="center"><img src="../man/figures/gapdh-pymol.webp" width="70%" alt="Chain P ray-traced by PyMOL in mako blues, darkest where most conserved, with NAD in dark spheres in the Rossmann fold beside a yellow C152, the three other chains grey with their NAD as sticks"></p>
 
-## 4. The ribbons
+## 4. A question the structure answers
+
+GAPDH is conserved nearly throughout, as you'd expect for an enzyme at the
+centre of glycolysis. The colours alone can't tell you whether the constraint
+is higher where the chemistry happens. The residue table can: each residue's
+coordinates sit beside its conservation, so distance to the NAD and to C152 is
+one line:
+
+```r
+r <- structure_residues(gapdh, m)
+p <- merge(r[r$chain == "P" & r$polymer, ], residues)
+site <- rbind(r[r$chain == "P" & r$residue_name == "NAD", c("x", "y", "z")],
+  p[p$residue == 152, c("x", "y", "z")])
+p$to_site <- apply(p[, c("x", "y", "z")], 1, function(a) min(sqrt(colSums((t(site) - a)^2))))
+near <- p$to_site < 8
+tapply(p$phylop, near, median)
+#> FALSE  TRUE
+#>  4.96  5.66
+wilcox.test(p$phylop[near], p$phylop[!near])$p.value
+#> 0.003
+```
+
+The 25 residues within 8 Å of NAD or C152 (measured from each residue's CA)
+are more conserved than the rest of the chain.
+
+## 5. The ribbons
 
 The ribbons between the genome and the protein come from the codon table too:
 each CDS part's genome span, joined to the lowest and highest protein position
-among its codons. The protein axis is drawn across the same width as the
+among its codons. GAPDH-201's first exon is all 5' UTR, so its coding exons are
+2 to 9. The protein axis is drawn across the same width as the
 genome, so patchwork can stack the gene model, the tracks, the ribbons, the
 per-residue bars and the structure in one figure.

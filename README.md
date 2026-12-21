@@ -62,12 +62,14 @@ places the residues on the 1U8F crystal structure. The walkthrough is in
 
 <table>
 <tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
-<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; a ribbon per coding exon, exons 2 to 9 each in its own colour, joining its genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P in those same exon colours, its NAD and catalytic C152 marked"></td>
-<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P's cartoon in the eight exon colours, NAD in dark spheres beside a yellow C152, the other chains in grey"></td></tr>
-<tr><td colspan="2">The ribbons and chain P share one colour per coding exon: a ribbon joins an
-exon's genome span to the residues its codons encode, and those residues take
-its colour on the structure. Conservation is in the per-residue bars; the
-walkthrough also paints it on the structure.</td></tr>
+<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12; phyloP across it, tall over the coding exons; grey ribbons joining each coding exon's genome span to the residues its codons encode; a bar per residue of its codon's mean phyloP; and GAPDH's tetramer with chain P coloured on the same phyloP scale, its NAD and catalytic C152 marked"></td>
+<td><img src="man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P in mako blues, darkest where most conserved, NAD in dark spheres beside a yellow C152, the other chains grey"></td></tr>
+<tr><td colspan="2">One colour scale runs through the figure: phyloP, per base on the genome
+track, per residue (the mean over its codon) in the bars and on chain P. The
+grey ribbons only show which residues each coding exon encodes. GAPDH is
+conserved nearly throughout, but the structure shows where the constraint is
+highest: the 25 residues within 8 Å of NAD or C152 are more conserved than the
+rest of the chain (median phyloP 5.7 vs 5.0, Wilcoxon p = 0.003).</td></tr>
 </table>
 
 ## A structure by pLDDT, with marked residues
