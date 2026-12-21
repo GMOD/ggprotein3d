@@ -30,8 +30,23 @@ save <- function(name, p, ggplot_plot = p, width = 7, height = 5.6) {
 tp53 <- uniprot_seq("P04637")
 tx <- transcript_map(read.csv(ex("NM_000546.6.cds.csv")))
 
-# 1. AlphaFold's confidence, in AlphaFold DB's own bands
+# CA neighbours within a cutoff, and the nearest distance from each row of a
+# to any row of b
+ca_count <- function(d, cutoff = 10) {
+  rowSums(as.matrix(stats::dist(d[, c("x", "y", "z")])) < cutoff) - 1
+}
+nearest <- function(a, b) {
+  d <- sqrt(outer(a$x, b$x, "-")^2 + outer(a$y, b$y, "-")^2 + outer(a$z, b$z, "-")^2)
+  apply(d, 1, min)
+}
+
+# 1. AlphaFold's confidence, in AlphaFold DB's own bands: p53 folds two
+# domains and leaves the rest disordered, and its hotspots sit in the core
 af <- alphafold_structure("P04637")
+af_regions <- cut(af$residues$residue, c(0, 93, 292, 324, 356, 393),
+  labels = c("1-93", "DNA-binding 94-292", "linker 293-324", "tetramerization 325-356", "357-393"))
+print(round(tapply(af$residues$plddt, af_regions, median)))
+print(round(tapply(af$residues$plddt < 70, af_regions, mean), 2))
 save("plddt", ggprotein(af, view = protein_view(turn = 20)) +
   geom_backbone(aes(colour = plddt)) +
   scale_colour_stepsn(
@@ -42,7 +57,8 @@ save("plddt", ggprotein(af, view = protein_view(turn = 20)) +
   geom_residue_label(data = data.frame(residue = c(175, 248, 273))) +
   legend_inside)
 
-# 2. ClinVar's TP53 missense variants, from the genome onto the crystal
+# 2. ClinVar's TP53 missense variants, from the genome onto the crystal:
+# pathogenic ones are buried, benign ones on the surface
 clinvar <- jsonlite::fromJSON(paste0(
   "https://api.genome.ucsc.edu/getData/track?genome=hg38;track=clinvarMain;",
   "chrom=chr17;start=7669608;end=7676594"
@@ -54,51 +70,104 @@ missense$class <- ifelse(grepl("^(Pathogenic|Likely pathogenic)", missense$clinS
 missense <- missense[!is.na(missense$class), ]
 tup <- pdb_structure("1TUP")
 m1tup <- map_protein(tup, tp53)
-placed <- genome_to_residue(data.frame(pos = missense$chromStart + 1, class = missense$class), tx, m1tup)
-placed <- placed[!is.na(placed$residue), ]
+# chain B, the core domain that sits in the DNA's major groove
+placed <- genome_to_residue(data.frame(pos = missense$chromStart + 1, class = missense$class), tx, m1tup,
+  chains = "all")
+placed <- placed[!is.na(placed$residue) & placed$chain == "B", ]
 sites <- aggregate(pos ~ chain + residue + class, placed, length)
 names(sites)[names(sites) == "pos"] <- "variants"
 # a residue with both keeps its pathogenic count
 sites <- sites[order(sites$class != "pathogenic"), ]
 sites <- sites[!duplicated(sites[c("chain", "residue")]), ]
-save("clinvar", ggprotein(m1tup, view = protein_view(turn = 30, tilt = 50)) +
-  geom_backbone(aes(colour = ifelse(chain %in% c("E", "F"), "DNA", "p53"))) +
-  scale_colour_manual(values = c(p53 = "#c9d3e0", DNA = "#e1a95f"), guide = "none") +
+tup_b <- structure_residues(tup, m1tup)
+tup_b <- tup_b[tup_b$chain == "B" & tup_b$polymer, ]
+tup_b$neighbours <- ca_count(tup_b)
+sites <- merge(sites, tup_b[c("chain", "residue", "neighbours")])
+print(aggregate(neighbours ~ class, sites, median))
+message("pathogenic vs benign burial, Wilcoxon p = ",
+  signif(wilcox.test(neighbours ~ class, sites)$p.value, 2))
+class_fill <- c(pathogenic = "#c0143c", benign = "#2c7fb8")
+clinvar_plot <- ggprotein(m1tup, view = protein_view(turn = 30, tilt = 50)) +
+  geom_backbone(aes(colour = ifelse(chain %in% c("E", "F"), "DNA", paste("chain", chain)))) +
+  scale_colour_manual(values = c(`chain A` = "#c4dcbc", `chain B` = "#d4d8de", `chain C` = "#d7cbe8",
+    DNA = "#e1a95f"), name = NULL) +
   geom_residue(aes(fill = class, size = variants), data = sites) +
-  scale_fill_manual(values = c(pathogenic = "#c0143c", benign = "#2c7fb8"), name = "ClinVar") +
+  scale_fill_manual(values = class_fill, name = "ClinVar,\non chain B") +
   scale_size_area(max_size = 6, name = "missense\nvariants") +
-  legend_inside)
+  legend_inside
+burial_plot <- ggplot(sites, aes(neighbours, class, colour = class)) +
+  geom_boxplot(outlier.shape = NA, width = 0.5, colour = "grey55") +
+  geom_jitter(height = 0.15, width = 0.3, size = 1.3, alpha = 0.8) +
+  scale_colour_manual(values = class_fill, guide = "none") +
+  labs(x = "C\u03b1 within 10 \u00c5\n(more is more buried)", y = NULL) +
+  theme_minimal(base_size = 9) + theme(panel.grid.minor = element_blank())
+save("clinvar", clinvar_plot,
+  patchwork::wrap_plots(clinvar_plot, burial_plot, ncol = 2, widths = c(3, 1)),
+  width = 8.4)
 
-# 3. AlphaMissense, each residue's mean pathogenicity over its substitutions
+# 3. AlphaMissense, each residue's mean pathogenicity over its substitutions:
+# it falls with distance from the catalytic C124
 pten <- alphafold_structure("P60484")
 # AlphaFold DB refuses an agent that is not a browser; read_text() sends one
 am <- utils::read.csv(text = read_text("https://alphafold.ebi.ac.uk/files/AF-P60484-F1-aa-substitutions.csv"))
 am$protein_pos <- as.integer(gsub("\\D", "", am$protein_variant))
 am_res <- aggregate(am_pathogenicity ~ protein_pos, am, mean)
-save("alphamissense", ggprotein(pten, view = protein_view(turn = -30, tilt = 20)) +
-  geom_backbone(aes(colour = am_pathogenicity), data = function(d) merge(d, am_res, all.x = TRUE)) +
+pten_res <- merge(pten$residues, am_res, by.x = "residue", by.y = "protein_pos")
+pten_res$to_c124 <- nearest(pten_res, pten_res[pten_res$residue == 124, ])
+# the phosphatase and C2 domains; the C-terminal tail is disordered
+pten_folded <- pten_res[pten_res$residue <= 351, ]
+print(aggregate(am_pathogenicity ~ cut(to_c124, c(0, 10, 20, 30, 40, 80)), pten_folded, mean))
+am_scale <- function() {
   scale_colour_gradient2(low = "#3b6fb6", mid = "#f2f2f2", high = "#c0143c", midpoint = 0.5,
-    limits = c(0, 1), name = "AlphaMissense\nmean") +
+    limits = c(0, 1), name = "AlphaMissense\nmean")
+}
+am_plot <- ggprotein(pten, view = protein_view(turn = -30, tilt = 20)) +
+  geom_backbone(aes(colour = am_pathogenicity), data = function(d) merge(d, am_res, all.x = TRUE)) +
+  am_scale() +
   geom_residue(data = data.frame(residue = 124), fill = "#ffd21f", size = 4) +
   geom_residue_label(aes(label = "C124 (catalytic)"), data = data.frame(residue = 124)) +
-  legend_inside)
+  legend_inside
+distance_plot <- ggplot(pten_folded, aes(to_c124, am_pathogenicity, colour = am_pathogenicity)) +
+  geom_point(size = 1.1) +
+  geom_smooth(method = "loess", formula = y ~ x, se = FALSE, colour = "grey25", linewidth = 0.6) +
+  am_scale() + guides(colour = "none") +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "\u00c5 from C124 (C\u03b1)", y = "AlphaMissense mean") +
+  theme_minimal(base_size = 9) + theme(panel.grid.minor = element_blank())
+save("alphamissense", am_plot,
+  patchwork::wrap_plots(am_plot, distance_plot, ncol = 2, widths = c(2.4, 1)),
+  width = 8.4)
 
-# 4. A drug's pocket: KRAS G12C and sotorasib, residues near the ligand
+# 4. A drug's pocket: KRAS G12C and sotorasib, residues near the ligand. The
+# pocket lies under switch II, in the GDP state
 kras <- pdb_structure("6OIM")
 mk <- map_protein(kras, uniprot_seq("P01116"))
 r <- structure_residues(kras, mk)
 lig <- r[r$residue_name == "MOV", c("x", "y", "z")]
 r$to_ligand <- sqrt((r$x - lig$x)^2 + (r$y - lig$y)^2 + (r$z - lig$z)^2)
 pocket <- r[r$polymer & r$to_ligand < 9, c("chain", "residue")]
+message("pocket residues: ", paste(pocket$residue, collapse = ", "))
+kras_regions <- function(d) {
+  d$region <- ifelse(d$residue %in% 10:17, "P-loop", ifelse(d$residue %in% 30:38, "switch I",
+    ifelse(d$residue %in% 59:76, "switch II", ifelse(d$residue %in% 87:104, "\u03b13 helix", "rest"))))
+  d
+}
 save("pocket", ggprotein(mk, view = protein_view(turn = 300, tilt = -30)) +
-  geom_backbone(colour = "#b8c4d6") +
-  geom_residue(data = pocket, fill = "#3f8fa6", size = 2.2, mark = "stick") +
+  geom_backbone(aes(colour = region), data = kras_regions) +
+  scale_colour_manual(values = c("P-loop" = "#7a5195", "switch I" = "#9fb9d9", "switch II" = "#2a8c82",
+    "\u03b13 helix" = "#8fc98a", rest = "#d4d8de"), breaks = c("P-loop", "switch I", "switch II", "\u03b13 helix"),
+    name = NULL) +
+  geom_residue(data = pocket, fill = "grey30", size = 2.2, mark = "stick") +
+  geom_residue(data = ~ subset(.x, residue_name == "GDP"), fill = "grey55", size = 3, mark = "stick") +
+  geom_residue_label(aes(label = "GDP"), data = ~ subset(.x, residue_name == "GDP"), nudge_x = 6) +
   geom_residue(data = ~ subset(.x, residue_name == "MOV"), fill = "#e66100", size = 5, mark = "stick") +
   geom_residue_label(aes(label = "sotorasib"), data = ~ subset(.x, residue_name == "MOV"), nudge_y = -6) +
   geom_residue(data = data.frame(residue = 12), fill = "#d1007a", size = 3.5) +
-  geom_residue_label(data = data.frame(residue = 12)))
+  geom_residue_label(data = data.frame(residue = 12)) +
+  legend_inside)
 
-# 5. An interface computed in R: PD-1 against PD-L1
+# 5. An interface computed in R: PD-1 against PD-L1, with unbound PD-1 (3RRQ)
+# laid on it, whose CC' loop sits 8 A from where it grips PD-L1
 pd <- pdb_structure("4ZQK")
 rp <- pd$residues[pd$residues$polymer, ]
 d <- as.matrix(stats::dist(rp[, c("x", "y", "z")]))
@@ -106,12 +175,30 @@ other <- outer(rp$chain, rp$chain, `!=`)
 rp$interface <- rowSums(d < 9 & other) > 0
 roles <- data.frame(chain = rp$chain, residue = rp$residue, ins_code = rp$ins_code,
   role = paste(ifelse(rp$chain == "A", "PD-L1", "PD-1"), ifelse(rp$interface, "interface", "")))
-save("interface", ggprotein(pd, view = protein_view(turn = 90)) +
-  geom_backbone(aes(colour = trimws(role)), data = function(d) merge(d, roles, all.x = TRUE)) +
+pd1_seq <- uniprot_seq("Q15116")
+pd1_bound <- map_protein(pd, pd1_seq)
+pd1_apo <- superpose(map_protein(pdb_structure("3RRQ"), pd1_seq), pd1_bound)
+pd1_ca <- function(m) {
+  r <- structure_residues(m$structure, m)
+  r[r$chain == m$chain & !is.na(r$protein_pos), c("protein_pos", "x", "y", "z")]
+}
+pd1_pair <- merge(pd1_ca(pd1_bound), pd1_ca(pd1_apo), by = "protein_pos", suffixes = c("", ".apo"))
+pd1_pair$moved <- sqrt((pd1_pair$x - pd1_pair$x.apo)^2 + (pd1_pair$y - pd1_pair$y.apo)^2 +
+  (pd1_pair$z - pd1_pair$z.apo)^2)
+print(pd1_pair[pd1_pair$moved > 4, c("protein_pos", "moved")])
+message("PD-1's median move: ", round(median(pd1_pair$moved), 2), " A")
+cc_loop <- 70:80
+save("interface", ggprotein(list(bound = pd1_bound, unbound = pd1_apo), view = protein_view(turn = 0, tilt = -30)) +
+  geom_backbone(aes(colour = trimws(role)), data = function(d) {
+    d <- merge(d, roles, all.x = TRUE)
+    d$role[d$structure == "unbound"] <- "PD-1 unbound, CC' loop"
+    d[d$structure == "bound" | d$protein_pos %in% cc_loop, ]
+  }) +
   scale_colour_manual(values = c(
     "PD-L1" = "#c6d9ec", "PD-L1 interface" = "#2166ac",
-    "PD-1" = "#f4d6c4", "PD-1 interface" = "#d6604d"
+    "PD-1" = "#f4d6c4", "PD-1 interface" = "#d6604d", "PD-1 unbound, CC' loop" = "#4d4d4d"
   ), name = NULL) +
+  geom_residue_label(aes(label = "CC' loop"), data = data.frame(chain = "B", residue = 75), nudge_x = 6) +
   legend_inside)
 
 # 6. One protein in 1D and 3D: ClinVar's pathogenic missense counts along
@@ -120,6 +207,8 @@ maf <- map_protein(af, tp53)
 counts <- genome_to_residue(data.frame(pos = missense$chromStart + 1, class = missense$class), tx, maf)
 counts <- aggregate(pos ~ protein_pos, counts[counts$class == "pathogenic" & !is.na(counts$protein_pos), ], length)
 names(counts)[2] <- "variants"
+message("pathogenic missense in the DNA-binding domain (94-292): ", sum(counts$variants[counts$protein_pos %in% 94:292]),
+  " of ", sum(counts$variants))
 domains <- data.frame(start = c(1, 94, 325), end = c(61, 292, 355),
   domain = c("transactivation", "DNA-binding", "tetramerization"))
 dom_colours <- c("transactivation" = "#8da0cb", "DNA-binding" = "#66c2a5", "tetramerization" = "#fc8d62")

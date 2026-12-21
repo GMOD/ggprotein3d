@@ -25,28 +25,41 @@ track, RCSB, UniProt and AlphaFold DB. The code is in
 
 <table>
 <tr><th width="50%">ggplot2</th><th width="50%">pymol_save()</th></tr>
-<tr><td colspan="2"><b>AlphaFold confidence in AlphaFold DB's own bands</b>: p53's model, with a binned
-<code>scale_colour_stepsn()</code> and three cancer hotspots marked</td></tr>
+<tr><td colspan="2"><b>AlphaFold confidence in AlphaFold DB's own bands</b>: p53 folds two of its domains and
+leaves the rest loose. The DNA-binding and tetramerization domains have a median pLDDT of 97 and 94; the N-terminal
+93 residues, the linker and the C-terminal tail have 43-47, and almost all of their residues are under 70. The three
+commonest cancer hotspots, R175, R248 and R273, sit in the folded core (pLDDT 97-99). A binned
+<code>scale_colour_stepsn()</code> draws the bands</td></tr>
 <tr><td><img src="man/figures/gallery/plddt-ggplot.webp" alt="p53's AlphaFold model drawn by ggplot2 as a cartoon colored in pLDDT bands, dark blue in the folded DNA-binding domain and orange in the disordered termini, with R175, R248 and R273 as labelled magenta spheres"></td>
 <td><img src="man/figures/gallery/plddt-pymol.webp" alt="The same plot ray-traced by PyMOL as a cartoon in the same bands and at the same angle, the three hotspots as magenta spheres"></td></tr>
-<tr><td colspan="2"><b>ClinVar's TP53 missense variants, from the genome onto a crystal structure</b>:
-<code>genome_to_residue()</code> places each variant on 1TUP, and each sphere is sized by its variant count</td></tr>
-<tr><td><img src="man/figures/gallery/clinvar-ggplot.webp" alt="1TUP drawn by ggplot2: p53 chains in pale grey on an orange DNA duplex, chain A covered in red spheres for pathogenic missense variants and blue for benign ones, the largest red spheres where p53 meets the DNA"></td>
-<td><img src="man/figures/gallery/clinvar-pymol.webp" alt="The same plot ray-traced by PyMOL: red pathogenic spheres cluster on the DNA-binding surface of chain A, blue benign ones sit on its far side"></td></tr>
-<tr><td colspan="2"><b>AlphaMissense on a fold</b>: PTEN's AlphaFold model coloured by each residue's mean
-pathogenicity over its substitutions, its catalytic C124 marked</td></tr>
-<tr><td><img src="man/figures/gallery/alphamissense-ggplot.webp" alt="PTEN drawn by ggplot2 with a blue-white-red scale, red across the phosphatase core and blue on its loops and tail, a yellow sphere on C124"></td>
+<tr><td colspan="2"><b>Pathogenic TP53 variants are buried, benign ones on the surface</b>:
+<code>genome_to_residue()</code> places ClinVar's missense variants on chain B of 1TUP, the core domain in the DNA's
+major groove, each sphere sized by its variant count. A pathogenic site has a median of 20 Cα within 10 Å, a benign
+one 13 (Wilcoxon p = 5 × 10<sup>-7</sup>); the panel beside the structure shows each site. The other p53 chains
+and the DNA each have their own colour</td></tr>
+<tr><td><img src="man/figures/gallery/clinvar-ggplot.webp" alt="1TUP drawn by ggplot2: p53 chains A, B and C in pale green, grey and lavender on an orange DNA duplex, chain B covered in red spheres for pathogenic missense variants and blue for benign ones; beside it, a box plot of each site's Cα neighbours within 10 Å, the pathogenic sites higher than the benign"></td>
+<td><img src="man/figures/gallery/clinvar-pymol.webp" alt="The structure ray-traced by PyMOL: red pathogenic spheres fill chain B's core above the DNA, blue benign ones sit around its rim"></td></tr>
+<tr><td colspan="2"><b>AlphaMissense falls with distance from PTEN's active site</b>: PTEN's AlphaFold model coloured
+by each residue's mean pathogenicity over its substitutions. Over the phosphatase and C2 domains it averages 0.98
+within 10 Å of the catalytic C124, then 0.89, 0.75 and 0.63 in each 10 Å shell out, and 0.47 beyond 40 Å, as the
+panel beside the structure plots</td></tr>
+<tr><td><img src="man/figures/gallery/alphamissense-ggplot.webp" alt="PTEN drawn by ggplot2 with a blue-white-red scale, red across the phosphatase core and blue on its loops and tail, a yellow sphere on C124; beside it, each residue's AlphaMissense mean against its distance from C124, high near C124 and spreading lower past 20 Å"></td>
 <td><img src="man/figures/gallery/alphamissense-pymol.webp" alt="The same plot ray-traced by PyMOL: a red phosphatase core of helices and sheets with pale and blue loops, C124 as a yellow sphere"></td></tr>
-<tr><td colspan="2"><b>A drug's pocket</b>: KRAS G12C bound to sotorasib (6OIM), the residues within 9 Å of
-the drug picked in R from the residue table, and the angle picked as the one that brings the drug nearest the viewer</td></tr>
-<tr><td><img src="man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale blue, pocket residues as small teal spheres around an orange sphere for sotorasib, C12 in magenta"></td>
-<td><img src="man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks in the switch-II pocket, pocket residues as teal sticks, C12 as a magenta sphere, GDP in green sticks above"></td></tr>
-<tr><td colspan="2"><b>An interface computed in R</b>: PD-1 against PD-L1 (4ZQK), with each chain's residues
-within 9 Å of the other in a darker shade</td></tr>
-<tr><td><img src="man/figures/gallery/interface-ggplot.webp" alt="PD-1 in pale orange and PD-L1 in pale blue drawn by ggplot2, the strands where they meet in dark red and dark blue"></td>
-<td><img src="man/figures/gallery/interface-pymol.webp" alt="The same plot ray-traced by PyMOL: two immunoglobulin domains face to face, the touching strands of each in dark red and dark blue"></td></tr>
+<tr><td colspan="2"><b>A drug's pocket under switch II</b>: KRAS G12C bound to sotorasib (6OIM), the residues within
+9 Å of the drug picked in R from the residue table. Six of the 13 are switch II's (58-63), the rest the P-loop with
+C12, to which the drug bonds, and H95, Y96 and Q99 of helix α3. The crystal holds GDP: sotorasib binds the inactive
+state, under the switch that moves when KRAS turns on (the KRAS switch row below)</td></tr>
+<tr><td><img src="man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey with its P-loop purple, switch I pale blue, switch II teal and helix α3 green, pocket residues as small dark spheres around an orange sphere for sotorasib, C12 in magenta and GDP labelled"></td>
+<td><img src="man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks between teal switch II and green helix α3, pocket residues as dark sticks, C12 as a magenta sphere, GDP in grey sticks above"></td></tr>
+<tr><td colspan="2"><b>PD-1 closes a loop over PD-L1</b>: PD-1 against PD-L1 (4ZQK), each chain's residues within
+9 Å of the other in a darker shade, and unbound PD-1 (3RRQ) laid on it by <code>superpose()</code>, its CC′ loop in
+dark grey. Bound and unbound PD-1 agree to a median 0.36 Å per Cα, except at the CC′ loop: residues 74-76 move up to 8.2 Å,
+and their Cα come within 5.8-8.3 Å of PD-L1, against 9.9-13.2 Å unbound</td></tr>
+<tr><td><img src="man/figures/gallery/interface-ggplot.webp" alt="PD-L1 in pale blue on the left and PD-1 in pale orange on the right drawn by ggplot2, the strands where they meet in dark blue and dark red, and unbound PD-1's CC' loop in dark grey hanging below the bound loop"></td>
+<td><img src="man/figures/gallery/interface-pymol.webp" alt="The same plot ray-traced by PyMOL: two immunoglobulin domains side by side, the touching strands of each in dark blue and dark red, unbound PD-1's CC' loop in dark grey"></td></tr>
 <tr><td colspan="2"><b>One protein in 1D and 3D</b>: ClinVar's pathogenic missense counts along p53, composed with
-patchwork above its AlphaFold model in the same domain colours and with the same hotspots</td></tr>
+patchwork above its AlphaFold model in the same domain colours and with the same hotspots. 229 of the 244
+pathogenic variants fall in the DNA-binding domain, half the protein; the transactivation domain has none</td></tr>
 <tr><td><img src="man/figures/gallery/track-ggplot.webp" alt="A lollipop plot of pathogenic missense counts along p53 over bars for its transactivation, DNA-binding and tetramerization domains, above p53's structure in the same domain colours with the busiest residues as red spheres"></td>
 <td><img src="man/figures/gallery/track-pymol.webp" alt="The structure half ray-traced by PyMOL: the DNA-binding domain in green with red spheres on its hotspots, the tetramerization helix in orange, the disordered regions in grey"></td></tr>
 <tr><td colspan="2"><b>One base to one contact</b>: the sickle cell variant rs334, carried by
