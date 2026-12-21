@@ -21,9 +21,6 @@ from this file and note the change in NEWS.md.
 
 ## 3D renders
 
-- **Ligands of superposed structures.** PyMOL shows only the first structure's
-  ligands, so superposed copies of one ligand don't pile up. A plot that colors
-  a second structure's ligand gets no ligand in PyMOL.
 - **Residue filters the plugin cannot express.** When a plot's backbones leave
   residues out, the plugin's spec gets a `residue` filter only where one stretch
   or one set of numbers fits every chain (`residue_filter()`); otherwise it

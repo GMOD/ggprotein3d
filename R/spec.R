@@ -371,7 +371,7 @@ residue_marks <- function(data, layer, built) {
     color <- drop_null(list(value = hex(data$fill[i]), name = if (!is.na(names[i])) names[i]))
     enc <- list(color = color)
     if (!isTRUE(all.equal(size[i], 1))) enc$size <- list(value = size[i])
-    list(site = data$site[i], mark = mark, encoding = enc)
+    on_structure(list(site = data$site[i], mark = mark, encoding = enc), data$structure_index[i])
   })
 }
 
@@ -385,11 +385,18 @@ label_marks <- function(data) {
     data$label_default
   }
   lapply(seq_len(nrow(data)), function(i) {
-    list(
+    on_structure(list(
       site = data$site[i], mark = "text",
       encoding = list(text = list(value = text[i]), color = list(value = hex(data$colour[i])))
-    )
+    ), data$structure_index[i])
   })
+}
+
+# A mark on a plot's second or later structure names it by its 0-based
+# index in the view's structures; a mark on the first names none
+on_structure <- function(mark, k) {
+  if (!is.null(k) && !is.na(k) && k > 1) mark$structure <- k - 1L
+  mark
 }
 
 # The camera that sees the structure as the plot draws it: the eye on the

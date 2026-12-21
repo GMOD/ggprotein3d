@@ -257,7 +257,9 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
 #'
 #' In [protein3d()] each residue becomes a sphere mark (or a stick mark with
 #' `mark = "stick"`) in its color, named in the view's key by its discrete
-#' fill value.
+#' fill value. In a plot of several structures, a residue of a later one,
+#' such as `~ subset(.x, structure == "GDP" & !polymer)`, is marked on that
+#' structure in [protein3d()] and [pymol_save()], its ligand drawn too.
 #'
 #' @inheritParams ggplot2::geom_point
 #' @param mark The mark [protein3d()] draws: `"sphere"` or `"stick"`.
@@ -276,7 +278,8 @@ geom_residue <- function(mapping = NULL, data = NULL, ..., mark = c("sphere", "s
 }
 
 with_site <- function(mapping) {
-  site <- ggplot2::aes(site = .data$.site, label_default = .data$.label)
+  site <- ggplot2::aes(site = .data$.site, label_default = .data$.label,
+    structure_index = .data$.structure)
   if (is.null(mapping)) return(site)
   utils::modifyList(site, mapping)
 }
@@ -347,14 +350,17 @@ parse_sites <- function(site) {
 }
 
 # A residue's site as the plugin's marks name it, a ligand's included: its
-# chain and author number, which picks out that one copy
+# chain and author number, which picks out that one copy, and which of a
+# plot's structures it is of, by number
 add_site <- function(d) {
   if (!nrow(d)) {
     d$.site <- character()
     d$.label <- character()
+    d$.structure <- integer()
     return(d)
   }
   d$.site <- paste0(d$chain, ":", d$residue, d$ins_code)
+  d$.structure <- if (is.factor(d$structure)) as.integer(d$structure) else 1L
   d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue), d$residue_name)
   d
 }
@@ -377,7 +383,7 @@ sphere_grob <- function(x, y, r, fill, edge, shine) {
 #' @export
 GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
   required_aes = c("x", "y"),
-  optional_aes = c("site", "label_default"),
+  optional_aes = c("site", "label_default", "structure_index"),
   non_missing_aes = c("size", "fill"),
   default_aes = ggplot2::aes(fill = "#d1007a", size = 3, alpha = NA, depth = 0, cue = 1),
   draw_key = function(data, params, size) {
@@ -427,7 +433,7 @@ geom_residue_label <- function(mapping = NULL, data = NULL, ..., nudge_x = 0,
 #' @export
 GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
   required_aes = c("x", "y"),
-  optional_aes = c("site", "label_default"),
+  optional_aes = c("site", "label_default", "structure_index"),
   default_aes = utils::modifyList(
     ggplot2::GeomLabel$default_aes,
     ggplot2::aes(fill = "white", colour = "grey10", size = 3.2, label = NA, alpha = 0.85)

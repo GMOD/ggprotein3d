@@ -25,7 +25,9 @@ First release.
 - `superpose()` moves one structure onto another, fitting the CA atoms of the
   residues they share through one protein, and `ggprotein()` draws a list of
   structures in one plot, which `pymol_save()` and `protein3d()` render too,
-  each structure in the colour the plot's discrete scale gives it.
+  each structure in the colour the plot's discrete scale gives it. A
+  `geom_residue()` or `geom_residue_label()` on a later structure's residue
+  or ligand marks it on that structure.
 - `pymol_save()` ray-traces the same plot in PyMOL, and `protein3d_save()`
   saves Mol\*'s render of it. `protein3d()` opens it in the protein3d plugin's
   Mol\* view, with its colour scale, marks, distances and angle carried over.

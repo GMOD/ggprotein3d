@@ -132,3 +132,23 @@ test_that("several structures reach the 3D view and PyMOL", {
   expect_equal(by_pos$transform[[1]]$type, "lookup")
   expect_length(by_pos$transform[[1]]$from$values, 196)
 })
+
+test_that("a mark on a later structure's residue names that structure", {
+  p <- ggprotein(list(crystal = tup(), copy = tup())) +
+    geom_backbone(aes(colour = structure), data = ~ subset(.x, chain == "A")) +
+    geom_residue(data = ~ subset(.x, structure == "copy" & residue_name == "ZN" & chain == "A")) +
+    geom_residue(data = ~ subset(.x, structure == "crystal" & chain == "A" & residue == 248)) +
+    geom_residue_label(data = ~ subset(.x, structure == "copy" & residue_name == "ZN" & chain == "A"))
+  spec <- protein3d_spec(p)
+  expect_equal(spec$marks[[1]]$site, "A:951")
+  expect_equal(spec$marks[[1]]$structure, 1L)
+  expect_null(spec$marks[[2]]$structure)
+  expect_equal(spec$marks[[3]]$mark, "text")
+  expect_equal(spec$marks[[3]]$structure, 1L)
+
+  script <- pymol_script(p, structure_file = c("a.cif", "b.cif"))
+  # the copy's zinc shows, though ligands are otherwise the first structure's
+  expect_true(any(grepl("^show spheres, \\(\\(s2 and chain A and resi 951\\)", script)))
+  expect_true(any(grepl("^show spheres, \\(\\(s and chain A and resi 248\\)", script)))
+  expect_true(any(grepl("^label first \\(\\(s2 and chain A and resi 951\\)", script)))
+})

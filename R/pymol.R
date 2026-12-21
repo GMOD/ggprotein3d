@@ -97,7 +97,8 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   # what the plot's backbones draw: a model's disordered tail or a second
   # copy in the asymmetric unit left out of the plot stays out of the
   # render. Ligands are the first structure's, of the chains drawn, since
-  # superposed copies of one ligand would pile up
+  # superposed copies of one ligand would pile up; a mark on another
+  # structure's ligand shows that one
   drawn <- drawn_backbones(plot, meta)
   ligands <- every
   if (!is.null(drawn)) {
@@ -159,7 +160,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   # marks: spheres, sticks and labels on their sites
   for (i in seq_along(spec$marks)) {
     m <- spec$marks[[i]]
-    sel <- pml_site(m$site)
+    sel <- pml_site(m$site, objects[(m$structure %||% 0L) + 1L])
     col <- palette$name(m$encoding$color$value)
     if (identical(m$mark, "text")) {
       lines <- c(lines, sprintf("label first (%s and (name CA or name C4' or not polymer)), %s",
@@ -332,9 +333,10 @@ py_string <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
 # a blank chain id, which a PDB file may have, is PyMOL's ""
 pml_chain <- function(chain) if (nzchar(trimws(chain))) chain else '""'
 
-pml_site <- function(site) {
+# a site of the object s, the plot's first structure, or of the object named
+pml_site <- function(site, object = "s") {
   p <- parse_sites(site)
-  sprintf("(s and chain %s and resi %s)", vapply(p$chain, pml_chain, ""),
+  sprintf("(%s and chain %s and resi %s)", object, vapply(p$chain, pml_chain, ""),
     gsub("-", "\\\\-", paste0(p$residue, p$ins_code)))
 }
 

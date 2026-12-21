@@ -102,5 +102,7 @@ scale of their own beside the backbone's \code{colour}.
 
 In \code{\link[=protein3d]{protein3d()}} each residue becomes a sphere mark (or a stick mark with
 \code{mark = "stick"}) in its color, named in the view's key by its discrete
-fill value.
+fill value. In a plot of several structures, a residue of a later one,
+such as \code{~ subset(.x, structure == "GDP" & !polymer)}, is marked on that
+structure in \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}}, its ligand drawn too.
 }
