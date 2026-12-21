@@ -36,7 +36,7 @@ test_that("the PyMOL view looks down the plot's depth axis", {
   rot <- matrix(view[1:9], 3)
   meta <- attr(p$data, "protein3d")
   expect_equal(rot, meta$view$rotation, tolerance = 1e-6)
-  expect_equal(view[13:15], unname(meta$view$center), tolerance = 1e-6)
+  expect_equal(view[13:15], unname(view_fit(meta)$target), tolerance = 1e-6)
   expect_equal(view[18], 1)
 })
 
@@ -59,4 +59,14 @@ test_that("protein3d_save writes Mol*'s image of the view", {
   f <- tempfile(fileext = ".png")
   protein3d_save(ggprotein(af()) + geom_backbone(aes(colour = plddt)), f, width = 400, height = 300)
   expect_equal(readBin(f, "raw", 4), as.raw(c(0x89, 0x50, 0x4e, 0x47)))
+})
+
+test_that("a view centered on one chain still frames the whole structure", {
+  p <- ggprotein(tup(), view = protein_view(chains = "A"))
+  meta <- attr(p$data, "protein3d")
+  f <- view_fit(meta)
+  r <- meta$structure$residues
+  proj <- sweep(as.matrix(r[r$polymer, c("x", "y", "z")]), 2, f$target) %*% t(meta$view$rotation)
+  # the target sits mid-extent on the page, not on chain A
+  expect_equal(unname((apply(proj[, 1:2], 2, min) + apply(proj[, 1:2], 2, max)) / 2), c(0, 0), tolerance = 1e-9)
 })

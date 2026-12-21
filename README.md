@@ -49,6 +49,21 @@ patchwork above its AlphaFold model in the same domain colours and with the same
 <td><img src="man/figures/gallery/track-pymol.webp" alt="The structure half ray-traced by PyMOL: the DNA-binding domain in green with red spheres on its hotspots, the tetramerization helix in orange, the disordered regions in grey"></td></tr>
 </table>
 
+## From genome to structure, with ggjbrowse
+
+[ggjbrowse](https://github.com/GMOD/ggjbrowse) reads genome tracks as JBrowse
+draws them. This example combines it with both mappers. g2p_mapper's codons
+carry GAPDH's phyloP conservation from each base to its residue, and translate
+the transcript from the genome, matching UniProt letter for letter. p2s_mapper
+places the residues on the 1U8F crystal structure. The walkthrough is in
+[docs/genome-to-structure.md](docs/genome-to-structure.md).
+
+<table>
+<tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
+<tr><td><img src="man/figures/gapdh-linked.webp" alt="A linked figure, top to bottom: GAPDH-201's gene model on chr12, phyloP across it with tall bars over the coding exons, coloured ribbons joining each coding exon to the residues its codons encode, a bar per residue of the codon's mean phyloP, and GAPDH's tetramer with one chain coloured by that conservation, its NAD and catalytic C152 marked"></td>
+<td><img src="man/figures/gapdh-pymol.webp" alt="The structure ray-traced by PyMOL: chain P in dark blues where conserved, NAD in orange spheres beside a yellow C152, the other chains in grey"></td></tr>
+</table>
+
 ## A structure by pLDDT, with marked residues
 
 ```r

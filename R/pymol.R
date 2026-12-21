@@ -254,21 +254,15 @@ pml_site <- function(site) {
 # planes and the projection
 pymol_view <- function(meta, aspect) {
   v <- meta$view
-  r <- meta$structure$residues
-  xyz <- as.matrix(r[r$polymer, c("x", "y", "z")])
-  radius <- sqrt(max(rowSums(sweep(xyz, 2, v$center)^2)))
-  # fit the structure's extent on the page, as the ggplot's panel does
-  proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
-  half_w <- max(abs(proj[, 1])) * 1.08
-  half_h <- max(abs(proj[, 2])) * 1.08
-  half <- max(half_h, half_w / aspect)
+  f <- view_fit(meta)
+  half <- max(f$half[2], f$half[1] / aspect) * 1.08
   fov <- 20 * pi / 180
   dist <- half / tan(fov / 2)
   view <- c(
     as.vector(v$rotation),
     0, 0, -dist,
-    v$center,
-    dist - radius * 1.2, dist + radius * 1.2,
+    f$target,
+    dist - f$radius * 1.2, dist + f$radius * 1.2,
     1
   )
   sprintf("set_view (%s)", paste(format(view, digits = 8), collapse = ", "))

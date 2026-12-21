@@ -272,6 +272,11 @@ parse_sites <- function(site) {
 # A residue's site as the plugin's marks name it, a ligand's included: its
 # chain and author number, which picks out that one copy
 add_site <- function(d) {
+  if (!nrow(d)) {
+    d$.site <- character()
+    d$.label <- character()
+    return(d)
+  }
   d$.site <- paste0(d$chain, ":", d$residue, d$ins_code)
   d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue), d$residue_name)
   d

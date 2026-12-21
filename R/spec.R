@@ -349,15 +349,31 @@ label_marks <- function(data) {
 # Mol*'s 45 degree field of view needs to fit the structure's widest extent
 view_camera <- function(meta) {
   v <- meta$view
+  f <- view_fit(meta)
+  dist <- max(f$half) * 1.05 / tan(22.5 * pi / 180)
+  list(
+    position = as.list(unname(f$target + v$rotation[3, ] * dist)),
+    target = as.list(unname(f$target)),
+    up = as.list(unname(v$rotation[2, ])),
+    mode = "orthographic"
+  )
+}
+
+# What a camera aims at to frame the polymer as the plot frames it: the
+# middle of its extent on the page, which is not the centering point when
+# protein_view() centered on some chains, and the half width and height of
+# that extent
+view_fit <- function(meta) {
+  v <- meta$view
   r <- meta$structure$residues
   xyz <- as.matrix(r[r$polymer, c("x", "y", "z")])
   proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
-  half <- max(abs(proj[, 1:2])) * 1.05
-  dist <- half / tan(22.5 * pi / 180)
+  lo <- apply(proj[, 1:2, drop = FALSE], 2, min)
+  hi <- apply(proj[, 1:2, drop = FALSE], 2, max)
+  mid <- (lo + hi) / 2
   list(
-    position = as.list(unname(v$center + v$rotation[3, ] * dist)),
-    target = as.list(unname(v$center)),
-    up = as.list(unname(v$rotation[2, ])),
-    mode = "orthographic"
+    target = v$center + mid[1] * v$rotation[1, ] + mid[2] * v$rotation[2, ],
+    half = (hi - lo) / 2,
+    radius = sqrt(max(rowSums(proj^2)))
   )
 }

@@ -58,6 +58,8 @@ test_that("geom_residue joins residue tables by residue, site or protein positio
     "chain:residue"
   )
   expect_equal(parse_sites(c("A:100A", "B:-3"))$ins_code, c("A", ""))
+  # a filter that keeps no residue draws nothing rather than failing
+  expect_equal(nrow(layer_data(p + geom_residue(data = ~ subset(.x, chain == "Z")), 1)), 0)
 })
 
 test_that("geom_residue_label writes the residue as cited by default", {
