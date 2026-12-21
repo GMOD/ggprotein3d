@@ -140,7 +140,8 @@ protein_to_genome <- function(transcript, protein_pos) {
 #' @param chains Which chains of the mapped entity to report: `"first"` (the
 #'   mapping's chain) or `"all"`, one row per chain.
 #' @return `x` as a data frame with `protein_pos`, `codon_base`, `aa` (the
-#'   reference amino acid), `chain`, `residue` (author number), `label_seq_id`
+#'   reference amino acid), `chain`, `residue` (author number), `ins_code`,
+#'   `label_seq_id`
 #'   and `plddt` added; `NA` where a position misses the coding sequence or
 #'   the structure.
 #' @export
@@ -161,12 +162,13 @@ genome_to_residue <- function(x, transcript, mapping, chains = c("first", "all")
   g <- genome_to_protein(transcript, x$pos)
   x$protein_pos <- g$protein_pos
   x$codon_base <- g$codon_base
-  x$aa <- substring(mapping$protein, x$protein_pos, x$protein_pos)
-  x$aa[is.na(x$protein_pos)] <- NA
+  x$aa <- rep(NA_character_, nrow(x))
+  hit <- !is.na(x$protein_pos)
+  if (any(hit)) x$aa[hit] <- substring(mapping$protein, x$protein_pos[hit], x$protein_pos[hit])
   use <- if (chains == "all") mapping$chains else mapping$chain
   out <- do.call(rbind, lapply(use, function(ch) {
     r <- protein_to_residue(mapping, x$protein_pos, chain = ch)
-    cbind(x, r[, c("chain", "residue", "label_seq_id")])
+    cbind(x, r[, c("chain", "residue", "ins_code", "label_seq_id")])
   }))
   res <- mapping$structure$residues
   key <- paste(out$chain, out$label_seq_id)

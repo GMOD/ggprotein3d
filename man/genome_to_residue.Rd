@@ -21,7 +21,8 @@ mapping's chain) or \code{"all"}, one row per chain.}
 }
 \value{
 \code{x} as a data frame with \code{protein_pos}, \code{codon_base}, \code{aa} (the
-reference amino acid), \code{chain}, \code{residue} (author number), \code{label_seq_id}
+reference amino acid), \code{chain}, \code{residue} (author number), \code{ins_code},
+\code{label_seq_id}
 and \code{plddt} added; \code{NA} where a position misses the coding sequence or
 the structure.
 }

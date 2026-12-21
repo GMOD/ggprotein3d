@@ -39,3 +39,18 @@ node tools/check-specs.mjs /tmp/specs --shots    # and screenshot each in JBrows
 `code/jb2/main` with UCSC hg38's config, which loads the plugin from the store,
 and fails on a page error or on any notice the view shows, such as a spec member
 the launch ignored. The README's 3D figures are those screenshots.
+
+## Static renders
+
+`pymol_script()` in `R/pymol.R` compiles from the same `protein3d_spec()` the
+view reads, plus each residue's colour from the backbone layer's scale
+(`residue_colours()`). PyMOL's `set_view` takes the `protein_view()` rotation
+as is, column-major, so its camera matches the plot. `protein3d_save()` in
+`R/save.R` opens the view through chromote, waits for the plugin's
+`protein-view-ready` marker, and calls Mol*'s `viewportScreenshot` helper on the
+view's `molstarPluginContext`.
+
+The README gallery is `Rscript tools/gallery.R <dir>`, then
+`python3 tools/to-webp.py <dir>`. It needs PyMOL; a scratch venv with
+`uv pip install pymol-open-source` is enough, named by
+`options(ggprotein3d.pymol = ...)`.

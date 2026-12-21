@@ -30,9 +30,9 @@ chain of the mapped entity), \code{protein}, \code{quality} (identity, coverage)
 \code{description}, \code{low_similarity} (\code{TRUE} when the match may be chance),
 \code{alignment} (the two aligned strings) and \code{positions}, a data frame with a
 row per aligned residue: \code{protein_pos} (1-based), \code{structure_pos}
-(1-based in the entity's sequence), \code{label_seq_id} and \code{residue} (author
-number, \code{NA} for a residue the model does not resolve), and the
-\code{structure} it maps.
+(1-based in the entity's sequence), \code{label_seq_id}, and \code{residue} and
+\code{ins_code} (author number and insertion code on the mapping's chain, \code{NA}
+for a residue the model does not resolve), and the \code{structure} it maps.
 }
 \description{
 Finds the chain of \code{structure} that is \code{protein} and aligns the two, by

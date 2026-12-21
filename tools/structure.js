@@ -17,6 +17,9 @@ const THREE_TO_ONE = {
   GLY: 'G', HIS: 'H', ILE: 'I', LEU: 'L', LYS: 'K', MET: 'M', PHE: 'F',
   PRO: 'P', SER: 'S', THR: 'T', TRP: 'W', TYR: 'Y', VAL: 'V', SEC: 'U',
   PYL: 'O', MSE: 'M', ASX: 'B', GLX: 'Z',
+  // common modified residues, as their parents
+  TPO: 'T', SEP: 'S', PTR: 'Y', MLY: 'K', M3L: 'K', HYP: 'P', CSO: 'C',
+  CME: 'C', KCX: 'K', LLP: 'K', PCA: 'E', CSD: 'C', OCS: 'C',
   DA: 'A', DC: 'C', DG: 'G', DT: 'T', DU: 'U', DI: 'I',
   A: 'A', C: 'C', G: 'G', U: 'U', T: 'T', I: 'I',
 }
@@ -290,11 +293,51 @@ function uniProtReferences(cats) {
   return out
 }
 
+// The 1-based SEQRES position of each observed residue, by a global
+// alignment of component ids as Mol* aligns them (identity scoring), -1 for
+// one the alignment leaves out
+function alignToSeqres(seqres, observed) {
+  const n = observed.length
+  const m = seqres.length
+  const score = Array.from({ length: n + 1 }, () => new Int32Array(m + 1))
+  for (let i = 1; i <= n; i++) score[i][0] = -i
+  // gaps at either end of the SEQRES side are free: a model rarely starts at
+  // the construct's first residue
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      const match = score[i - 1][j - 1] + (observed[i - 1] === seqres[j - 1] ? 2 : -1)
+      score[i][j] = Math.max(match, score[i - 1][j] - 2, score[i][j - 1] - (i === n ? 0 : 1))
+    }
+  }
+  const out = new Array(n).fill(-1)
+  let i = n
+  let j = 0
+  for (let k = 1; k <= m; k++) if (score[n][k] > score[n][j]) j = k
+  while (i > 0 && j > 0) {
+    const match = score[i - 1][j - 1] + (observed[i - 1] === seqres[j - 1] ? 2 : -1)
+    if (score[i][j] === match) {
+      out[--i] = j--
+    } else if (score[i][j] === score[i - 1][j] - 2) {
+      i--
+    } else {
+      j--
+    }
+  }
+  return out
+}
+
 function readPdb(text) {
   const atoms = []
+  const seqres = new Map()
   let models = 0
   const altSeen = new Map()
   for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('SEQRES')) {
+      const chain = line.slice(11, 12).trim()
+      const comps = line.slice(19).trim().split(/\s+/).filter(Boolean)
+      seqres.set(chain, [...(seqres.get(chain) ?? []), ...comps])
+      continue
+    }
     if (line.startsWith('MODEL')) {
       models++
     }
@@ -309,10 +352,10 @@ function readPdb(text) {
     if (WATER.has(compId)) {
       continue
     }
-    const chain = line.slice(21, 22).trim() || 'A'
+    // Mol* keeps a blank chain id blank
+    const chain = line.slice(21, 22).trim()
     const authSeqId = Number(line.slice(22, 26))
     const insCode = line.slice(26, 27).trim()
-    const polymer = record === 'ATOM  ' || compId === 'MSE'
     const key = `${chain}|${authSeqId}${insCode}|${compId}`
     const alt = line.slice(16, 17).trim()
     if (alt) {
@@ -327,53 +370,79 @@ function readPdb(text) {
       chain,
       labelAsym: chain,
       entity: null,
-      labelSeqId: polymer ? authSeqId : null,
+      labelSeqId: null,
       authSeqId,
       insCode,
       compId,
+      hetatm: record === 'HETATM',
       atom: line.slice(12, 16).trim(),
       x: Number(line.slice(30, 38)),
       y: Number(line.slice(38, 46)),
       z: Number(line.slice(46, 54)),
       b: Number(line.slice(60, 66)),
-      polymer,
+      polymer: false,
     })
   }
   if (!atoms.length) {
     throw new Error('the file has no ATOM or HETATM records')
   }
-  const residues = collectResidues(atoms)
-  // one entity per distinct chain sequence, as Mol* groups a PDB file's chains
-  const byChain = new Map()
-  residues.chain.forEach((c, i) => {
-    if (!residues.polymer[i]) {
-      return
-    }
-    const r = byChain.get(c) ?? { seqIds: [], letters: [], comps: [] }
-    r.seqIds.push(residues.labelSeqId[i])
-    r.letters.push(oneLetter(residues.compId[i]))
-    r.comps.push(residues.compId[i])
-    byChain.set(c, r)
-  })
-  const bySeq = new Map()
-  for (const [chain, r] of byChain) {
-    const seq = r.letters.join('')
-    const e = bySeq.get(seq)
-    if (e) {
-      e.chains.push(chain)
-    } else {
-      bySeq.set(seq, {
-        entityId: String(bySeq.size + 1),
-        seq,
-        seqIds: r.seqIds,
-        chains: [chain],
-        nucleicAcid: r.comps.every(c => NUCLEOTIDES.has(c)),
-      })
-    }
+  // A residue is polymer when it is an ATOM record, or a HETATM one with a
+  // backbone (a modified residue such as TPO or MSE), or one SEQRES lists
+  const byRes = new Map()
+  for (const a of atoms) {
+    const r = byRes.get(a.key) ?? { hetatm: a.hetatm, names: new Set(), chain: a.chain, compId: a.compId }
+    r.names.add(a.atom)
+    byRes.set(a.key, r)
   }
-  const entities = [...bySeq.values()]
-  const entityOf = new Map(entities.flatMap(e => e.chains.map(c => [c, e.entityId])))
-  residues.entity = residues.chain.map(c => entityOf.get(c) ?? null)
+  for (const a of atoms) {
+    const r = byRes.get(a.key)
+    a.polymer = !r.hetatm ||
+      (r.names.has('N') && r.names.has('CA') && r.names.has('C')) ||
+      (r.names.has('P') && r.names.has("C4'")) ||
+      (seqres.get(r.chain)?.includes(r.compId) ?? false)
+  }
+  const residues = collectResidues(atoms)
+
+  // label_seq_id as Mol* numbers a PDB file: against SEQRES where it has
+  // one, linearly from 1 when any residue has an insertion code, else the
+  // author number
+  const linear = seqres.size > 0 || residues.insCode.some(c => c !== '')
+  const chains = [...new Set(residues.chain.filter((c, i) => residues.polymer[i]))]
+  const entities = chains.map((chain, k) => {
+    const idx = residues.chain.flatMap((c, i) => (c === chain && residues.polymer[i] ? [i] : []))
+    const observed = idx.map(i => residues.compId[i])
+    const full = seqres.get(chain)
+    let seqIds
+    let comps
+    if (full?.length) {
+      const pos = alignToSeqres(full, observed)
+      let last = 0
+      idx.forEach((i, n) => {
+        last = pos[n] > 0 ? pos[n] : last + 1
+        residues.labelSeqId[i] = last
+      })
+      comps = full
+      seqIds = full.map((_, n) => n + 1)
+    } else {
+      idx.forEach((i, n) => {
+        residues.labelSeqId[i] = linear ? n + 1 : residues.authSeqId[i]
+      })
+      comps = observed
+      seqIds = idx.map(i => residues.labelSeqId[i])
+    }
+    // one entity per chain, as Mol* makes a PDB file's entities
+    const entityId = String(k + 1)
+    idx.forEach(i => {
+      residues.entity[i] = entityId
+    })
+    return {
+      entityId,
+      seq: comps.map(oneLetter).join(''),
+      seqIds,
+      chains: [chain],
+      nucleicAcid: comps.every(c => NUCLEOTIDES.has(c)),
+    }
+  })
   const header = text.match(/^HEADER.{56}(\w{4})/m)
   return {
     format: 'pdb',

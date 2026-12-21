@@ -27,6 +27,7 @@ Imports:
     V8
 Suggests:
     Biostrings,
+    chromote,
     GenomicRanges,
     S4Vectors,
     testthat (>= 3.0.0)

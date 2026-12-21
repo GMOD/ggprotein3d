@@ -70,9 +70,11 @@ globalThis.ggprotein3d = {
     const base = []
     const genome = []
     for (const [p, positions] of Object.entries(p2gCodon)) {
+      // a counted partial first codon holds the codon's last bases
+      const offset = Number(p) === 0 ? 3 - positions.length : 0
       positions.forEach((g, i) => {
         protein.push(Number(p))
-        base.push(i)
+        base.push(i + offset)
         genome.push(g)
       })
     }

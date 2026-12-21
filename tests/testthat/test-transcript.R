@@ -43,3 +43,12 @@ test_that("CDS parts on two strands are refused", {
   cds <- data.frame(chrom = "chr1", start = c(1, 10), end = c(6, 15), strand = c("+", "-"))
   expect_error(transcript_map(cds), "one strand")
 })
+
+test_that("a counted partial first codon holds the codon's last bases", {
+  # phase 2: the CDS starts two bases into its first codon
+  cds <- data.frame(chrom = "chr1", start = c(100, 201), end = c(103, 205), strand = "+", phase = 2)
+  tx <- transcript_map(cds)
+  first <- tx$codons[tx$codons$protein_pos == 1, ]
+  expect_equal(first$codon_base, c(2, 3))
+  expect_equal(genome_to_residue(numeric(), tx, map_protein(af()))$protein_pos, integer())
+})

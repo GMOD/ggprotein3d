@@ -42,8 +42,13 @@ test_that("geom_residue joins residue tables by residue, site or protein positio
   expect_equal(by_site$site, c("B:248", "C:273"))
   by_pos <- layer_data(p + geom_residue(data = data.frame(protein_pos = 175)), 1)
   expect_equal(by_pos$site, "A:175")
+  # a ligand's site is its own copy's chain and number, not every ZN
   ligands <- layer_data(p + geom_residue(data = ~ subset(.x, !polymer)), 1)
-  expect_equal(unique(ligands$site), "ZN")
+  expect_length(unique(ligands$site), 3)
+  expect_true(all(grepl("^[ABC]:\\d+$", ligands$site)))
+  # a variant outside the CDS has no protein position and marks nothing
+  na_pos <- layer_data(p + geom_residue(data = data.frame(protein_pos = c(248, NA))), 1)
+  expect_equal(na_pos$site, "A:248")
   expect_error(
     layer_data(p + geom_residue(data = data.frame(x = 1)), 1),
     "chain, residue, protein_pos or site"
@@ -52,6 +57,7 @@ test_that("geom_residue joins residue tables by residue, site or protein positio
     layer_data(p + geom_residue(data = data.frame(site = "A248")), 1),
     "chain:residue"
   )
+  expect_equal(parse_sites(c("A:100A", "B:-3"))$ins_code, c("A", ""))
 })
 
 test_that("geom_residue_label writes the residue as cited by default", {

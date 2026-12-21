@@ -7,22 +7,26 @@
 \usage{
 protein_to_residue(mapping, protein_pos, chain = mapping$chain)
 
-residue_to_protein(mapping, residue)
+residue_to_protein(mapping, residue, chain = mapping$chain, ins_code = "")
 }
 \arguments{
 \item{mapping}{A \code{\link[=map_protein]{map_protein()}} mapping.}
 
 \item{protein_pos}{1-based protein positions.}
 
-\item{chain}{Author chain id; the mapping's first chain by default.}
+\item{chain}{Author chain id, one of the mapped entity's; the mapping's
+chain by default. Chains of one entity share \code{label_seq_id} but each has
+its own author numbering.}
 
 \item{residue}{Author residue numbers on \code{chain}.}
+
+\item{ins_code}{Insertion codes of \code{residue}, \code{""} for none.}
 }
 \value{
 \code{protein_to_residue()}: a data frame with \code{protein_pos}, \code{chain},
-\code{residue}, \code{label_seq_id}, \code{NA} where the structure has no residue for
-the position. \code{residue_to_protein()}: the protein positions, \code{NA} for a
-residue outside the alignment.
+\code{residue}, \code{ins_code} and \code{label_seq_id}, \code{NA} where the chain has no
+residue for the position. \code{residue_to_protein()}: the protein positions,
+\code{NA} for a residue outside the alignment.
 }
 \description{
 Convert positions between protein and structure

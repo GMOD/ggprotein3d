@@ -1,9 +1,9 @@
 # ggprotein3d
 
 Genome, protein and 3D structure coordinates in R, and protein structures drawn
-with ggplot2. A plot can also open in the
-[protein3d plugin](https://github.com/GMOD/jbrowse-plugin-protein3d)'s Mol\*
-view.
+with ggplot2. One plot gives three outputs: a ggplot, a ray-traced PyMOL image,
+and an interactive Mol\* view in the
+[protein3d plugin](https://github.com/GMOD/jbrowse-plugin-protein3d).
 
 - **Mapping:** genome position → codon → protein residue → residue of a
   structure's chain, with the [g2p_mapper](https://github.com/GMOD/g2p_mapper)
@@ -17,13 +17,50 @@ view.
   `geom_backbone()`, `geom_residue()`, `geom_residue_label()` and
   `geom_distance()` draw it. Each layer takes `aes()` mappings and ggplot2's
   scales.
-- **3D:** `protein3d()` compiles the same plot into a ProteinView session spec
-  and opens it in JBrowse Web. The colour scale, residue marks, labels,
-  distances and viewing angle all carry over.
+- **Static images:** `pymol_save()` ray-traces the plot in PyMOL, and
+  `protein3d_save()` saves Mol\*'s render of it. Both keep the plot's colours,
+  marks and angle.
+- **Interactive:** `protein3d()` is an htmlwidget that opens the plot in
+  JBrowse's Mol\* view.
 
 ```r
 remotes::install_github("GMOD/ggprotein3d")
 ```
+
+## Gallery
+
+Each row draws one plot twice: on the left as ggplot2 draws it, and on the right
+as `pymol_save()` renders it. All data comes from public sources: UCSC's ClinVar
+track, RCSB, UniProt and AlphaFold DB. The code is in
+[tools/gallery.R](tools/gallery.R).
+
+<table>
+<tr><th width="50%">ggplot2</th><th width="50%">pymol_save()</th></tr>
+<tr><td colspan="2"><b>AlphaFold confidence in AlphaFold DB's own bands</b>: p53's model, with a binned
+<code>scale_colour_stepsn()</code> and three cancer hotspots marked</td></tr>
+<tr><td><img src="man/figures/gallery/plddt-ggplot.webp" alt="p53's AlphaFold model drawn by ggplot2 as a tube colored in pLDDT bands, dark blue in the folded DNA-binding domain and orange in the disordered termini, with R175, R248 and R273 as labelled magenta spheres"></td>
+<td><img src="man/figures/gallery/plddt-pymol.webp" alt="The same plot ray-traced by PyMOL as a cartoon in the same bands and at the same angle, the three hotspots as magenta spheres"></td></tr>
+<tr><td colspan="2"><b>ClinVar's TP53 missense variants, from the genome onto a crystal structure</b>:
+<code>genome_to_residue()</code> places each variant on 1TUP, and each sphere is sized by its variant count</td></tr>
+<tr><td><img src="man/figures/gallery/clinvar-ggplot.webp" alt="1TUP drawn by ggplot2: p53 chains in pale grey on an orange DNA duplex, chain A covered in red spheres for pathogenic missense variants and blue for benign ones, the largest red spheres where p53 meets the DNA"></td>
+<td><img src="man/figures/gallery/clinvar-pymol.webp" alt="The same plot ray-traced by PyMOL: red pathogenic spheres cluster on the DNA-binding surface of chain A, blue benign ones sit on its far side"></td></tr>
+<tr><td colspan="2"><b>AlphaMissense on a fold</b>: PTEN's AlphaFold model coloured by each residue's mean
+pathogenicity over its substitutions, its catalytic C124 marked</td></tr>
+<tr><td><img src="man/figures/gallery/alphamissense-ggplot.webp" alt="PTEN drawn by ggplot2 with a blue-white-red scale, red across the phosphatase core and blue on its loops and tail, a yellow sphere on C124"></td>
+<td><img src="man/figures/gallery/alphamissense-pymol.webp" alt="The same plot ray-traced by PyMOL: a red phosphatase core of helices and sheets with pale and blue loops, C124 as a yellow sphere"></td></tr>
+<tr><td colspan="2"><b>A drug's pocket</b>: KRAS G12C bound to sotorasib (6OIM), the residues within 9 Å of
+the drug picked in R from the residue table, and the angle picked as the one that brings the drug nearest the viewer</td></tr>
+<tr><td><img src="man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale blue, pocket residues as small teal spheres around an orange sphere for sotorasib, C12 in magenta"></td>
+<td><img src="man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks in the switch-II pocket, pocket residues as teal sticks, C12 as a magenta sphere, GDP in green sticks above"></td></tr>
+<tr><td colspan="2"><b>An interface computed in R</b>: PD-1 against PD-L1 (4ZQK), with each chain's residues
+within 9 Å of the other in a darker shade</td></tr>
+<tr><td><img src="man/figures/gallery/interface-ggplot.webp" alt="PD-1 in pale orange and PD-L1 in pale blue drawn by ggplot2, the strands where they meet in dark red and dark blue"></td>
+<td><img src="man/figures/gallery/interface-pymol.webp" alt="The same plot ray-traced by PyMOL: two immunoglobulin domains face to face, the touching strands of each in dark red and dark blue"></td></tr>
+<tr><td colspan="2"><b>One protein in 1D and 3D</b>: ClinVar's pathogenic missense counts along p53, composed with
+patchwork above its AlphaFold model in the same domain colours and with the same hotspots</td></tr>
+<tr><td><img src="man/figures/gallery/track-ggplot.webp" alt="A lollipop plot of pathogenic missense counts along p53 over bars for its transactivation, DNA-binding and tetramerization domains, above p53's structure in the same domain colours with the busiest residues as red spheres"></td>
+<td><img src="man/figures/gallery/track-pymol.webp" alt="The structure half ray-traced by PyMOL: the DNA-binding domain in green with red spheres on its hotspots, the tetramerization helix in orange, the disordered regions in grey"></td></tr>
+</table>
 
 ## A structure by pLDDT, with marked residues
 
@@ -40,8 +77,11 @@ p <- ggprotein(s, view = protein_view(turn = 20)) +
   geom_residue(aes(fill = kind), data = hot, size = 4) +
   scale_fill_manual(values = c(structural = "#e69f00", contact = "#d1007a"), name = NULL) +
   geom_residue_label(data = hot)
-p             # the ggplot
-protein3d(p)  # the same plot in Mol*
+
+p                                  # the ggplot
+pymol_save(p, "p53.png")           # ray-traced by PyMOL
+protein3d_save(p, "p53-molstar.png", occlusion = TRUE)  # rendered by Mol*
+protein3d(p)                       # interactive, in Mol*
 ```
 
 <table>
@@ -68,10 +108,10 @@ v <- genome_to_residue(
   tx, m
 )
 v
-#>       pos    id protein_pos codon_base aa chain residue label_seq_id plddt
-#> 1 7675088 R175H         175          2  R     A     175           82    NA
-#> 2 7674220 R248W         248          2  R     A     248          155    NA
-#> 3 7673802 R273H         273          2  R     A     273          180    NA
+#>       pos    id protein_pos codon_base aa chain residue ins_code label_seq_id plddt
+#> 1 7675088 R175H         175          2  R     A     175                   82    NA
+#> 2 7674220 R248W         248          2  R     A     248                  155    NA
+#> 3 7673802 R273H         273          2  R     A     273                  180    NA
 
 ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
   geom_backbone(aes(colour = chain)) +
@@ -87,14 +127,34 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
 <td><img src="man/figures/variants-protein3d.png" alt="The same plot in the protein3d plugin: the Mol* cartoon at the same angle, chains colored as in the plot under a key of p53 A, B, C and DNA E, F, and the three sites as magenta spheres against the DNA"></td></tr>
 </table>
 
+## Static images
+
+| function            | what it draws                                                                                                    | needs                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `ggsave(p)`         | ggplot2's own drawing: a shaded tube through each residue's CA, with no helices or sheets, as PDF, SVG or PNG    | nothing more                                                               |
+| `pymol_save(p)`     | a PyMOL cartoon (helices, sheets, ligands as sticks), ray-traced headless, as PNG                                | `pip install pymol-open-source`, or `options(ggprotein3d.pymol = <path>)`  |
+| `protein3d_save(p)` | the protein3d plugin's Mol\* cartoon, from Mol\*'s own image export in headless Chrome, as PNG                   | chromote and Chrome                                                        |
+
+The ggplot is vector graphics, so it composes with other plots (patchwork,
+facets of a residue table) and scales to any size. The PyMOL and Mol\* images
+are the cartoons structural biologists expect, from the same plot.
+
+`pymol_script(p)` returns the PyMOL script, if you want to adjust it by hand. It
+sets each residue's colour from the plot's scale, so the PyMOL image matches the
+ggplot exactly, censored values and `na.value` included. `protein3d_save()`
+takes `protein3d_spec()`'s options, such as `occlusion = TRUE` or
+`surface = 0.4`. Where the system forbids Chrome's sandbox, as Ubuntu 23.10 and
+later do for a Chrome outside a package, set
+`options(ggprotein3d.chrome_args = c("--no-sandbox", "--enable-unsafe-swiftshader"))`.
+
 ## What carries over to 3D
 
-| ggplot2                                              | protein3d view                                                                                          |
+| ggplot2                                              | protein3d view and PyMOL                                                                                |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `geom_backbone(aes(colour = plddt))`, `chain`, `b_factor`, `residue_name` | `encoding.color` on the plugin's own field, every chain                                                |
-| `geom_backbone(aes(colour = <your column>))`         | a `transform` lookup keyed by protein position, then `encoding.color` on it: the mapped protein's chains |
+| `geom_backbone(aes(colour = <your column>))`         | a `transform` lookup keyed by protein position, then `encoding.color` on it: the mapped protein's chains. PyMOL colours every residue the column covers |
 | continuous, binned, discrete colour scale            | `linear` (or `log`) ramp sampled from the scale, `threshold` at its breaks, `ordinal` with its labels    |
-| `geom_residue()`                                     | a sphere or stick mark per residue, its fill, size and key name                                         |
+| `geom_residue()`                                     | a sphere or stick mark per residue, with its fill, size and key name                                    |
 | `geom_residue_label()`                               | a text mark                                                                                             |
 | `geom_distance()`                                    | a distance measurement                                                                                  |
 | `protein_view()`                                     | the camera                                                                                              |
@@ -108,6 +168,6 @@ sent inline does not hit a URL length limit.
 
 Every position in R is 1-based: genome positions as in a VCF or `GRanges`, and
 protein positions as papers cite them. `residue` is a structure's author number
-(`auth_seq_id`), the one a paper cites, such as R248 in 1TUP chain A.
-`label_seq_id` is the residue's place in its entity's full sequence, which is
-how Mol\* addresses it.
+(`auth_seq_id`), the one a paper cites, such as R248 in 1TUP chain A, and
+`ins_code` is its insertion code. `label_seq_id` is the residue's place in its
+entity's full sequence, which is how Mol\* addresses it.

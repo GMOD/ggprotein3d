@@ -31,9 +31,9 @@ read_structure <- function(file, url = NULL) {
   text <- read_text(file)
   s <- js_call("readStructure", list(text = text))
   if (!is.null(url)) {
-    return(new_structure(s, source = url, remote = TRUE, text = NULL))
+    return(new_structure(s, source = url, remote = TRUE, text = text))
   }
-  new_structure(s, source = file, remote = remote, text = if (!remote) text)
+  new_structure(s, source = file, remote = remote, text = text)
 }
 
 #' @rdname read_structure
@@ -179,7 +179,9 @@ AA3 <- c(
   ALA = "A", ARG = "R", ASN = "N", ASP = "D", CYS = "C", GLN = "Q", GLU = "E",
   GLY = "G", HIS = "H", ILE = "I", LEU = "L", LYS = "K", MET = "M", PHE = "F",
   PRO = "P", SER = "S", THR = "T", TRP = "W", TYR = "Y", VAL = "V", SEC = "U",
-  PYL = "O", MSE = "M", DA = "A", DC = "C", DG = "G", DT = "T", DU = "U",
+  PYL = "O", MSE = "M", TPO = "T", SEP = "S", PTR = "Y", MLY = "K", M3L = "K",
+  HYP = "P", CSO = "C", CME = "C", KCX = "K", LLP = "K", PCA = "E", CSD = "C",
+  OCS = "C", DA = "A", DC = "C", DG = "G", DT = "T", DU = "U",
   A = "A", C = "C", G = "G", U = "U"
 )
 

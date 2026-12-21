@@ -118,6 +118,15 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
       }))
     }
   }
+  unnamed <- function(site) grepl("^:", site)
+  dropped <- vapply(marks, function(m) unnamed(m$site), NA)
+  dropped_d <- vapply(distances, function(d) unnamed(d$a) || unnamed(d$b), NA)
+  if (any(dropped) || any(dropped_d)) {
+    warning("the 3D view cannot name a residue of a chain without an id, so ",
+      sum(dropped) + sum(dropped_d), " mark(s) and distance(s) are left out of it", call. = FALSE)
+    marks <- marks[!dropped]
+    distances <- distances[!dropped_d]
+  }
   if (length(transform)) view$transform <- transform
   if (length(marks)) view$marks <- marks
   if (length(distances)) view$distances <- distances
@@ -182,8 +191,19 @@ backbone_color <- function(plot, layer, built, meta) {
     rlang::as_string(expr[[3]])
   }
   color <- c(scale_spec(scale), list(legend = drop_null(list(title = title))))
+  data <- layer$layer_data(plot$data)
+  values <- rlang::eval_tidy(m, data)
+  # ggplot2 paints a value outside a continuous scale's limits na.value,
+  # where the plugin's ramp clamps it to an end; such a column goes over by
+  # lookup, its censored values missing, which the plugin paints invalid
+  censored <- censored_values(scale, values)
   if (!is.null(column) && column %in% names(PLUGIN_FIELDS) &&
-    !(column == "plddt" && !meta$structure$plddt)) {
+    !(column == "plddt" && !meta$structure$plddt) &&
+    (!any(censored) || is.null(meta$mapping))) {
+    if (any(censored)) {
+      warning("values outside the colour limits take the ramp's end colours in 3D, ",
+        "and na.value in the plot", call. = FALSE)
+    }
     return(list(color = c(list(field = unname(PLUGIN_FIELDS[column])), color)))
   }
   if (is.null(meta$mapping)) {
@@ -191,11 +211,10 @@ backbone_color <- function(plot, layer, built, meta) {
       "reaches the 3D view by protein position, and this plot has no protein mapping",
       call. = FALSE)
   }
-  data <- layer$layer_data(plot$data)
-  values <- rlang::eval_tidy(m, data)
+  values[censored] <- NA
   keep <- !is.na(data$protein_pos) & data$chain == meta$mapping$chain & !is.na(values)
   vals <- values[keep]
-  if (is.factor(vals)) vals <- as.character(vals)
+  if (!is.numeric(vals)) vals <- as.character(vals)
   field <- column %||% "value"
   lookup <- list(
     type = "lookup",
@@ -205,32 +224,69 @@ backbone_color <- function(plot, layer, built, meta) {
   list(color = c(list(field = field), color), transform = lookup)
 }
 
+censored_values <- function(scale, values) {
+  out <- rep(FALSE, length(values))
+  if (!inherits(scale, "ScaleContinuous") || !is.numeric(values)) return(out)
+  lim <- scale$get_limits()
+  probe <- lim[2] + abs(diff(lim)) + 1
+  if (!is.na(scale$oob(probe, range = lim))) return(out)
+  t <- scale$get_transformation()$transform(values)
+  !is.na(t) & (t < min(lim) | t > max(lim))
+}
+
 drop_null <- function(x) x[!vapply(x, is.null, NA)]
+
+# The plugin's log ramp is log10's, which spaces colours as any log does
+LOG_TRANSFORMS <- c("log-10", "log-2", "log-2.718282", "log-e", "log")
 
 # A ggplot2 colour scale as the plugin's Vega-Lite scale
 scale_spec <- function(scale) {
   if (is.null(scale)) return(list())
   na <- scale$na.value
   invalid <- if (!is.null(na) && !is.na(na)) hex(na)
+  trans <- if (inherits(scale, "ScaleContinuous") || inherits(scale, "ScaleBinned")) {
+    scale$get_transformation()
+  }
   if (inherits(scale, "ScaleBinned")) {
-    breaks <- scale$get_breaks()
-    breaks <- breaks[!is.na(breaks)]
     lim <- scale$get_limits()
-    mids <- (c(lim[1], breaks) + c(breaks, lim[2])) / 2
-    return(drop_null(list(scale = drop_null(list(
-      type = "threshold", domain = as.list(inverse(scale, breaks)),
-      range = as.list(hex(scale$map(mids))), invalid = invalid
-    )))))
+    breaks <- scale$get_breaks()
+    breaks <- sort(breaks[!is.na(breaks) & breaks > min(lim) & breaks < max(lim)])
+    edges <- c(min(lim), breaks, max(lim))
+    mids <- (edges[-1] + edges[-length(edges)]) / 2
+    cuts <- trans$inverse(breaks)
+    cols <- hex(scale$map(mids))
+    labels <- as.character(scale$get_labels(breaks))
+    if (length(cuts) > 1 && cuts[1] > cuts[2]) {
+      stop("protein3d() cannot carry a reversed binned scale to the 3D view", call. = FALSE)
+    }
+    # ggplot2's bins close on the right, (50, 70], and the plugin's
+    # thresholds on the left, [50, 70); a cut a hair above each break puts a
+    # value on the break in the bin below, as the plot does
+    nudged <- cuts + pmax(abs(cuts), 1) * 1e-9
+    names <- c(
+      paste("\u2264", labels[1]),
+      if (length(labels) > 1) paste(labels[-length(labels)], "\u2013", labels[-1]),
+      paste(">", labels[length(labels)])
+    )
+    return(list(scale = drop_null(list(
+      type = "threshold", domain = as.list(nudged), range = as.list(cols),
+      names = as.list(names), invalid = invalid
+    ))))
   }
   if (inherits(scale, "ScaleContinuous")) {
-    lim <- scale$get_limits()
-    at <- seq(lim[1], lim[2], length.out = 9)
-    trans <- scale$get_transformation()$name
-    type <- if (grepl("^log", trans)) "log" else "linear"
+    ends <- sort(trans$inverse(scale$get_limits()))
+    if (trans$name %in% LOG_TRANSFORMS) {
+      type <- "log"
+      at <- trans$inverse(seq(trans$transform(ends[1]), trans$transform(ends[2]), length.out = 9))
+    } else {
+      # the plugin's linear ramp spaces its colours evenly in the data, so a
+      # transformed scale's are sampled finely enough to follow its curve
+      type <- "linear"
+      at <- seq(ends[1], ends[2], length.out = if (trans$name == "identity") 9 else 33)
+    }
     return(list(scale = drop_null(list(
-      type = type, domainMin = inverse(scale, lim[1]),
-      domainMax = inverse(scale, lim[2]),
-      range = as.list(hex(scale$map(at))), invalid = invalid
+      type = type, domainMin = ends[1], domainMax = ends[2],
+      range = as.list(hex(scale$map(trans$transform(at)))), invalid = invalid
     ))))
   }
   lim <- scale$get_limits()
@@ -244,7 +300,6 @@ scale_spec <- function(scale) {
   )))
 }
 
-inverse <- function(scale, x) scale$get_transformation()$inverse(x)
 
 # A discrete fill scale's label for each resolved color, for a mark's
 # entry in the view's key
@@ -262,7 +317,8 @@ residue_marks <- function(data, layer, built) {
   mark <- layer$geom_params$mark %||% "sphere"
   names <- if (!is.null(layer$mapping$fill)) colour_names(built, data$fill) else NA
   names <- rep_len(names, nrow(data))
-  size <- data$size / GeomResidue$default_aes$size
+  # the plugin's size is a multiple of its sphere's own, read as px past 3
+  size <- pmin(data$size / GeomResidue$default_aes$size, MAX_MARK_SIZE)
   lapply(seq_len(nrow(data)), function(i) {
     color <- drop_null(list(value = hex(data$fill[i]), name = if (!is.na(names[i])) names[i]))
     enc <- list(color = color)
@@ -270,6 +326,8 @@ residue_marks <- function(data, layer, built) {
     list(site = data$site[i], mark = mark, encoding = enc)
   })
 }
+
+MAX_MARK_SIZE <- 3
 
 label_marks <- function(data) {
   if (!nrow(data)) return(list())
@@ -287,14 +345,17 @@ label_marks <- function(data) {
 }
 
 # The camera that sees the structure as the plot draws it: the eye on the
-# plot's toward-the-viewer axis, its up the plot's vertical
+# plot's toward-the-viewer axis, its up the plot's vertical, as far back as
+# Mol*'s 45 degree field of view needs to fit the structure's widest extent
 view_camera <- function(meta) {
   v <- meta$view
   r <- meta$structure$residues
   xyz <- as.matrix(r[r$polymer, c("x", "y", "z")])
-  radius <- sqrt(max(rowSums(sweep(xyz, 2, v$center)^2)))
+  proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
+  half <- max(abs(proj[, 1:2])) * 1.05
+  dist <- half / tan(22.5 * pi / 180)
   list(
-    position = as.list(unname(v$center + v$rotation[3, ] * radius * 3)),
+    position = as.list(unname(v$center + v$rotation[3, ] * dist)),
     target = as.list(unname(v$center)),
     up = as.list(unname(v$rotation[2, ])),
     mode = "orthographic"

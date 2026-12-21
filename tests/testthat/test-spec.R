@@ -33,7 +33,7 @@ test_that("a column of the user's goes over as a lookup by protein position", {
   score <- data.frame(protein_pos = 1:393, score = (1:393) / 393)
   sp <- spec_of(ggprotein(m) +
     geom_backbone(aes(colour = score), data = function(d) merge(d, score, all.x = TRUE)) +
-    scale_colour_binned(breaks = c(0.25, 0.5, 0.75)))
+    scale_colour_binned(breaks = c(0.3, 0.5, 0.7)))
   t <- sp$transform[[1]]
   expect_equal(t$type, "lookup")
   expect_equal(t$as, "score")
@@ -44,8 +44,11 @@ test_that("a column of the user's goes over as a lookup by protein position", {
   expect_equal(t$from$values[["248"]], 248 / 393)
   s <- sp$encoding$color$scale
   expect_equal(s$type, "threshold")
-  expect_equal(unlist(s$domain), c(0.25, 0.5, 0.75))
+  # the observed residues' scores span 0.24 to 0.74, so every break is inside
+  expect_equal(unlist(s$domain), c(0.3, 0.5, 0.7), tolerance = 1e-6)
+  expect_true(all(unlist(s$domain) > c(0.3, 0.5, 0.7)))
   expect_length(s$range, 4)
+  expect_length(s$names, 4)
   expect_equal(sp$structures[[1]]$userProvidedTranscriptSequence, p53())
   expect_equal(sp$structures[[1]]$mappedEntityId, "3")
 })
@@ -103,4 +106,76 @@ test_that("protein3d_url puts the spec in the fragment", {
 
 test_that("protein3d refuses a plot that is not a ggprotein", {
   expect_error(protein3d_spec(ggplot(mtcars)), "ggprotein")
+})
+
+# The plugin's threshold scale: the first cut a value reaches, from the left
+threshold_colour <- function(s, v) unlist(s$range)[findInterval(v, unlist(s$domain)) + 1]
+# The plugin's linear ramp: evenly spaced colours between the domain's ends
+ramp_colour <- function(s, v) {
+  r <- unlist(s$range)
+  t <- (v - s$domainMin) / (s$domainMax - s$domainMin)
+  r[round(t * (length(r) - 1)) + 1]
+}
+
+test_that("a value on a break falls in the bin ggplot2 puts it in", {
+  p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_viridis_b(breaks = c(50, 70, 90))
+  s <- spec_of(p)$encoding$color$scale
+  sc <- ggplot_build(p)$plot$scales$get_scales("colour")
+  for (v in c(50, 70, 70.001, 90, 95)) {
+    expect_equal(threshold_colour(s, v), hex(sc$map(v)), info = v)
+  }
+  expect_equal(unlist(s$names), c("\u2264 50", "50 \u2013 70", "70 \u2013 90", "> 90"))
+})
+
+test_that("reversed and transformed scales paint as the plot does", {
+  for (trans in c("reverse", "sqrt")) {
+    p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+      scale_colour_viridis_c(transform = trans, limits = c(40, 100), oob = scales::squish)
+    s <- spec_of(p)$encoding$color$scale
+    expect_lt(s$domainMin, s$domainMax)
+    expect_equal(s$type, "linear")
+    sc <- ggplot_build(p)$plot$scales$get_scales("colour")
+    for (v in c(40, 55, 70, 85, 100)) {
+      expect_equal(ramp_colour(s, v), hex(sc$map(sc$transform(v))), info = paste(trans, v))
+    }
+  }
+  s <- spec_of(ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_viridis_c(transform = "log10"))$encoding$color$scale
+  expect_equal(s$type, "log")
+})
+
+test_that("values outside the limits go over missing, painted as na.value", {
+  p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_viridis_c(limits = c(50, 90), na.value = "grey80")
+  sp <- spec_of(p)
+  expect_equal(sp$encoding$color$field, "plddt")
+  vals <- unlist(sp$transform[[1]]$from$values)
+  expect_true(all(vals >= 50 & vals <= 90))
+  expect_lt(length(vals), 393)
+  expect_equal(sp$encoding$color$scale$invalid, "#CCCCCC")
+  # squished values keep the plugin's own field
+  sq <- spec_of(ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_viridis_c(limits = c(50, 90), oob = scales::squish))
+  expect_null(sq$transform)
+})
+
+test_that("a logical colour goes over as the strings its domain names", {
+  sp <- spec_of(ggprotein(af()) + geom_backbone(aes(colour = residue > 100)))
+  vals <- unlist(sp$transform[[1]]$from$values)
+  expect_setequal(unique(vals), c("FALSE", "TRUE"))
+  expect_equal(unlist(sp$encoding$color$scale$domain), c("FALSE", "TRUE"))
+})
+
+test_that("a chain without an id is left out of the 3D view, with a warning", {
+  lines <- c(
+    "ATOM      1  CA  MET    10       0.000   0.000   0.000  1.00 20.00           C",
+    "ATOM      2  CA  GLY    11       3.800   0.000   0.000  1.00 30.00           C",
+    "ATOM      3  CA  ALA    12       7.600   0.000   0.000  1.00 40.00           C"
+  )
+  f <- tempfile(fileext = ".pdb")
+  writeLines(lines, f)
+  p <- ggprotein(read_structure(f)) + geom_backbone() + geom_residue(data = ~ .x[1, ])
+  expect_warning(sp <- spec_of(p), "without an id")
+  expect_null(sp$marks)
 })

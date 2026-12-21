@@ -1,0 +1,62 @@
+library(ggplot2)
+
+test_that("the PyMOL script colours each residue as the plot does", {
+  p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_binned(breaks = c(50, 70, 90), type = "viridis")
+  script <- pymol_script(p, structure_file = "s.cif")
+  defs <- grep("^set_color ggp\\d+", script, value = TRUE)
+  expect_length(defs, 4)
+  cols <- residue_colours(p)
+  r248 <- cols$colour[cols$residue == 248]
+  name <- sub("^set_color (ggp\\d+).*", "\\1", defs[vapply(defs, function(d) {
+    v <- as.numeric(strsplit(sub(".*\\[(.*)\\]", "\\1", d), ", ")[[1]])
+    identical(hex(grDevices::rgb(v[1], v[2], v[3])), r248)
+  }, NA)])
+  expect_true(any(grepl(sprintf("^color %s, s and chain A and resi .*\\b248\\b", name), script)))
+})
+
+test_that("marks, labels and distances reach the script", {
+  p <- ggprotein(tup()) + geom_backbone(colour = "grey70") +
+    geom_residue(data = data.frame(site = "A:248"), fill = "red") +
+    geom_residue(data = data.frame(site = "B:100"), mark = "stick") +
+    geom_residue_label(data = data.frame(site = "A:248")) +
+    geom_distance("A:248", "B:248")
+  script <- pymol_script(p, structure_file = "s.cif")
+  expect_true(any(grepl("show spheres, \\(\\(s and chain A and resi 248\\) and \\(name CA", script)))
+  expect_true(any(grepl("show sticks, (s and chain B and resi 100)", script, fixed = TRUE)))
+  expect_true(any(grepl('label first .*chain A and resi 248.*"R248"', script)))
+  expect_true(any(grepl("^distance d1, ", script)))
+  expect_match(script[length(script)], "^set_view \\(")
+})
+
+test_that("the PyMOL view looks down the plot's depth axis", {
+  p <- ggprotein(af(), view = protein_view(turn = 40, tilt = -20))
+  view <- as.numeric(strsplit(sub("set_view \\((.*)\\)", "\\1",
+    pymol_view(attr(p$data, "protein3d"), 4 / 3)), ",")[[1]])
+  rot <- matrix(view[1:9], 3)
+  meta <- attr(p$data, "protein3d")
+  expect_equal(rot, meta$view$rotation, tolerance = 1e-6)
+  expect_equal(view[13:15], unname(meta$view$center), tolerance = 1e-6)
+  expect_equal(view[18], 1)
+})
+
+test_that("a negative residue number is escaped for PyMOL", {
+  expect_equal(pml_site("A:-3"), "(s and chain A and resi \\-3)")
+  expect_equal(pml_site("A:100A"), "(s and chain A and resi 100A)")
+})
+
+test_that("pymol_save renders when PyMOL is installed", {
+  skip_if(!nzchar(pymol_executable()), "no PyMOL")
+  skip_on_cran()
+  f <- tempfile(fileext = ".png")
+  pymol_save(ggprotein(tup()) + geom_backbone(aes(colour = chain)), f, width = 300, height = 240)
+  expect_gt(file.size(f), 1000)
+})
+
+test_that("protein3d_save writes Mol*'s image of the view", {
+  skip_if(Sys.getenv("GGPROTEIN3D_BROWSER_TESTS") == "", "set GGPROTEIN3D_BROWSER_TESTS to drive Chrome")
+  skip_if_not_installed("chromote")
+  f <- tempfile(fileext = ".png")
+  protein3d_save(ggprotein(af()) + geom_backbone(aes(colour = plddt)), f, width = 400, height = 300)
+  expect_equal(readBin(f, "raw", 4), as.raw(c(0x89, 0x50, 0x4e, 0x47)))
+})

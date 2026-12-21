@@ -18,9 +18,9 @@
 #'   `description`, `low_similarity` (`TRUE` when the match may be chance),
 #'   `alignment` (the two aligned strings) and `positions`, a data frame with a
 #'   row per aligned residue: `protein_pos` (1-based), `structure_pos`
-#'   (1-based in the entity's sequence), `label_seq_id` and `residue` (author
-#'   number, `NA` for a residue the model does not resolve), and the
-#'   `structure` it maps.
+#'   (1-based in the entity's sequence), `label_seq_id`, and `residue` and
+#'   `ins_code` (author number and insertion code on the mapping's chain, `NA`
+#'   for a residue the model does not resolve), and the `structure` it maps.
 #' @export
 #' @examples
 #' s <- read_structure(system.file("extdata", "1TUP.cif.gz", package = "ggprotein3d"))
@@ -67,9 +67,9 @@ map_protein <- function(structure, protein = NULL, chain = NULL,
     structure_pos = struct_pos,
     label_seq_id = seq_ids[struct_pos]
   )
-  res <- structure$residues
-  on_chain <- res[res$chain == first_chain & res$polymer, ]
-  positions$residue <- on_chain$residue[match(positions$label_seq_id, on_chain$label_seq_id)]
+  on_chain <- chain_residues(structure, first_chain, positions$label_seq_id)
+  positions$residue <- on_chain$residue
+  positions$ins_code <- on_chain$ins_code
   positions$aa <- substring(protein, positions$protein_pos, positions$protein_pos)
   positions <- positions[order(positions$protein_pos), ]
   rownames(positions) <- NULL
@@ -104,26 +104,51 @@ print.protein_mapping <- function(x, ...) {
 #' @param mapping A [map_protein()] mapping.
 #' @param protein_pos 1-based protein positions.
 #' @param residue Author residue numbers on `chain`.
-#' @param chain Author chain id; the mapping's first chain by default.
+#' @param chain Author chain id, one of the mapped entity's; the mapping's
+#'   chain by default. Chains of one entity share `label_seq_id` but each has
+#'   its own author numbering.
+#' @param ins_code Insertion codes of `residue`, `""` for none.
 #' @return `protein_to_residue()`: a data frame with `protein_pos`, `chain`,
-#'   `residue`, `label_seq_id`, `NA` where the structure has no residue for
-#'   the position. `residue_to_protein()`: the protein positions, `NA` for a
-#'   residue outside the alignment.
+#'   `residue`, `ins_code` and `label_seq_id`, `NA` where the chain has no
+#'   residue for the position. `residue_to_protein()`: the protein positions,
+#'   `NA` for a residue outside the alignment.
 #' @export
 protein_to_residue <- function(mapping, protein_pos, chain = mapping$chain) {
+  check_chain(mapping, chain)
   pos <- mapping$positions
-  hit <- match(protein_pos, pos$protein_pos)
+  label <- pos$label_seq_id[match(protein_pos, pos$protein_pos)]
+  on_chain <- chain_residues(mapping$structure, chain, label)
   data.frame(
     protein_pos = as.integer(protein_pos),
-    chain = chain,
-    residue = pos$residue[hit],
-    label_seq_id = pos$label_seq_id[hit]
+    chain = rep_len(chain, length(protein_pos)),
+    residue = on_chain$residue,
+    ins_code = on_chain$ins_code,
+    label_seq_id = label
   )
 }
 
 #' @rdname protein_to_residue
 #' @export
-residue_to_protein <- function(mapping, residue) {
+residue_to_protein <- function(mapping, residue, chain = mapping$chain, ins_code = "") {
+  check_chain(mapping, chain)
+  r <- mapping$structure$residues
+  r <- r[r$chain == chain & r$polymer, ]
+  label <- r$label_seq_id[match(paste(residue, ins_code), paste(r$residue, r$ins_code))]
   pos <- mapping$positions
-  pos$protein_pos[match(residue, pos$residue)]
+  pos$protein_pos[match(label, pos$label_seq_id)]
+}
+
+check_chain <- function(mapping, chain) {
+  if (length(chain) != 1 || !chain %in% mapping$chains) {
+    stop("chain ", paste(chain, collapse = ","), " is not one the protein maps to (",
+      paste(mapping$chains, collapse = ","), ")", call. = FALSE)
+  }
+}
+
+# The author number and insertion code of each label_seq_id on one chain
+chain_residues <- function(structure, chain, label_seq_id) {
+  r <- structure$residues
+  r <- r[r$chain == chain & r$polymer, ]
+  hit <- match(label_seq_id, r$label_seq_id)
+  data.frame(residue = r$residue[hit], ins_code = r$ins_code[hit])
 }

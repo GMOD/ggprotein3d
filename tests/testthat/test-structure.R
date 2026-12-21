@@ -42,8 +42,8 @@ test_that("a PDB file numbers residues by their author numbers", {
   writeLines(lines, f)
   s <- read_structure(f)
   expect_equal(s$id, "9XYZ")
-  expect_equal(s$entities$sequence, "MGA")
-  expect_equal(s$entities$chains[[1]], c("A", "B"))
+  expect_equal(s$entities$sequence, c("MGA", "MGA"))
+  expect_equal(unlist(s$entities$chains), c("A", "B"))
   expect_equal(s$entities$seq_ids[[1]], c(10L, 11L, 13L))
   expect_equal(s$residues$x[1], 1)
   expect_setequal(s$residues$residue_name[!s$residues$polymer], "ZN")
@@ -53,4 +53,58 @@ test_that("a PDB file numbers residues by their author numbers", {
 
 test_that("a missing file says so", {
   expect_error(read_structure("no/such.cif"), "no such file")
+})
+
+read_pdb_lines <- function(lines) {
+  f <- tempfile(fileext = ".pdb")
+  writeLines(lines, f)
+  read_structure(f)
+}
+
+atom <- function(serial, comp, chain, num, x, ins = " ", name = " CA ", record = "ATOM  ") {
+  sprintf("%s%5d %s %3s %1s%4d%1s   %8.3f%8.3f%8.3f  1.00 20.00           C",
+    record, serial, name, comp, chain, num, ins, x, 0, 0)
+}
+
+test_that("a PDB file with SEQRES numbers residues against it, as Mol* does", {
+  s <- read_pdb_lines(c(
+    "SEQRES   1 A    5  MET GLY ALA SER LYS",
+    atom(1, "GLY", "A", 10, 0), atom(2, "ALA", "A", 11, 3.8), atom(3, "SER", "A", 12, 7.6)
+  ))
+  expect_equal(s$entities$sequence, "MGASK")
+  expect_equal(s$entities$seq_ids[[1]], 1:5)
+  expect_equal(s$residues$label_seq_id, 2:4)
+  expect_equal(s$residues$residue, 10:12)
+})
+
+test_that("an insertion code numbers a PDB file's residues linearly", {
+  s <- read_pdb_lines(c(
+    atom(1, "GLY", "A", 10, 0), atom(2, "ALA", "A", 10, 3.8, ins = "A"),
+    atom(3, "SER", "A", 11, 7.6)
+  ))
+  expect_equal(s$residues$label_seq_id, 1:3)
+  expect_equal(s$residues$ins_code, c("", "A", ""))
+  m <- map_protein(s)
+  expect_equal(residue_to_protein(m, 10, ins_code = "A"), 2)
+  expect_equal(residue_to_protein(m, 10), 1)
+})
+
+test_that("a modified residue in a HETATM record stays in the chain", {
+  het <- function(serial, name, x) atom(serial, "TPO", "A", 11, x, name = name, record = "HETATM")
+  s <- read_pdb_lines(c(
+    atom(1, "GLY", "A", 10, 0),
+    het(2, " N  ", 3), het(3, " CA ", 3.8), het(4, " C  ", 4.6),
+    atom(5, "SER", "A", 12, 7.6)
+  ))
+  expect_equal(s$entities$sequence, "GTS")
+  expect_true(all(s$residues$polymer))
+})
+
+test_that("each PDB chain is its own entity, as Mol* makes them", {
+  s <- read_pdb_lines(c(
+    atom(1, "GLY", "A", 1, 0), atom(2, "ALA", "A", 2, 3.8),
+    atom(3, "GLY", "B", 1, 0), atom(4, "ALA", "B", 2, 3.8)
+  ))
+  expect_equal(s$entities$entity, c("1", "2"))
+  expect_equal(unlist(s$entities$chains), c("A", "B"))
 })

@@ -221,10 +221,18 @@ residue_join <- function(data) {
     parts <- parse_sites(data$site)
     data$chain <- parts$chain
     data$residue <- parts$residue
+    data$ins_code <- parts$ins_code
   }
   keys <- intersect(c("chain", "residue", "protein_pos"), names(data))
   if (!length(keys)) {
     stop("residue data needs a chain, residue, protein_pos or site column", call. = FALSE)
+  }
+  # an author number names the residue without an insertion code, 100 and
+  # not 100A, unless the data says otherwise
+  if ("residue" %in% keys) {
+    if (!"ins_code" %in% names(data)) data$ins_code <- ""
+    data$ins_code[is.na(data$ins_code)] <- ""
+    keys <- c(keys, "ins_code")
   }
   function(d) {
     if (!"chain" %in% keys) {
@@ -240,25 +248,31 @@ residue_join <- function(data) {
     extra <- setdiff(names(data), c(keys, "site"))
     clash <- intersect(extra, names(d))
     d <- d[, setdiff(names(d), clash), drop = FALSE]
-    out <- merge(data, d, by = keys, sort = FALSE)
+    # a row whose key is missing, such as a variant outside the CDS, names
+    # no residue; merge() would match it to every residue missing that key
+    rows <- data[stats::complete.cases(data[keys]), , drop = FALSE]
+    out <- merge(rows, d, by = keys, sort = FALSE)
     if (!nrow(out)) warning("no residue of the data is in the structure", call. = FALSE)
     add_site(out)
   }
 }
 
 parse_sites <- function(site) {
-  m <- regmatches(site, regexec("^([^:]+):(-?\\d+)$", site))
-  ok <- lengths(m) == 3
+  m <- regmatches(site, regexec("^([^:@[:space:]]+):(-?\\d+)([A-Za-z]?)$", site))
+  ok <- lengths(m) == 4
   if (!all(ok)) {
-    stop("a site is chain:residue, such as A:248; not ", site[!ok][1], call. = FALSE)
+    stop("a site is chain:residue, such as A:248 or A:100A; not ", site[!ok][1], call. = FALSE)
   }
-  data.frame(chain = vapply(m, `[`, "", 2), residue = as.integer(vapply(m, `[`, "", 3)))
+  data.frame(
+    chain = vapply(m, `[`, "", 2), residue = as.integer(vapply(m, `[`, "", 3)),
+    ins_code = vapply(m, `[`, "", 4)
+  )
 }
 
+# A residue's site as the plugin's marks name it, a ligand's included: its
+# chain and author number, which picks out that one copy
 add_site <- function(d) {
-  d$.site <- ifelse(
-    d$polymer, paste0(d$chain, ":", d$residue, d$ins_code), d$residue_name
-  )
+  d$.site <- paste0(d$chain, ":", d$residue, d$ins_code)
   d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue), d$residue_name)
   d
 }
@@ -366,9 +380,9 @@ geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
   ends <- function(d) {
     pa <- parse_sites(a)
     pb <- parse_sites(b)
-    key <- paste(d$chain, d$residue)
-    ia <- match(paste(pa$chain, pa$residue), key)
-    ib <- match(paste(pb$chain, pb$residue), key)
+    key <- paste(d$chain, d$residue, d$ins_code)
+    ia <- match(paste(pa$chain, pa$residue, pa$ins_code), key)
+    ib <- match(paste(pb$chain, pb$residue, pb$ins_code), key)
     if (anyNA(c(ia, ib))) {
       stop("a distance names a site the structure lacks: ",
         paste(c(a[is.na(ia)], b[is.na(ib)]), collapse = ", "), call. = FALSE)

@@ -42,15 +42,18 @@ if (flag === '--shots') {
     const problems = []
     page.on('pageerror', e => problems.push(e.message))
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
-    await page.waitForSelector('canvas', { timeout: 60000 })
-    await new Promise(r => setTimeout(r, 30000))
+    await page.waitForSelector('[data-testid="protein-view-ready"]', { timeout: 120000 })
+    // Mol* settles a moment after the view reports ready
+    await new Promise(r => setTimeout(r, 4000))
     // below JBrowse's menu bar
     await page.screenshot({
       path: path.join(dir, f.replace('.json', '-protein3d.png')),
       clip: { x: 0, y: 48, width: 1000, height: 712 },
     })
     const notices = await page.evaluate(() =>
-      [...document.querySelectorAll('.MuiAlert-message, .MuiSnackbarContent-message')].map(e => e.textContent),
+      (window.JBrowseRootModel?.session?.views ?? [])
+        .filter(v => v.type === 'ProteinView')
+        .flatMap(v => [...(v.shownNotices ?? [])].map(String)),
     )
     for (const n of [...problems, ...notices]) {
       failed = true

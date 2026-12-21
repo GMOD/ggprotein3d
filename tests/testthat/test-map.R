@@ -35,3 +35,16 @@ test_that("structure_residues adds protein positions on every mapped chain", {
   expect_setequal(hit$chain, c("A", "B", "C"))
   expect_true(all(is.na(r$protein_pos[r$chain %in% c("E", "F")])))
 })
+
+test_that("each chain reports its own residue numbers", {
+  s <- tup()
+  # renumber chain B and drop chain A's residue 250, which B and C resolve
+  s$residues$residue[s$residues$chain == "B"] <- s$residues$residue[s$residues$chain == "B"] + 1000L
+  s$residues <- s$residues[!(s$residues$chain == "A" & s$residues$residue == 250), ]
+  m <- map_protein(s, p53())
+  r <- do.call(rbind, lapply(c("A", "B", "C"), function(ch) protein_to_residue(m, 250, ch)))
+  expect_equal(r$residue, c(NA, 1250L, 250L))
+  expect_equal(residue_to_protein(m, 1248, chain = "B"), 248)
+  expect_error(protein_to_residue(m, 1, chain = "E"), "not one the protein maps to")
+  expect_equal(nrow(protein_to_residue(m, integer())), 0)
+})
