@@ -14,8 +14,12 @@ from this file and note the change in NEWS.md.
   other, the one in front over each few residues is drawn over the other
   (`coincident_offset()`), up to a straight cut where they swap. A ribbon in
   front along one edge and behind along the other shows whole or not at all,
-  where PyMOL's depth buffer draws the line they cross on. No outline is
-  drawn between two ribbons in one depth slice.
+  where PyMOL's depth buffer draws the line they cross on. A piece of ribbon
+  is sorted by the depth of its middle, so a tube passing under the near edge
+  of a tilted ribbon that is not its own partner can show through in dashes,
+  as the GDP state's switch II does in the KRAS row; sorting each half of the
+  ribbon's width by its own depth would halve that. No outline is drawn
+  between two ribbons in one depth slice.
 - **Spheres on strands.** `geom_residue()` marks the CA, and a strand's ribbon
   runs down the middle of its pleats, so a sphere can sit about 1 Å off the
   ribbon. PyMOL does the same unless flat sheets are turned off.
