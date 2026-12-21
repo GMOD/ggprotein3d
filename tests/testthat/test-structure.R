@@ -134,6 +134,9 @@ test_that("ss is the file's record of helices and strands, else the trace's", {
   f <- tempfile(fileext = ".pdb")
   writeLines(pdb, f)
   expect_equal(read_structure(f)$residues$ss, c("C", "H", "H", "H", "C", "E", "E", "C"))
+  # a file with no chain ids keeps its records
+  writeLines(gsub(" A ", "   ", pdb, fixed = TRUE), f)
+  expect_equal(read_structure(f)$residues$ss, c("C", "H", "H", "H", "C", "E", "E", "C"))
   # with no records, the trace decides: a straight line of CAs is all coil
   writeLines(pdb[-(1:2)], f)
   expect_equal(read_structure(f)$residues$ss, rep("C", 8))

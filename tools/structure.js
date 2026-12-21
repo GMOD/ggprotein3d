@@ -410,15 +410,16 @@ function readPdb(text) {
       seqres.set(chain, [...(seqres.get(chain) ?? []), ...comps])
       continue
     }
+    // a chain id as the atoms give it, a blank one the space it is
     if (line.startsWith('HELIX ')) {
       const helixClass = line.slice(38, 40).trim()
       if (!helixClass || COILED.has(helixClass)) {
-        ranges.push({ chain: line.slice(19, 20).trim(), start: Number(line.slice(21, 25)), end: Number(line.slice(33, 37)), ss: 'H' })
+        ranges.push({ chain: line.slice(19, 20), start: Number(line.slice(21, 25)), end: Number(line.slice(33, 37)), ss: 'H' })
       }
       continue
     }
     if (line.startsWith('SHEET ')) {
-      ranges.push({ chain: line.slice(21, 22).trim(), start: Number(line.slice(22, 26)), end: Number(line.slice(33, 37)), ss: 'E' })
+      ranges.push({ chain: line.slice(21, 22), start: Number(line.slice(22, 26)), end: Number(line.slice(33, 37)), ss: 'E' })
       continue
     }
     if (line.startsWith('MODEL')) {
