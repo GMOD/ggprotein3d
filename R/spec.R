@@ -90,16 +90,12 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
                            height = 650) {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("protein3d() takes a ggprotein() plot", call. = FALSE)
-  if (length(meta$structures) > 1) {
-    stop("only ggplot2 draws several structures in one plot yet: this one has ",
-      length(meta$structures), call. = FALSE)
-  }
   built <- ggplot2::ggplot_build(plot)
   view <- list(
     type = "ProteinView",
     height = height,
     showAlignment = show_alignment,
-    structures = list(structure_entry(meta))
+    structures = c(list(structure_entry(meta)), unname(lapply(meta$others, structure_entry, protein = meta$mapping$protein)))
   )
   transform <- list()
   marks <- list()
@@ -140,11 +136,43 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
   }
   view$silhouettes <- list(show = isTRUE(silhouettes))
   view$occlusion <- list(show = isTRUE(occlusion))
-  view$camera <- view_camera(meta)
+  drawn <- if (length(meta$others)) backbone_colours(plot)
+  if (!is.null(drawn)) {
+    # of several structures, each draws the chains the plot's backbones do
+    parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+    for (k in seq_along(parts)) {
+      chains <- unique(drawn$chain[drawn$structure == k])
+      r <- parts[[k]]$residues
+      if (length(chains) && !all(unique(r$chain[r$polymer]) %in% chains)) {
+        view$structures[[k]]$chains <- as.list(chains)
+      }
+      view$structures[[k]]$filter <- residue_filter(
+        drawn[drawn$structure == k, ], r[r$polymer & r$chain %in% chains, ]
+      )
+    }
+  }
+  view$camera <- view_camera(meta, drawn)
   view
 }
 
-structure_entry <- function(meta) {
+# The structure filter that keeps the residues a plot draws of the chains it
+# draws, where they are a stretch or a set of author numbers every chain
+# shares; NULL where every residue draws, or no one filter says which
+residue_filter <- function(drawn, polymer) {
+  if (!nrow(drawn) || nrow(drawn) >= nrow(polymer)) return(NULL)
+  per_chain <- split(drawn$residue, drawn$chain)
+  numbers <- sort(unique(drawn$residue))
+  if (!all(vapply(per_chain, function(n) setequal(n, numbers), NA))) return(NULL)
+  inside <- polymer$residue >= min(numbers) & polymer$residue <= max(numbers)
+  if (all(polymer$residue[inside] %in% numbers)) {
+    return(list(list(field = "residue", gte = min(numbers), lte = max(numbers))))
+  }
+  list(list(field = "residue", oneOf = as.list(numbers)))
+}
+
+# `protein` is the first structure's protein, which the view superposes
+# every structure through
+structure_entry <- function(meta, protein = NULL) {
   s <- meta$structure
   m <- meta$mapping
   entry <- if (s$remote) {
@@ -153,7 +181,7 @@ structure_entry <- function(meta) {
     list(data = s$text, fileName = basename(s$source))
   }
   if (!is.null(m)) {
-    entry$userProvidedTranscriptSequence <- m$protein
+    entry$userProvidedTranscriptSequence <- protein %||% m$protein
     if (s$format == "mmcif") entry$mappedEntityId <- m$entity
   }
   entry
@@ -195,7 +223,14 @@ backbone_color <- function(plot, layer, built, meta) {
     rlang::as_string(expr[[3]])
   }
   color <- c(scale_spec(scale), list(legend = drop_null(list(title = title))))
-  data <- layer$layer_data(plot$data)
+  # the view has a color of its own for each structure, which it names by
+  # the structure's label
+  if (identical(column, "structure") && length(meta$structures) > 1) {
+    return(list(color = list(field = "structure", legend = color$legend)))
+  }
+  # a value by protein position is the first structure's, which the view
+  # paints on every structure of that protein
+  data <- reference_residues(layer$layer_data(plot$data))
   values <- rlang::eval_tidy(m, data)
   # ggplot2 paints a value outside a continuous scale's limits na.value,
   # where the plugin's ramp clamps it to an end; such a column goes over by
@@ -351,9 +386,9 @@ label_marks <- function(data) {
 # The camera that sees the structure as the plot draws it: the eye on the
 # plot's toward-the-viewer axis, its up the plot's vertical, as far back as
 # Mol*'s 45 degree field of view needs to fit the structure's widest extent
-view_camera <- function(meta) {
+view_camera <- function(meta, drawn = NULL) {
   v <- meta$view
-  f <- view_fit(meta)
+  f <- view_fit(meta, drawn)
   dist <- max(f$half) * 1.05 / tan(22.5 * pi / 180)
   list(
     position = as.list(unname(f$target + v$rotation[3, ] * dist)),
@@ -363,14 +398,17 @@ view_camera <- function(meta) {
   )
 }
 
+# `drawn`, of a plot of several structures, is the residues its backbones
+# draw (backbone_colours()), which the camera then frames in the polymer's
+# place.
 # What a camera aims at to frame the polymer as the plot frames it: the
 # middle of its extent on the page, which is not the centering point when
 # protein_view() centered on some chains, and the half width and height of
 # that extent
-view_fit <- function(meta) {
+view_fit <- function(meta, drawn = NULL) {
   v <- meta$view
   r <- meta$structure$residues
-  xyz <- as.matrix(r[r$polymer, c("x", "y", "z")])
+  xyz <- as.matrix((if (is.null(drawn)) r[r$polymer, ] else drawn)[, c("x", "y", "z")])
   proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
   lo <- apply(proj[, 1:2, drop = FALSE], 2, min)
   hi <- apply(proj[, 1:2, drop = FALSE], 2, max)

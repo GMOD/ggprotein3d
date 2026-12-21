@@ -13,10 +13,9 @@
 #'
 #' Several structures draw in one plot from a list of them, named or not,
 #' such as a crystal and a model [superpose()] has moved onto it. The first
-#' sets the angle, and is the one residue tables, sites and distances name
-#' and [protein3d()] and [pymol_save()] would draw; the data gains a
-#' `structure` column of the list's names, to color or filter by, and every
-#' structure's `protein_pos` is in the first's protein.
+#' sets the angle, and is the one residue tables, sites and distances name;
+#' the data gains a `structure` column of the list's names, to color or
+#' filter by, and every structure's `protein_pos` is in the first's protein.
 #'
 #' @param x A [read_structure()] structure, or a [map_protein()] mapping,
 #'   whose protein positions then reach the data as `protein_pos`. A
@@ -68,7 +67,8 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
   first <- if (is.null(ids)) rep(TRUE, nrow(residues)) else residues$structure == ids[1]
   data <- project_residues(residues, view, view_frame(residues[first, , drop = FALSE], view))
   attr(data, "protein3d") <- list(
-    structure = s, mapping = m, view = attr(data, "view"), structures = ids
+    structure = s, mapping = m, view = attr(data, "view"), structures = ids,
+    others = lapply(parts[-1], also_mapping, reference = m)
   )
   base <- ggplot2::aes(
     x = .data$px, y = .data$py, depth = .data$depth, cue = .data$depth_cue,
@@ -91,11 +91,16 @@ with_structure <- function(residues, id) {
 # The residues of a structure drawn beside the plot's first, their protein
 # positions those of the first's protein where the structure holds it
 also_residues <- function(part, reference) {
-  if (inherits(part, "protein_mapping")) return(structure_residues(part$structure, part))
+  also <- also_mapping(part, reference)
+  structure_residues(also$structure, also$mapping)
+}
+
+also_mapping <- function(part, reference) {
+  if (inherits(part, "protein_mapping")) return(list(structure = part$structure, mapping = part))
   m <- if (!is.null(reference) && any(!part$entities$nucleic_acid)) {
     tryCatch(map_protein(part, reference$protein), error = function(e) NULL)
   }
-  structure_residues(part, m)
+  list(structure = part, mapping = m)
 }
 
 # The plot's first structure's residues, which a site or a residue table

@@ -34,10 +34,9 @@ view's angle carry over.
 
 Several structures draw in one plot from a list of them, named or not,
 such as a crystal and a model \code{\link[=superpose]{superpose()}} has moved onto it. The first
-sets the angle, and is the one residue tables, sites and distances name
-and \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} would draw; the data gains a
-\code{structure} column of the list's names, to color or filter by, and every
-structure's \code{protein_pos} is in the first's protein.
+sets the angle, and is the one residue tables, sites and distances name;
+the data gains a \code{structure} column of the list's names, to color or
+filter by, and every structure's \code{protein_pos} is in the first's protein.
 }
 \examples{
 s <- read_structure(system.file("extdata", "AF-P04637-F1.cif.gz", package = "ggprotein3d"))

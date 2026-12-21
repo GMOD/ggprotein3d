@@ -28,7 +28,8 @@ the RMSD.}
 \code{attr(, "superposition")} holds \code{rmsd} (angstroms, over the pairs
 fitted), \code{pairs} (how many were fitted), \code{shared} (how many the two
 share), and the \code{rotation} and \code{translation} applied:
-\code{xyz \%*\% t(rotation) + translation}.
+\code{xyz \%*\% t(rotation) + translation}. The structure keeps the whole move
+from its file's coordinates as \code{transform}, which \code{\link[=pymol_save]{pymol_save()}} applies.
 }
 \description{
 Moves \code{x} as a rigid body onto \code{onto}, fitting the CA atoms of the residues

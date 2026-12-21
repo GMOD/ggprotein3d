@@ -76,6 +76,55 @@ test_that("ggprotein draws several structures in the first one's frame", {
   expect_equal(nrow(layer_data(p + geom_distance("A:248", "B:248"), 1)), 1)
   # unnamed, structures take their ids
   expect_equal(levels(ggprotein(list(crystal, fit))$data$structure), c("1TUP", "AF-P04637-F1"))
-  expect_error(protein3d_spec(p + geom_backbone()), "several structures")
   expect_error(ggprotein(list(1, 2)), "a list of them")
+})
+
+test_that("a moved structure keeps the whole move from its file", {
+  s <- tup()
+  away <- moved(s, rotation_about("z", 25), c(30, 10, -20))
+  once <- suppressMessages(superpose(away, s))
+  twice <- suppressMessages(superpose(once, moved(s, rotation_about("x", 50), c(1, 2, 3))))
+  from_file <- as.matrix(away$residues[, c("x", "y", "z")]) %*% t(twice$transform$rotation) +
+    rep(twice$transform$translation, each = nrow(away$residues))
+  expect_equal(unname(from_file), unname(as.matrix(twice$residues[, c("x", "y", "z")])), tolerance = 1e-6)
+})
+
+test_that("several structures reach the 3D view and PyMOL", {
+  fit <- suppressMessages(superpose(af(), tup()))
+  p <- ggprotein(list(crystal = tup(), model = fit), view = protein_view(chains = "A")) +
+    geom_backbone(aes(colour = structure), data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
+    scale_colour_manual(values = c(crystal = "#5b9bd5", model = "#e69f00")) +
+    geom_residue(data = data.frame(residue = 248))
+  spec <- protein3d_spec(p)
+  # the view superposes them itself, through the first structure's protein
+  expect_length(spec$structures, 2)
+  expect_null(names(spec$structures))
+  expect_equal(spec$structures[[2]]$userProvidedTranscriptSequence,
+    spec$structures[[1]]$userProvidedTranscriptSequence)
+  expect_equal(spec$encoding$color$field, "structure")
+  # each draws what the plot draws of it
+  expect_equal(spec$structures[[1]]$chains, list("A"))
+  expect_null(spec$structures[[2]]$chains)
+  expect_equal(spec$structures[[2]]$filter, list(list(field = "residue", gte = 94, lte = 292)))
+  expect_equal(spec$marks[[1]]$site, "A:248")
+  expect_silent(jsonlite::toJSON(spec, auto_unbox = TRUE, null = "null"))
+
+  script <- pymol_script(p, structure_file = c("crystal.cif", "model.cif"))
+  expect_length(grep("^/cmd.load", script), 2)
+  # the model is moved as superpose() moved it, and only its drawn residues show
+  expect_length(grep("^/cmd.transform_selection\\('s2', .*homogenous=1", script), 1)
+  expect_true("hide cartoon, (s or s2)" %in% script)
+  expect_true(any(grepl("^show cartoon, s2 and chain A and resi 94\\+95", script)))
+  expect_false(any(grepl("^show cartoon, s and chain B", script)))
+  expect_true(any(grepl("^color ggp\\d+, s2 and chain A", script)))
+  expect_error(pymol_script(p, structure_file = "crystal.cif"), "a structure_file for each")
+  # the camera frames the drawn chain, not the whole crystal
+  meta <- attr(p$data, "protein3d")
+  expect_lt(max(view_fit(meta, backbone_colours(p))$half), max(view_fit(meta)$half))
+
+  # a value by protein position is the first structure's
+  by_pos <- protein3d_spec(ggprotein(list(crystal = tup(), model = fit)) +
+    geom_backbone(aes(colour = protein_pos)))
+  expect_equal(by_pos$transform[[1]]$type, "lookup")
+  expect_length(by_pos$transform[[1]]$from$values, 196)
 })

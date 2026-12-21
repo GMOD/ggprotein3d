@@ -25,7 +25,8 @@
 #'   `attr(, "superposition")` holds `rmsd` (angstroms, over the pairs
 #'   fitted), `pairs` (how many were fitted), `shared` (how many the two
 #'   share), and the `rotation` and `translation` applied:
-#'   `xyz %*% t(rotation) + translation`.
+#'   `xyz %*% t(rotation) + translation`. The structure keeps the whole move
+#'   from its file's coordinates as `transform`, which [pymol_save()] applies.
 #' @seealso [ggprotein()], which draws several structures in one plot.
 #' @export
 #' @examples
@@ -69,6 +70,13 @@ superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
   moved <- as.matrix(s$residues[, c("x", "y", "z")]) %*% t(fit$rotation) +
     rep(fit$translation, each = nrow(s$residues))
   s$residues[, c("x", "y", "z")] <- moved
+  # what has moved the residues from where the file has them, for a renderer
+  # that reads the file
+  before <- s$transform %||% list(rotation = diag(3), translation = c(0, 0, 0))
+  s$transform <- list(
+    rotation = fit$rotation %*% before$rotation,
+    translation = drop(fit$rotation %*% before$translation) + fit$translation
+  )
   out <- if (inherits(x, "protein_mapping")) {
     x$structure <- s
     x

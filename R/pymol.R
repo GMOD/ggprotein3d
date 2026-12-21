@@ -50,9 +50,13 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
   dir <- tempfile("ggprotein3d-pymol")
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
-  ext <- if (meta$structure$format == "pdb") "pdb" else "cif"
-  structure_file <- file.path(dir, paste0("structure.", ext))
-  writeLines(meta$structure$text, structure_file, useBytes = TRUE)
+  structures <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+  structure_file <- vapply(seq_along(structures), function(i) {
+    ext <- if (structures[[i]]$format == "pdb") "pdb" else "cif"
+    path <- file.path(dir, sprintf("structure%d.%s", i, ext))
+    writeLines(structures[[i]]$text, path, useBytes = TRUE)
+    path
+  }, "")
   out <- normalizePath(file, mustWork = FALSE)
   script <- pymol_script(plot,
     structure_file = structure_file, width = width, height = height,
@@ -71,7 +75,8 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
 }
 
 #' @rdname pymol_save
-#' @param structure_file The structure file the script loads.
+#' @param structure_file The structure file the script loads; one for each
+#'   structure of a plot of several, in their order.
 #' @export
 pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
                          outline = TRUE, shadows = FALSE, fog = 0.35,
@@ -80,43 +85,75 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("pymol_script() takes a ggprotein() plot", call. = FALSE)
   spec <- protein3d_spec(plot)
-  colours <- residue_colours(plot)
   palette <- new_palette()
+  others <- lapply(meta$others, `[[`, "structure")
+  if (length(structure_file) != 1 + length(others)) {
+    stop("the plot draws ", 1 + length(others), " structures: name a structure_file for each", call. = FALSE)
+  }
+  # the first structure is the object s, which sites name; the rest s2, s3
+  objects <- c("s", sprintf("s%d", seq_along(others) + 1))
+  every <- if (length(others)) sprintf("(%s)", paste(objects, collapse = " or ")) else "s"
+  # of several structures, only what the plot's backbones draw: a model's
+  # disordered tail left out of the plot stays out of the render, and so do
+  # the ligands of a chain it leaves out
+  drawn <- if (length(others)) backbone_colours(plot)
+  ligands <- every
+  if (!is.null(drawn)) {
+    ligands <- sprintf("(%s)", paste(vapply(unique(drawn$structure), function(k) {
+      chains <- vapply(unique(drawn$chain[drawn$structure == k]), pml_chain, "")
+      sprintf("(%s and chain %s)", objects[k], paste(chains, collapse = "+"))
+    }, ""), collapse = " or "))
+  }
   lines <- c(
     "# written by ggprotein3d::pymol_script()",
-    sprintf("/cmd.load(%s, 's')", py_string(normalizePath(structure_file, mustWork = FALSE))),
+    sprintf("/cmd.load(%s, '%s')", vapply(normalizePath(structure_file, mustWork = FALSE), py_string, ""), objects),
+    # a structure superpose() moved, moved as it was
+    unlist(Map(pml_transform, others, objects[-1])),
     "remove solvent",
     "hide everything",
-    "show cartoon, s and polymer",
+    sprintf("show cartoon, %s and polymer", every),
     "set cartoon_fancy_helices, 1",
     "set cartoon_side_chain_helper, 1",
     "set cartoon_ring_mode, 3",
-    "show sticks, s and organic",
-    "show spheres, s and inorganic",
-    "set sphere_scale, 0.6, s and inorganic",
-    "util.cbag s and organic",
-    "color grey50, s and inorganic"
+    sprintf("show sticks, %s and organic", ligands),
+    sprintf("show spheres, %s and inorganic", ligands),
+    sprintf("set sphere_scale, 0.6, %s and inorganic", ligands),
+    sprintf("util.cbag %s and organic", ligands),
+    sprintf("color grey50, %s and inorganic", ligands)
   )
+  residues_of <- function(rows, object) {
+    unlist(lapply(unique(rows$chain), function(ch) {
+      ids <- residue_ids(rows[rows$chain == ch, ])
+      vapply(split(ids, ceiling(seq_along(ids) / 200)), function(chunk) {
+        sprintf("%s and chain %s and resi %s and polymer", object, pml_chain(ch), paste(chunk, collapse = "+"))
+      }, "")
+    }))
+  }
   # the cartoon, residue by residue, in the plot's colors
-  if (!is.null(colours)) {
+  if (!is.null(drawn)) {
+    colours <- drawn
+    lines <- c(lines, sprintf("hide cartoon, %s", every))
+    for (k in seq_along(objects)) {
+      rows <- colours[colours$structure == k, ]
+      if (!nrow(rows)) next
+      lines <- c(lines, sprintf("show cartoon, %s", residues_of(rows, objects[k])))
+      for (col in unique(rows$colour)) {
+        lines <- c(lines, sprintf("color %s, %s", palette$name(col),
+          residues_of(rows[rows$colour == col, ], objects[k])))
+      }
+    }
+  } else if (!is.null(colours <- residue_colours(plot))) {
     lines <- c(lines, "color grey80, s and polymer")
     for (col in unique(colours$colour)) {
-      rows <- colours[colours$colour == col, ]
-      name <- palette$name(col)
-      for (ch in unique(rows$chain)) {
-        ids <- residue_ids(rows[rows$chain == ch, ])
-        for (chunk in split(ids, ceiling(seq_along(ids) / 200))) {
-          lines <- c(lines, sprintf("color %s, s and chain %s and resi %s and polymer",
-            name, pml_chain(ch), paste(chunk, collapse = "+")))
-        }
-      }
+      lines <- c(lines, sprintf("color %s, %s", palette$name(col),
+        residues_of(colours[colours$colour == col, ], "s")))
     }
   } else {
     value <- spec$encoding$color$value %||% "#7A8BA3"
     lines <- c(lines, sprintf("color %s, s and polymer", palette$name(value)))
   }
   if (!isFALSE(surface)) {
-    lines <- c(lines, "show surface, s and polymer",
+    lines <- c(lines, sprintf("show surface, %s and polymer", every),
       sprintf("set transparency, %g", if (is.numeric(surface)) surface else 0.6))
   }
   # marks: spheres, sticks and labels on their sites
@@ -175,7 +212,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     sprintf("set fog_start, %g", 1 - fog),
     "set orthoscopic, 1",
     sprintf("viewport %d, %d", as.integer(width), as.integer(height)),
-    pymol_view(meta, width / height)
+    pymol_view(meta, width / height, drawn)
   )
   lines
 }
@@ -209,6 +246,43 @@ residue_colours <- function(plot) {
     ))
   }
   NULL
+}
+
+# Each polymer residue every backbone layer of the plot draws, with its
+# color, where it is and which of the plot's structures it is of, by number;
+# NULL for a plot with no backbone
+backbone_colours <- function(plot) {
+  built <- ggplot2::ggplot_build(plot)
+  scale <- built$plot$scales$get_scales("colour")
+  out <- lapply(plot$layers, function(layer) {
+    if (!inherits(layer$geom, "GeomBackbone")) return(NULL)
+    data <- layer$layer_data(plot$data)
+    m <- layer_aes(plot, layer, "colour")
+    colour <- if (is.null(m)) {
+      rep(layer$aes_params$colour %||% GeomBackbone$default_aes$colour, nrow(data))
+    } else if (inherits(scale, "ScaleDiscrete")) {
+      scale$map(rlang::eval_tidy(m, data))
+    } else {
+      scale$map(scale$get_transformation()$transform(rlang::eval_tidy(m, data)))
+    }
+    keep <- data$polymer
+    data.frame(
+      structure = as.integer(data$structure[keep]), chain = data$chain[keep],
+      residue = data$residue[keep], ins_code = data$ins_code[keep],
+      colour = hex(colour[keep]), x = data$x[keep], y = data$y[keep], z = data$z[keep]
+    )
+  })
+  do.call(rbind, out)
+}
+
+# The move superpose() made, as PyMOL applies one: a homogeneous matrix,
+# row by row
+pml_transform <- function(structure, object) {
+  t <- structure$transform
+  if (is.null(t)) return(NULL)
+  m <- rbind(cbind(t$rotation, t$translation), c(0, 0, 0, 1))
+  sprintf("/cmd.transform_selection('%s', [%s], homogenous=1)", object,
+    paste(format(as.vector(t(m)), digits = 10), collapse = ", "))
 }
 
 residue_ids <- function(rows) {
@@ -253,9 +327,9 @@ pml_site <- function(site) {
 # PyMOL's view: the model-to-camera rotation in column-major order, the
 # camera's place relative to the origin of rotation, that origin, the clip
 # planes and the projection
-pymol_view <- function(meta, aspect) {
+pymol_view <- function(meta, aspect, drawn = NULL) {
   v <- meta$view
-  f <- view_fit(meta)
+  f <- view_fit(meta, drawn)
   half <- max(f$half[2], f$half[1] / aspect) * 1.08
   fov <- 20 * pi / 180
   dist <- half / tan(fov / 2)

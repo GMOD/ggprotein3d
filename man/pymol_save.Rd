@@ -62,7 +62,8 @@ transparency, 0 to 1.}
 
 \item{pymol}{The PyMOL executable.}
 
-\item{structure_file}{The structure file the script loads.}
+\item{structure_file}{The structure file the script loads; one for each
+structure of a plot of several, in their order.}
 }
 \value{
 \code{pymol_script()}: the script's lines. \code{pymol_save()}: \code{file},
