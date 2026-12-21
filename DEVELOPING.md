@@ -88,7 +88,9 @@ the launch ignored. The 3D figures in docs/rendering.md and docs/mapping.md are 
 The last two run in `makeContent()`, when the plot is drawn, because the
 outline's width and the image's pixels are in mm of the page. The tests call
 `cartoon_polygons()` in `geoms.R`, which runs both for a page of a given
-scale.
+scale. [docs/hidden-surfaces.md](docs/hidden-surfaces.md) describes the method
+and cites its sources, and `Rscript tools/hidden-surfaces.R <out dir>` draws
+its figure.
 
 ## Static renders
 

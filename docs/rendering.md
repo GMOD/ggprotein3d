@@ -53,6 +53,8 @@ pass through each other are each cut along the line they meet on, so two
 superposed chains interleave as they do in PyMOL and Mol\*, and a hidden
 polygon is left out of the file. The cartoon is built again each time the plot
 is drawn, in about a second for a protein of 400 residues.
+[hidden-surfaces.md](hidden-surfaces.md) describes the method, what it is
+checked against and its limits.
 
 `pymol_script(p)` returns the PyMOL script, if you want to adjust it by hand. It
 sets each residue's colour from the plot's scale, so the PyMOL image matches the

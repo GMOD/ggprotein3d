@@ -66,6 +66,9 @@ protein3d(p)               # Mol*, interactive
   to chains, and superposing one structure on another
 - [docs/rendering.md](docs/rendering.md): PyMOL and Mol\* images, and what
   carries over from the plot to them
+- [docs/hidden-surfaces.md](docs/hidden-surfaces.md): how the ggplot2 cartoon
+  hides surfaces as a ray tracer does and stays vector graphics, with its
+  sources
 - [docs/genome-to-structure.md](docs/genome-to-structure.md): a walkthrough
   with ggjbrowse, from GAPDH's gene to its tetramer
 
