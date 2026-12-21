@@ -93,11 +93,12 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   # the first structure is the object s, which sites name; the rest s2, s3
   objects <- c("s", sprintf("s%d", seq_along(others) + 1))
   every <- if (length(others)) sprintf("(%s)", paste(objects, collapse = " or ")) else "s"
-  # of several structures, only what the plot's backbones draw: a model's
-  # disordered tail left out of the plot stays out of the render. Ligands
-  # are the first structure's, of the chains drawn, since superposed copies
-  # of one ligand would pile up
-  drawn <- if (length(others)) backbone_colours(plot)
+  # of several structures, or of one whose backbones leave chains out, only
+  # what the plot's backbones draw: a model's disordered tail or a second
+  # copy in the asymmetric unit left out of the plot stays out of the
+  # render. Ligands are the first structure's, of the chains drawn, since
+  # superposed copies of one ligand would pile up
+  drawn <- drawn_backbones(plot, meta)
   ligands <- every
   if (!is.null(drawn)) {
     chains <- vapply(unique(drawn$chain[drawn$structure == 1]), pml_chain, "")
@@ -266,12 +267,24 @@ backbone_colours <- function(plot) {
     }
     keep <- data$polymer
     data.frame(
-      structure = as.integer(data$structure[keep]), chain = data$chain[keep],
+      structure = if (is.null(data$structure)) rep(1L, sum(keep)) else as.integer(data$structure[keep]),
+      chain = data$chain[keep],
       residue = data$residue[keep], ins_code = data$ins_code[keep],
       colour = hex(colour[keep]), x = data$x[keep], y = data$y[keep], z = data$z[keep]
     )
   })
   do.call(rbind, out)
+}
+
+# The residues the plot's backbones draw, which the 3D renders draw and frame
+# alone: of a plot of several structures always, and of one structure where
+# its backbones leave a polymer chain out, such as an asymmetric unit's second
+# copy. NULL where the render draws the whole structure
+drawn_backbones <- function(plot, meta) {
+  drawn <- backbone_colours(plot)
+  if (is.null(drawn) || length(meta$others)) return(drawn)
+  r <- meta$structure$residues
+  if (all(unique(r$chain[r$polymer]) %in% drawn$chain)) NULL else drawn
 }
 
 # The move superpose() made, as PyMOL applies one: a homogeneous matrix,

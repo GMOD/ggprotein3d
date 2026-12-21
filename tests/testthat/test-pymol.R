@@ -40,6 +40,20 @@ test_that("the PyMOL view looks down the plot's depth axis", {
   expect_equal(view[18], 1)
 })
 
+test_that("a plot of one structure whose backbones leave chains out draws only theirs in 3D", {
+  p <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain %in% c("A", "E", "F")))
+  script <- pymol_script(p, structure_file = "s.cif")
+  expect_true("hide cartoon, s" %in% script)
+  shown <- grep("^show cartoon, s and chain", script, value = TRUE)
+  expect_setequal(unique(sub("^show cartoon, s and chain (\\w).*", "\\1", shown)), c("A", "E", "F"))
+  spec <- protein3d_spec(p)
+  expect_setequal(unlist(spec$structures[[1]]$chains), c("A", "E", "F"))
+  # every chain drawn: the whole structure, as before
+  whole <- pymol_script(ggprotein(tup()) + geom_backbone(), structure_file = "s.cif")
+  expect_false("hide cartoon, s" %in% whole)
+  expect_null(protein3d_spec(ggprotein(tup()) + geom_backbone())$structures[[1]]$chains)
+})
+
 test_that("a negative residue number is escaped for PyMOL", {
   expect_equal(pml_site("A:-3"), "(s and chain A and resi \\-3)")
   expect_equal(pml_site("A:100A"), "(s and chain A and resi 100A)")

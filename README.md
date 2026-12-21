@@ -82,6 +82,30 @@ highest: the 25 residues within 8 Å of NAD or C152 are more conserved than the
 rest of the chain (median phyloP 5.7 vs 5.0, Wilcoxon p = 0.003).</td></tr>
 </table>
 
+## An exon skipped, from reads to structure
+
+Many lung cancers carry a DNA change at a splice site around _MET_ exon 14 that
+makes the RNA skip the exon. Exon 14 encodes tyrosine 1003, which CBL binds to
+mark the MET receptor for degradation. This figure follows the skip in two
+CCLE cell lines from the reads to the structure: ggjbrowse draws the reads as
+JBrowse does, `genome_to_protein()` finds the residues exon 14 encodes
+(963-1010), and `map_protein()` places them on 3BUX, CBL bound to MET residues
+998-1005. The script is [tools/demo-met.R](tools/demo-met.R); it follows
+jbrowse-components'
+[MET exon 14 tutorial](https://jbrowse.org/jb2/docs/tutorials/protein_variants_met_exon14/)
+and reads its BAM files by URL.
+
+<table>
+<tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
+<tr><td><img src="man/figures/met-linked.webp" alt="Four panels, top to bottom: NCI-H596 RNA-seq coverage over MET exons 13 to 15 with an arc of 339 reads joining exon 13 to exon 15 and almost no coverage on exon 14; EBC-1 RNA-seq with arcs of 462 and 475 reads into and out of exon 14; NCI-H596 DNA reads sorted on the first base of the intron after exon 14, every read carrying a red T; and CBL's TKB domain in pale grey holding the short orange MET peptide, phosphotyrosine 1003 as a magenta sphere"></td>
+<td><img src="man/figures/met-pymol.webp" alt="The structure panel ray-traced by PyMOL: CBL's TKB domain in pale blue, the orange MET peptide in its groove, pY1003 in magenta sticks against teal CBL residues"></td></tr>
+<tr><td colspan="2">NCI-H596 joins exon 13 straight to exon 15 in 339 reads and enters exon
+14 in 8, and all 15 of its DNA reads at the first base of the next intron
+read T where the donor site needs G. EBC-1 keeps the exon. Every MET residue in
+3BUX is encoded by exon 14, so the skipped receptor lacks the whole stretch CBL
+grips.</td></tr>
+</table>
+
 ## A structure by pLDDT, with marked residues
 
 ```r

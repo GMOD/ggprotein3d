@@ -28,3 +28,5 @@ First release.
 - `pymol_save()` ray-traces the same plot in PyMOL, and `protein3d_save()`
   saves Mol\*'s render of it. `protein3d()` opens it in the protein3d plugin's
   Mol\* view, with its colour scale, marks, distances and angle carried over.
+  Both draw and frame only the chains the plot's backbones draw, so a second
+  copy in an asymmetric unit that the plot leaves out stays out.

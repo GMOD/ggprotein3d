@@ -136,9 +136,9 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
   }
   view$silhouettes <- list(show = isTRUE(silhouettes))
   view$occlusion <- list(show = isTRUE(occlusion))
-  drawn <- if (length(meta$others)) backbone_colours(plot)
+  drawn <- drawn_backbones(plot, meta)
   if (!is.null(drawn)) {
-    # of several structures, each draws the chains the plot's backbones do
+    # each structure draws the chains the plot's backbones do
     parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
     for (k in seq_along(parts)) {
       chains <- unique(drawn$chain[drawn$structure == k])
@@ -398,9 +398,8 @@ view_camera <- function(meta, drawn = NULL) {
   )
 }
 
-# `drawn`, of a plot of several structures, is the residues its backbones
-# draw (backbone_colours()), which the camera then frames in the polymer's
-# place.
+# `drawn` is the residues the plot's backbones draw (drawn_backbones()),
+# which the camera then frames in the polymer's place.
 # What a camera aims at to frame the polymer as the plot frames it: the
 # middle of its extent on the page, which is not the centering point when
 # protein_view() centered on some chains, and the half width and height of
