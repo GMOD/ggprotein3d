@@ -71,6 +71,74 @@ test_that("a helix or strand draws as ribbon as wide as asked, coil as tube", {
   expect_false(any(b$ribbon[b$seq <= 10]))
 })
 
+test_that("a helix splines round, at Mol*'s tension", {
+  # an ideal alpha helix: 100 degrees and 1.5 angstroms a residue, 2.3 out
+  turn <- (1:12) * 100 * pi / 180
+  p <- cbind(2.3 * cos(turn), 2.3 * sin(turn), 1.5 * (1:12))
+  from_axis <- function(tension) {
+    s <- trace_spline(p, 10, tension)$points[21:91, ]
+    min(sqrt(rowSums(s[, 1:2]^2)))
+  }
+  expect_gt(from_axis(HELIX_TENSION), 2.3 * 0.98)
+  # Catmull-Rom cuts each corner
+  expect_lt(from_axis(0.5), 2.3 * 0.85)
+  # and passes through every residue either way
+  expect_equal(trace_spline(p, 4, 0.5)$points[seq(1, 45, 4), ], p)
+  expect_equal(trace_spline(p, 4, HELIX_TENSION)$points[seq(1, 45, 4), ], p)
+})
+
+test_that("a residue is drawn in one shape, from half way to each neighbour", {
+  b <- layer_data(ggprotein(tup()) + geom_backbone())
+  b <- b[!b$rung, ]
+  shapes <- tapply(b$ribbon, paste(b$chain, b$seq), function(x) length(unique(x)))
+  expect_true(all(shapes == 1))
+  # a strand between two stretches of coil: ribbon from half a residue
+  # before its first residue to half a residue after its last
+  n <- 9
+  p <- cbind(3.3 * seq_len(n), 0, 0)
+  ss <- c("C", "C", "E", "E", "E", "E", "C", "C", "C")
+  guide <- p + cbind(0, rep(2.3, n), 0)
+  run <- data.frame(x = p[, 1], y = 0, depth = 0, colour = "grey", seq = seq_len(n))
+  s <- run_pieces(run, p, ss, 4, 3, guide = guide)
+  expect_equal(s$ribbon, s$seq %in% 3:6)
+  expect_equal(range(s$piece[s$ribbon]), c(7, 22))
+  # square at its start, and an arrowhead over its last residue
+  wide <- sqrt((s$x - s$xmin)^2 + (s$y - s$ymin)^2)
+  expect_equal(wide[s$piece %in% 7:18], rep(3, 12))
+  expect_equal(wide[s$piece %in% 19:22], 4.5 * c(1, 0.75, 0.5, 0.25))
+  expect_equal(s$piece[s$cap], c(7, 19))
+  # a helix swells over its first residue and back over its last
+  h <- run_pieces(run, p, sub("E", "H", ss), 4, 3, guide = guide)
+  wide <- sqrt((h$x - h$xmin)^2 + (h$y - h$ymin)^2)
+  expect_equal(wide[h$piece %in% c(7, 11:19)], c(0, rep(3, 9)))
+  expect_true(all(diff(wide[h$piece %in% 7:11]) > 0))
+  expect_true(all(diff(wide[h$piece %in% 19:22]) < 0))
+})
+
+test_that("the front of a structure keeps its color, and the back fades", {
+  expect_equal(fog_at(c(1, 0.8, 0.55), 0.6), c(0, 0, 0))
+  expect_equal(fog_at(0, 0.6), 0.6)
+  expect_equal(fog_at(0.275, 0.6), 0.3)
+})
+
+test_that("of two runs lying on each other, the one in front is drawn nearer", {
+  # two strands 0.2 apart in depth, rising toward the viewer, the back one's
+  # residues half a step along from the front one's
+  i <- 1:10
+  front <- cbind(3.3 * i, 0, 2 * i + 0.2)
+  back <- cbind(3.3 * (i + 0.5), 0, 2 * (i + 0.5))
+  offset <- coincident_offset(rbind(front, back), rep(1:2, each = 10))
+  expect_equal(offset[1:10], rep(COINCIDENT_OFFSET, 10))
+  expect_equal(offset[11:20], rep(-COINCIDENT_OFFSET, 10))
+  # one run alone, or two apart, are left where they are
+  expect_equal(coincident_offset(front, rep(1, 10)), rep(0, 10))
+  apart <- sweep(back, 2, c(0, 5, 0), "+")
+  expect_equal(coincident_offset(rbind(front, apart), rep(1:2, each = 10)), rep(0, 20))
+  # and a plot of one structure draws as it did
+  b <- layer_data(ggprotein(tup()) + geom_backbone())
+  expect_true(all(b$depth == layer_data(ggprotein(tup()) + geom_backbone())$depth))
+})
+
 test_that("geom_residue joins residue tables by residue, site or protein position", {
   p <- ggprotein(map_protein(tup(), p53()))
   by_res <- layer_data(p + geom_residue(data = data.frame(residue = 248)), 1)

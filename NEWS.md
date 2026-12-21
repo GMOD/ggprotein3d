@@ -29,6 +29,16 @@ First release.
   or N3, as PyMOL's ladder does (`rungs`). Ribbons, tubes and
   `geom_residue()`'s spheres are lit by PyMOL's default lighting terms. The
   residue table carries the guide atom as `gx`, `gy` and `gz`.
+- The cartoon's curve is Mol\*'s spline, at its tension of 0.9 through a
+  helix, which keeps the coil round where a Catmull-Rom curve cut 17% inside
+  it. Each residue is drawn from half way to the one before it to half way to
+  the next, as Mol\* draws it, so a helix or strand changes shape where it
+  changes colour. The fog starts 45% of the way back, PyMOL's `fog_start`, so
+  the front of a structure keeps the colours its scale gives it, and a tube
+  darkens toward its rim as a lit cylinder does.
+- Two chains lying on each other, as a superposed model lies on its crystal,
+  no longer stripe into each other: the one in front over each few residues is
+  drawn over the other.
 - `superpose()` moves one structure onto another, fitting the CA atoms of the
   residues they share through one protein, and `ggprotein()` draws a list of
   structures in one plot, which `pymol_save()` and `protein3d()` render too,

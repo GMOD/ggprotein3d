@@ -5,13 +5,16 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **Gallery figures predate the PyMOL and Mol\* methods.** The README's
-  ggplot2 halves still show flat ribbons and DNA without rungs; re-run
-  `tools/gallery.R`.
-- **Coincident ribbons stripe.** Two ribbons at almost the same depth, such as
-  superposed strands (p53's model on 1TUP, KRAS's switch I) or a Kunitz domain
-  on its own model, stripe into each other and break up the outline between
-  them. More depth slices (`slices = 80`) reduce it at some drawing cost.
+- **Gallery figures predate the current cartoon.** The README's ggplot2
+  halves were drawn before helices splined round, residues were drawn in one
+  shape, the fog started 45% back and superposed chains stopped striping;
+  re-run `tools/gallery.R`.
+- **Coincident ribbons where one passes through the other.** Of two ribbons
+  lying on each other, the one in front over each few residues is drawn over
+  the other (`coincident_offset()`), so half a residue of stripes is left
+  where they swap, and a ribbon that is in front along one edge and behind
+  along the other shows whole or not at all. No outline is drawn between two
+  ribbons in one depth slice.
 - **Spheres on strands.** `geom_residue()` marks the CA, and a strand's ribbon
   runs down the middle of its pleats, so a sphere can sit about 1 Å off the
   ribbon. PyMOL does the same unless flat sheets are turned off.

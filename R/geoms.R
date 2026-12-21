@@ -9,7 +9,13 @@
 #'
 #' A ribbon is a flat band with a thickness, turned across the line from each
 #' residue's CA to its carbonyl O, as PyMOL and Mol* turn theirs, and lit by
-#' PyMOL's default lighting.
+#' PyMOL's default lighting. The curve is Mol*'s: a spline through the
+#' residues' points, tighter through a helix, which keeps its coil round.
+#' Each residue is drawn from half way to the one before it to half way to
+#' the next, so a helix or strand takes its shape where it takes its color.
+#'
+#' Where two chains lie on each other, as a [superpose()]d model lies on its
+#' crystal, the one in front over each few residues is drawn over the other.
 #'
 #' Helices and strands are the residues' `ss` (see [structure_residues()]),
 #' the file's own record of them, which [protein3d()] and [pymol_save()] draw
@@ -25,13 +31,14 @@
 #' @param rungs Whether a nucleic acid draws a rung from its backbone across
 #'   each base, as PyMOL's ladder does.
 #' @param shade How far a ribbon and tube are lit as PyMOL lights them, 0 to
-#'   1: a face turned from the light darkens and one turned to it catches a
-#'   highlight; 0 for flat color.
+#'   1: a ribbon's face turned from the light darkens and one turned to it
+#'   catches a highlight, and a tube darkens toward its rim; 0 for flat color.
 #' @param smooth Pieces each residue's stretch is drawn in.
 #' @param outline Color of the tube's outline; `NA` for none.
 #' @param outline_width Width the outline adds to the tube, in mm.
 #' @param fog How far the back of the structure fades toward `background`,
-#'   0 to 1.
+#'   0 to 1. The front 45% of its depth keeps its color, as under PyMOL's
+#'   fog.
 #' @param background The color fog fades toward.
 #' @param taper How much thinner the tube's back is than its front, 0 to 1.
 #' @param slices Depth slices the tube is drawn in, back to front; within one,
@@ -65,25 +72,21 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
 # than a nucleotide's step, the longer of a polymer's two, from the last
 MAX_STEP <- 8.5
 
-catmull_rom <- function(p, k) {
+# The curve through a run's points, `k` pieces to each step, as Mol* splines
+# its trace: a Hermite curve whose tangent at each point is `tension` times
+# the step between its two neighbours. A tension of 0.5 is Catmull-Rom's.
+# `owner` is the point each piece is nearer, whose residue it is drawn as.
+trace_spline <- function(p, k, tension = 0.5) {
   n <- nrow(p)
   if (n < 2) return(list(points = p, owner = 1L))
-  idx <- function(i) pmin(pmax(i, 1), n)
-  t <- seq(0, 1, length.out = k + 1)[-(k + 1)]
-  out <- vector("list", n - 1)
-  own <- vector("list", n - 1)
-  for (i in seq_len(n - 1)) {
-    p0 <- p[idx(i - 1), ]
-    p1 <- p[i, ]
-    p2 <- p[i + 1, ]
-    p3 <- p[idx(i + 2), ]
-    out[[i]] <- t(vapply(t, function(u) {
-      0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u^2 +
-        (-p0 + 3 * p1 - 3 * p2 + p3) * u^3)
-    }, numeric(ncol(p))))
-    own[[i]] <- ifelse(t < 0.5, i, i + 1L)
-  }
-  list(points = rbind(do.call(rbind, out), p[n, ]), owner = c(unlist(own), n))
+  m <- (p[c(2:n, n), , drop = FALSE] - p[c(1, 1:(n - 1)), , drop = FALSE]) * rep_len(tension, n)
+  i <- rep(seq_len(n - 1), each = k)
+  u <- rep((seq_len(k) - 1) / k, n - 1)
+  u2 <- u * u
+  u3 <- u2 * u
+  pts <- p[i, , drop = FALSE] * (2 * u3 - 3 * u2 + 1) + m[i, , drop = FALSE] * (u3 - 2 * u2 + u) +
+    p[i + 1, , drop = FALSE] * (3 * u2 - 2 * u3) + m[i + 1, , drop = FALSE] * (u3 - u2)
+  list(points = rbind(pts, p[n, ]), owner = c(ifelse(u < 0.5, i, i + 1L), n))
 }
 
 # A nucleotide's rung, as PyMOL's ladder draws it: from the backbone at its
@@ -91,7 +94,7 @@ catmull_rom <- function(p, k) {
 # partner's across a base pair; half as thick as the tube, and in three
 # pieces, so that it passes in front of and behind the tube in depth order
 RUNG_PIECES <- 3
-rung_pieces <- function(data, xyz, guide, use) {
+rung_pieces <- function(data, xyz, guide, use, offset) {
   i <- which(use & is.finite(rowSums(guide)))
   if (!length(i)) return(list())
   keep <- setdiff(names(data), c("x", "y", "depth"))
@@ -104,7 +107,7 @@ rung_pieces <- function(data, xyz, guide, use) {
     out$y <- pts[-(m + 1), 2]
     out$xend <- pts[-1, 1]
     out$yend <- pts[-1, 2]
-    out$depth <- (pts[-(m + 1), 3] + pts[-1, 3]) / 2
+    out$depth <- (pts[-(m + 1), 3] + pts[-1, 3]) / 2 + offset[k]
     out$xmin <- out$ymin <- out$xmax <- out$ymax <- NA_real_
     out$bx <- out$by <- out$bxend <- out$byend <- NA_real_
     out$piece <- seq_len(m)
@@ -151,13 +154,15 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     } else {
       ifelse(data$ss %in% c("H", "E"), data$ss, "C")
     }
+    offset <- coincident_offset(xyz, data$run)
     pieces <- lapply(split(seq_len(nrow(data)), data$run), function(i) {
       if (length(i) < 2) return(NULL)
       run_pieces(data[i, , drop = FALSE], xyz[i, , drop = FALSE], ss[i], smooth, ribbon_width,
-        guide = if (!is.null(guide)) guide[i, , drop = FALSE], thickness = ribbon_thickness)
+        guide = if (!is.null(guide)) guide[i, , drop = FALSE], thickness = ribbon_thickness,
+        offset = offset[i])
     })
     if (rungs && !is.null(guide)) {
-      pieces <- c(pieces, rung_pieces(data, xyz, guide, nucleotide & ss == "C"))
+      pieces <- c(pieces, rung_pieces(data, xyz, guide, nucleotide & ss == "C", offset))
     }
     # numbered along each run, with a gap between runs no join spans
     start <- 0
@@ -184,6 +189,18 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     out
   }
 )
+
+# How far a piece fades into the background at depth cue `d`, 0 at the back
+# to 1 at the front: not at all through the front 45% of the structure's
+# depth, PyMOL's fog_start, then evenly to `fog` at the back
+FOG_START <- 0.45
+fog_at <- function(d, fog) fog * pmax(1 - d - FOG_START, 0) / (1 - FOG_START)
+
+# A tube's shading: its rim is as bright as the point TUBE_RIM of the way
+# from its middle to its edge, on the side turned from the light, and its lit
+# core covers TUBE_CORE of its width
+TUBE_RIM <- 0.8
+TUBE_CORE <- 0.72
 
 mix_colour <- function(col, toward, amount) {
   a <- grDevices::col2rgb(col, alpha = TRUE)
@@ -259,11 +276,16 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     side <- col
     side[ribbon] <- lit(col[ribbon], data$side_light[ribbon], data$side_spec[ribbon])
     col[ribbon] <- lit(col[ribbon], data$light[ribbon], data$spec[ribbon], data$inside[ribbon])
-    side <- mix_colour(side, background, fog * (1 - d))
-    # a tube catches the light along the side turned to it
-    gloss <- mix_colour(mix_colour(col, "white", shade * 0.55), background, fog * (1 - d))
-    col <- mix_colour(col, background, fog * (1 - d))
-    edge <- if (is.na(outline)) NULL else mix_colour(rep(outline, n), background, fog * (1 - d))
+    fogged <- fog_at(d, fog)
+    side <- mix_colour(side, background, fogged)
+    # a tube is lit as a cylinder lying on the page: dark at the rim turned
+    # from the light, and catching the light along the side turned to it
+    rim <- col
+    rim[!ribbon] <- lit(col[!ribbon], lighting(cbind(across[!ribbon, , drop = FALSE] * -TUBE_RIM, sqrt(1 - TUBE_RIM^2)))$bright, 0)
+    rim <- mix_colour(rim, background, fogged)
+    gloss <- mix_colour(mix_colour(col, "white", shade * 0.55), background, fogged)
+    col <- mix_colour(col, background, fogged)
+    edge <- if (is.na(outline)) NULL else mix_colour(rep(outline, n), background, fogged)
     edge_lwd <- outline_width * 2 * ggplot2::.pt
     segments <- function(i, x, y, xend, yend, col, lwd) {
       grid::segmentsGrob(
@@ -271,18 +293,23 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
         gp = grid::gpar(col = col, lwd = lwd, lineend = "round")
       )
     }
-    glosses <- function(tube) {
+    # a stripe along a tube, `off` of its width off its middle toward the
+    # light and `lwd` of its width wide
+    stripe <- function(tube, off, lwd, col) {
       if (!length(tube) || shade <= 0) return(NULL)
-      # off the middle toward the light, by a fifth of the tube's width
-      off <- across[tube, , drop = FALSE] * (0.2 * width[tube] / 96)
+      off <- across[tube, , drop = FALSE] * (off * width[tube] / 96)
       ox <- grid::unit(off[, 1], "inches")
       oy <- grid::unit(off[, 2], "inches")
       grid::segmentsGrob(
         grid::unit(data$x[tube], "native") + ox, grid::unit(data$y[tube], "native") + oy,
         grid::unit(data$xend[tube], "native") + ox, grid::unit(data$yend[tube], "native") + oy,
-        gp = grid::gpar(col = gloss[tube], lwd = width[tube] * 0.3, lineend = "round")
+        gp = grid::gpar(col = col[tube], lwd = width[tube] * lwd, lineend = "round")
       )
     }
+    # a tube's lit core, which reaches its rim on the side of the light, and
+    # the highlight on it
+    cores <- function(tube) stripe(tube, (1 - TUBE_CORE) / 2, TUBE_CORE, col)
+    glosses <- function(tube) stripe(tube, 0.2, 0.3, gloss)
     # each stroked in its own color, which closes the hairline an
     # antialiased device leaves between two pieces
     quads <- function(i, corners, fill) {
@@ -298,7 +325,8 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
       rib <- i[ribbon[i]]
       sides <- rib[thick[rib]]
       list(
-        if (length(tube)) segments(tube, "x", "y", "xend", "yend", col[tube], width[tube]),
+        if (length(tube)) segments(tube, "x", "y", "xend", "yend", rim[tube], width[tube]),
+        cores(tube),
         glosses(tube),
         # the ribbon's side, then the face over it
         if (length(sides)) quads(sides, c("xmin", "ymin", "xmax", "ymax", "bxend", "byend", "bx", "by"), side),
@@ -310,10 +338,10 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     # the pieces of one stretch, which share a slice, draw as one tube or
     # ribbon rather than ringed at every piece. Where a stretch crosses into
     # the next slice, the piece behind the crossing is filled again over the
-    # nearer piece's outline, which would ring it there, and its gloss drawn
-    # again over the nearer piece's round end
+    # nearer piece's outline, which would ring it there; its core and gloss
+    # are drawn again over the nearer piece's round end, and then the nearer
+    # piece's gloss over that core's
     slice <- pmin(floor(d * slices), slices - 1)
-    # a round end reaches past the next piece or two, so half a residue's
     # a round end reaches past the next piece or two, so half a residue's,
     # and the gloss of two pieces more, which the refilled pieces' own round
     # ends reach
@@ -329,13 +357,15 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
       cap <- rib[data$cap[rib]]
       joined <- sort(unique(stats::na.omit(c(behind[i, refilled]))))
       glossed <- sort(unique(stats::na.omit(c(behind[i, ]))))
+      glossed <- glossed[!ribbon[glossed]]
+      crossing <- tube[rowSums(!is.na(behind[tube, , drop = FALSE])) > 0]
       c(list(
         if (!is.null(edge) && length(tube)) segments(tube, "x", "y", "xend", "yend", edge[tube], width[tube] + edge_lwd),
         if (!is.null(edge) && length(rib)) segments(rib, "x", "y", "xend", "yend", edge[rib], edge_lwd),
         if (!is.null(edge) && length(rib)) segments(rib, "bx", "by", "bxend", "byend", edge[rib], edge_lwd),
         if (!is.null(edge) && length(cap)) segments(cap, "xmin", "ymin", "x", "y", edge[cap], edge_lwd),
         if (!is.null(edge) && length(cap)) segments(cap, "xmin", "ymin", "bx", "by", edge[cap], edge_lwd)
-      ), if (!is.null(edge)) fills(joined), fills(i), list(glosses(glossed[!ribbon[glossed]])))
+      ), if (!is.null(edge)) fills(joined), fills(i), list(cores(glossed), glosses(c(glossed, crossing))))
     })
     grobs <- Filter(Negate(is.null), unlist(grobs, recursive = FALSE))
     do.call(grid::grobTree, grobs)
