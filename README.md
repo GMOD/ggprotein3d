@@ -59,6 +59,12 @@ reaches the F85 and L88 of the next molecule's β chain and joins the two into a
 switches. The hotspot Q61 rides switch II, 4.9 Å from where it was; G12 and G13 stay put beside the nucleotide</td></tr>
 <tr><td><img src="man/figures/gallery/switch-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey, its two switch loops red where the GTP state has moved and their GDP-state positions in blue beside them, yellow spheres on G12, G13 and Q61, Q61 on the red switch II"></td>
 <td><img src="man/figures/gallery/switch-pymol.webp" alt="The same plot ray-traced by PyMOL: a grey KRAS with its nucleotide in sticks, red and blue copies of the two switches diverging at the left, and three yellow spheres, Q61 on the red loop"></td></tr>
+<tr><td colspan="2"><b>What an isoform keeps of an interface</b>: RAD51C isoform 2's AlphaFold model (O43502-2,
+134 of 376 residues) laid by <code>superpose(on = 90:134)</code> on the canonical chain of AlphaFold DB's predicted
+RAD51C–XRCC3 complex, as <a href="https://cmdcolin.github.io/isoform-explorer/">isoform explorer</a> superposes it
+(0.74 Å over 38 Cα). Of the 52 RAD51C residues within 8 Å of XRCC3, the isoform keeps 6</td></tr>
+<tr><td><img src="man/figures/gallery/isoform-ggplot.webp" alt="Drawn by ggplot2: XRCC3 in pale orange beside RAD51C, whose first 134 residues are grey and the rest pale lilac; the blue isoform model lies over the grey part, and 52 spheres mark the RAD51C residues touching XRCC3, 46 red on the lilac part the isoform lacks and 6 blue near residue 130"></td>
+<td><img src="man/figures/gallery/isoform-pymol.webp" alt="The same plot ray-traced by PyMOL: the blue isoform over RAD51C's grey N-terminal part, red contact residues lining the lilac core where it meets the orange XRCC3"></td></tr>
 </table>
 
 ## From genome to structure, with ggjbrowse

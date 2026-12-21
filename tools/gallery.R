@@ -211,3 +211,38 @@ save("switch", ggprotein(list(GTP = kras_on, GDP = kras_off), view = protein_vie
   legend_inside)
 print(pair[pair$protein_pos %in% c(12, 13, 61), c("protein_pos", "moved")])
 print(summary(pair$moved[!pair$protein_pos %in% switches]))
+
+# 9. What an isoform keeps of an interface: RAD51C isoform 2's AlphaFold
+# model, 134 of the canonical 376 residues, laid on the canonical chain of
+# AlphaFold DB's predicted RAD51C-XRCC3 complex through the stretch both fold
+# alike, as isoform-explorer superposes it
+rad51c <- uniprot_seq("O43502")
+complex <- map_protein(read_structure("https://alphafold.ebi.ac.uk/files/AF-0000000210436430-model_v1.cif"),
+  rad51c, chain = "A")
+isoform <- superpose(map_protein(alphafold_structure("O43502-2"), rad51c), complex, on = 90:134)
+cr <- complex$structure$residues
+xrcc3 <- as.matrix(cr[cr$chain == "B", c("x", "y", "z")])
+contacts <- cr[cr$chain == "A", c("chain", "residue")]
+contacts$to_xrcc3 <- apply(as.matrix(cr[cr$chain == "A", c("x", "y", "z")]), 1,
+  function(p) min(sqrt(colSums((t(xrcc3) - p)^2))))
+contacts <- contacts[contacts$to_xrcc3 < 8, ]
+contacts$isoform <- ifelse(contacts$residue <= 134, "kept", "lost")
+message("RAD51C residues within 8 A of XRCC3: ", nrow(contacts), ", of them in isoform 2: ",
+  sum(contacts$isoform == "kept"))
+rad_parts <- function(d) {
+  # the complex's disordered tails, below pLDDT 50, left out
+  d <- d[d$structure == "isoform 2" | d$plddt >= 50, ]
+  d$part <- ifelse(d$structure == "isoform 2", "RAD51C isoform 2 (O43502-2)",
+    ifelse(d$chain == "B", "XRCC3",
+      ifelse(d$protein_pos <= 134, "RAD51C 1-134, in both", "RAD51C 135-376, canonical only")))
+  d
+}
+save("isoform", ggprotein(list(complex = complex, `isoform 2` = isoform), view = protein_view(tilt = -60)) +
+  geom_backbone(aes(colour = part), data = rad_parts) +
+  scale_colour_manual(values = c(
+    "RAD51C isoform 2 (O43502-2)" = "#2c7fb8", "RAD51C 1-134, in both" = "#9a9a9a",
+    "RAD51C 135-376, canonical only" = "#d9c6e8", "XRCC3" = "#f2c49b"
+  ), name = NULL) +
+  geom_residue(aes(fill = isoform), data = contacts, size = 1.8) +
+  scale_fill_manual(values = c(kept = "#2c7fb8", lost = "#c0143c"), name = "contacts\nwith XRCC3") +
+  legend_inside)
