@@ -6,14 +6,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-before=$(pnpm list --depth Infinity --json)
+# in files, since the two trees are too long to pass as arguments
+lists=$(mktemp -d)
+trap 'rm -rf "$lists"' EXIT
+pnpm list --depth Infinity --json > "$lists/before.json"
 # molstar stays at the plugin's version: tests/conformance compares against
 # the Mol* the plugin ships, not the newest
 pnpm update --latest --silent '!molstar'
 tools/bundle.sh >&2
-after=$(pnpm list --depth Infinity --json)
+pnpm list --depth Infinity --json > "$lists/after.json"
 
 node -e '
+  const fs = require("node:fs")
   const walk = (tree, out = new Map()) => {
     for (const [name, dep] of Object.entries(tree ?? {})) {
       out.set(name, dep.version)
@@ -21,8 +25,8 @@ node -e '
     }
     return out
   }
-  const [before, after] = process.argv.slice(1).map(json => {
-    const [project] = JSON.parse(json)
+  const [before, after] = process.argv.slice(1).map(file => {
+    const [project] = JSON.parse(fs.readFileSync(file, "utf8"))
     return walk({ ...project.dependencies, ...project.devDependencies })
   })
   for (const [name, version] of after) {
@@ -30,4 +34,4 @@ node -e '
       console.log(`${name} ${before.get(name) ?? "(new)"} -> ${version}`)
     }
   }
-' "$before" "$after"
+' "$lists/before.json" "$lists/after.json"

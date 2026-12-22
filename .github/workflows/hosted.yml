@@ -31,6 +31,8 @@ jobs:
           node-version: 24.x
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # pnpm-workspace.yaml keeps puppeteer's install script from fetching it
+      - run: pnpm exec puppeteer browsers install chrome
       - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           use-public-rspm: true
