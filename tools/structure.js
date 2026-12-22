@@ -680,5 +680,5 @@ function readPdb(text) {
 // An mmCIF file opens with its data block, past any comments
 export function readStructure(text) {
   const body = text.replace(/^\ufeff/, '')
-  return /^\s*(#.*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body)
+  return /^\s*(#[^\n]*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body)
 }

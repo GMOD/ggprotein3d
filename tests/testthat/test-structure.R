@@ -192,6 +192,16 @@ test_that("an mmCIF file with little but atoms reads as one", {
   expect_equal(s$residues$label_seq_id, c(10L, 11L, 10L))
 })
 
+test_that("an mmCIF file is told past its comments, whatever its line endings", {
+  f <- tempfile(fileext = ".cif")
+  on.exit(unlink(f))
+  cif <- readLines(ex("1TUP.cif.gz"))
+  writeLines(c("# a comment", "", "# another", cif), f, sep = "\r\n")
+  s <- read_structure(f)
+  expect_equal(s$format, "mmcif")
+  expect_equal(nrow(s$residues), nrow(read_structure(ex("1TUP.cif.gz"))$residues))
+})
+
 test_that("an entity's chains are the observed ones where the file names none", {
   s <- cif_atoms("ATOM 1 CA GLY A 1 1 10 Q 0 0 0",
     after = c("_entity_poly.entity_id 1", "_entity_poly.type 'polypeptide(L)'", "_entity_poly.pdbx_strand_id ?"))

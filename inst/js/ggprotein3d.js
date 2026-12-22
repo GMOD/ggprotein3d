@@ -1249,7 +1249,7 @@
   }
   function readStructure(text) {
     const body = text.replace(/^\ufeff/, "");
-    return /^\s*(#.*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body);
+    return /^\s*(#[^\n]*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body);
   }
 
   // tools/bridge.js
