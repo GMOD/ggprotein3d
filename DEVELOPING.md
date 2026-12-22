@@ -41,8 +41,11 @@ PDB rules, with both `readStructure()` and Mol*. Mol* is pinned in
 `extractEntities()` from p2s_mapper does the reading. The script then compares
 every polymer entity's sequence and label_seq_ids, and every observed residue's
 label_seq_id. The files cover SEQRES (1TUP, 1ATP, 1HHO), insertion codes (1PPB,
-in both formats), NMR models (1D3Z), modified residues (1ATP's TPO and SEP), DNA
-and hemes. `tools/update-deps.sh` leaves Mol* where it is; move it with the
+in both formats), NMR models (1D3Z), modified residues (1ATP's TPO and SEP),
+modified bases (1EHZ), DNA and hemes, and the synthetic ones unobserved loops,
+which `alignToSeqres()` skips as Mol*'s own alignment does. A PDB file's free
+amino-acid ligand is the one residue the two may disagree on: Mol* numbers it
+into the chain, and `readStructure()` reads it as the ligand its mmCIF file says. `tools/update-deps.sh` leaves Mol* where it is; move it with the
 plugin. A file that reads differently from Mol* is a fixture to add here.
 
 That matches p2s_mapper's `Entity` (see its `extractStructureSequences.ts`). A

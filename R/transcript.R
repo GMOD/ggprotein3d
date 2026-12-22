@@ -56,9 +56,9 @@ transcript_map <- function(cds, transcript = NULL, partial_codon = c("counted", 
   )
   out <- js_call("codons", list(feature = feature, partialCodon = partial_codon))
   codons <- data.frame(
-    protein_pos = as.integer(out$codons$protein) + 1L,
-    codon_base = as.integer(out$codons$base) + 1L,
-    pos = as.numeric(out$codons$genome) + 1
+    protein_pos = as.integer(out$protein) + 1L,
+    codon_base = as.integer(out$base) + 1L,
+    pos = as.numeric(out$genome) + 1
   )
   structure(
     list(chrom = chrom, strand = strand, codons = codons),
@@ -68,12 +68,13 @@ transcript_map <- function(cds, transcript = NULL, partial_codon = c("counted", 
 
 #' A transcript's CDS parts from an annotation file
 #'
-#' Reads the CDS records of one transcript from a GFF3 or GTF file, streaming
-#' it so a genome-wide annotation such as GENCODE's never sits in memory
-#' whole. A record belongs to the transcript when its `Parent` (GFF3) or
+#' Reads the CDS records of one transcript from a GFF3 or GTF file, a part at a
+#' time so a genome-wide annotation such as GENCODE's never sits in memory
+#' whole; one at a URL is downloaded to a temporary file first. A record belongs to the transcript when its `Parent` (GFF3) or
 #' `transcript_id` (GFF3 or GTF) names it, with the prefixes Ensembl and
 #' RefSeq put before an id (`transcript:`, `rna-`) set aside. An id without
-#' a version matches any version; with one, only that version.
+#' a version matches any version; with one, only that version, or a record
+#' with none, as Ensembl's GFF3 files write their ids, which a message says.
 #'
 #' @param file A GFF3 or GTF file, path or URL, gzipped or not.
 #' @param transcript The transcript id.
@@ -88,15 +89,17 @@ read_cds <- function(file, transcript) {
   if (!is.character(transcript) || length(transcript) != 1 || !nzchar(transcript)) {
     stop("name the transcript, such as \"ENST00000269305\" or \"NM_000546.6\"", call. = FALSE)
   }
-  bare <- sub("\\.\\d+$", "", transcript)
-  con <- if (grepl("^https?://", file)) {
-    gzcon(url(file, open = "rb"))
-  } else if (grepl("\\.gz$", file)) {
-    gzfile(file, open = "rt")
-  } else {
-    file(file, open = "rt")
+  unversioned <- function(id) sub("\\.\\d+$", "", id)
+  bare <- unversioned(transcript)
+  local <- file
+  if (grepl("^https?://", file)) {
+    local <- tempfile()
+    on.exit(unlink(local), add = TRUE)
+    curl::curl_download(file, local)
   }
-  on.exit(close(con))
+  # gzfile() reads a plain file too, and every part of a bgzipped one
+  con <- gzfile(local, open = "rt")
+  on.exit(close(con), add = TRUE, after = FALSE)
   hits <- character()
   repeat {
     lines <- readLines(con, n = 100000L, warn = FALSE)
@@ -113,7 +116,7 @@ read_cds <- function(file, transcript) {
   attrs <- vapply(cols, `[`, "", 9)
   owners <- lapply(attrs, record_transcripts)
   matches <- function(id) {
-    id == transcript | (bare == transcript & sub("\\.\\d+$", "", id) == bare)
+    id == transcript | id == bare | (bare == transcript & unversioned(id) == bare)
   }
   owner <- vapply(owners, function(ids) {
     hit <- ids[matches(ids)]
@@ -128,22 +131,30 @@ read_cds <- function(file, transcript) {
     stop(transcript, " names several transcripts: ", paste(found, collapse = ", "),
       "; give its version", call. = FALSE)
   }
+  if (found == bare && bare != transcript) {
+    message("the file gives no version for ", bare, ", so it may not be ", transcript)
+  }
   cols <- cols[keep]
   field <- function(k) vapply(cols, `[`, "", k)
-  phase <- suppressWarnings(as.integer(field(8)))
-  data.frame(
+  as_cds_frame(data.frame(
     chrom = field(1), start = as.numeric(field(4)), end = as.numeric(field(5)),
-    strand = field(7), phase = ifelse(is.na(phase), 0L, phase),
+    strand = field(7), phase = field(8),
     transcript = found
-  )
+  ))
 }
 
 # The transcript ids a GFF3 or GTF record names: GFF3's Parent and
 # transcript_id, GTF's transcript_id, with the prefixes Ensembl
-# (transcript:) and RefSeq (rna-) put before an id set aside
+# (transcript:) and RefSeq (rna-) put before an id set aside. Ensembl's GTF
+# holds the version apart, in transcript_version
 record_transcripts <- function(attr) {
-  gtf <- regmatches(attr, regexpr('transcript_id "[^"]+"', attr))
-  ids <- sub('transcript_id "([^"]+)"', "\\1", gtf)
+  gtf <- function(field) {
+    m <- regmatches(attr, regexec(paste0(field, ' "([^"]+)"'), attr))[[1]]
+    m[-1]
+  }
+  ids <- gtf("transcript_id")
+  version <- gtf("transcript_version")
+  if (length(ids) && length(version) && !grepl("\\.\\d+$", ids)) ids <- paste0(ids, ".", version)
   pairs <- strsplit(strsplit(attr, ";", fixed = TRUE)[[1]], "=", fixed = TRUE)
   for (kv in pairs) {
     if (length(kv) == 2 && trimws(kv[1]) %in% c("Parent", "transcript_id")) {
@@ -217,8 +228,13 @@ as_cds_frame <- function(cds) {
   if (length(missing_cols)) {
     stop("the CDS table lacks ", paste(missing_cols, collapse = ", "), call. = FALSE)
   }
-  if (!"phase" %in% names(cds)) cds$phase <- 0
-  cds$phase[is.na(cds$phase)] <- 0
+  # GFF3 writes "." for no phase
+  cds$phase <- if ("phase" %in% names(cds)) {
+    suppressWarnings(as.integer(as.character(cds$phase)))
+  } else {
+    0L
+  }
+  cds$phase[is.na(cds$phase)] <- 0L
   cds$chrom <- as.character(cds$chrom)
   cds$strand <- as.character(cds$strand)
   cds
@@ -255,19 +271,44 @@ genome_to_protein <- function(transcript, pos) {
 #' @export
 protein_to_genome <- function(transcript, protein_pos) {
   cod <- transcript$codons
-  rows <- lapply(protein_pos, function(p) {
-    g <- sort(cod$pos[cod$protein_pos == p])
-    if (!length(g)) {
-      return(data.frame(protein_pos = p, chrom = transcript$chrom, start = NA_real_, end = NA_real_, strand = transcript$strand))
-    }
-    piece <- cumsum(c(1, diff(g) != 1))
-    data.frame(
-      protein_pos = p, chrom = transcript$chrom,
-      start = tapply(g, piece, min), end = tapply(g, piece, max),
-      strand = transcript$strand, row.names = NULL
-    )
+  pieces <- lapply(protein_pos, function(p) {
+    g <- sort(cod$pos[cod$protein_pos %in% p])
+    if (!length(g)) return(list(start = NA_real_, end = NA_real_))
+    breaks <- which(diff(g) != 1)
+    list(start = g[c(1, breaks + 1)], end = g[c(breaks, length(g))])
   })
-  do.call(rbind, rows)
+  n <- vapply(pieces, function(x) length(x$start), 0L)
+  data.frame(
+    protein_pos = rep(protein_pos, n), chrom = rep(transcript$chrom, sum(n)),
+    start = as.numeric(unlist(lapply(pieces, `[[`, "start"))),
+    end = as.numeric(unlist(lapply(pieces, `[[`, "end"))),
+    strand = rep(transcript$strand, sum(n))
+  )
+}
+
+# Chromosome names as one style writes them: "17" for "chr17", "M" for "MT",
+# and a human chromosome for its RefSeq accession, NC_000017.11
+plain_chrom <- function(chrom) {
+  chrom <- sub("^chr", "", as.character(chrom), ignore.case = TRUE)
+  human <- grepl("^NC_0000(0[1-9]|1[0-9]|2[0-4])\\.\\d+$", chrom)
+  chrom[human] <- c(1:22, "X", "Y")[as.integer(substr(chrom[human], 8, 9))]
+  chrom[grepl("^(MT|NC_012920\\.\\d+)$", chrom)] <- "M"
+  chrom
+}
+
+# Which positions are on the transcript's chromosome. An accession of another
+# genome cannot be told from a chromosome's name, so the positions are taken
+# as they are, with a warning
+on_chrom <- function(chrom, transcript) {
+  here <- plain_chrom(transcript$chrom)
+  there <- plain_chrom(chrom)
+  accession <- function(x) grepl("^[A-Z]{1,6}_?\\d+\\.\\d+$", x)
+  if (length(there) && accession(here) != all(accession(there))) {
+    warning("cannot tell whether ", there[1], " is the transcript's chromosome, ",
+      transcript$chrom, ", so every position is taken to be on it", call. = FALSE)
+    return(rep(TRUE, length(there)))
+  }
+  there %in% here
 }
 
 #' Place genome positions on a structure's residues
@@ -279,8 +320,10 @@ protein_to_genome <- function(transcript, protein_pos) {
 #'
 #' @param x Genome positions: a numeric vector of 1-based positions, a data
 #'   frame with a `pos` column (its other columns are kept, such as a VCF's
-#'   `ref`, `alt` or a score), or a `GenomicRanges::GRanges`, placed by its
-#'   start.
+#'   `ref`, `alt` or a score, but for those this function adds), or a
+#'   `GenomicRanges::GRanges`, placed by its start. A position whose `chrom`
+#'   (or `seqnames`) is not the transcript's chromosome misses it, with `17`
+#'   and `chr17` the same; a table without either is taken to be on it.
 #' @param transcript A [transcript_map()].
 #' @param mapping A [map_protein()] mapping of the transcript's protein.
 #' @param chains Which chains of the mapped entity to report: `"first"` (the
@@ -300,12 +343,19 @@ protein_to_genome <- function(transcript, protein_pos) {
 genome_to_residue <- function(x, transcript, mapping, chains = c("first", "all")) {
   chains <- match.arg(chains)
   if (inherits(x, "GRanges")) {
-    x <- data.frame(pos = GenomicRanges::start(x), as.data.frame(S4Vectors::mcols(x)))
+    x <- data.frame(
+      chrom = as.character(GenomicRanges::seqnames(x)), pos = GenomicRanges::start(x),
+      as.data.frame(S4Vectors::mcols(x))
+    )
   } else if (!is.data.frame(x)) {
     x <- data.frame(pos = x)
   }
   if (!"pos" %in% names(x)) stop("x needs a pos column", call. = FALSE)
+  x <- x[setdiff(names(x), c("protein_pos", "codon_base", "aa", "chain", "residue",
+    "ins_code", "label_seq_id", "plddt"))]
   g <- genome_to_protein(transcript, x$pos)
+  chrom <- x[["chrom"]] %||% x[["seqnames"]]
+  if (!is.null(chrom)) g[!on_chrom(chrom, transcript), c("protein_pos", "codon_base")] <- NA
   x$protein_pos <- g$protein_pos
   x$codon_base <- g$codon_base
   x$aa <- rep(NA_character_, nrow(x))
@@ -317,6 +367,7 @@ genome_to_residue <- function(x, transcript, mapping, chains = c("first", "all")
     cbind(x, r[, c("chain", "residue", "ins_code", "label_seq_id")])
   }))
   res <- mapping$structure$residues
+  res <- res[res$polymer & res$entity == mapping$entity, ]
   key <- paste(out$chain, out$label_seq_id)
   out$plddt <- res$plddt[match(key, paste(res$chain, res$label_seq_id))]
   rownames(out) <- NULL

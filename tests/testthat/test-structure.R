@@ -153,3 +153,97 @@ test_that("a residue's guide atom is its carbonyl O, or its base's N1 or N3", {
   expect_true(all(apart[dna] > 5 & apart[dna] < 8))
   expect_true(all(is.na(r$gx[!r$polymer])))
 })
+
+test_that("a bgzipped file reads whole", {
+  # bgzip writes a file as many gzip members, which memDecompress() hangs on
+  lines <- readLines(ex("AF-P04637-F1.cif.gz"))
+  f <- tempfile(fileext = ".cif.gz")
+  parts <- split(lines, cut(seq_along(lines), 4))
+  for (k in seq_along(parts)) {
+    con <- gzfile(f, open = if (k == 1) "wb" else "ab")
+    writeLines(parts[[k]], con)
+    close(con)
+  }
+  expect_equal(read_structure(f)$residues, af()$residues)
+})
+
+cif_atoms <- function(rows, fields = c("group_PDB", "id", "label_atom_id", "label_comp_id",
+                        "label_asym_id", "label_entity_id", "label_seq_id", "auth_seq_id",
+                        "auth_asym_id", "Cartn_x", "Cartn_y", "Cartn_z"), after = character()) {
+  f <- tempfile(fileext = ".cif")
+  writeLines(c("data_x", "#", "loop_", paste0("_atom_site.", fields), rows, "#", after), f)
+  read_structure(f)
+}
+
+test_that("an mmCIF file with little but atoms reads as one", {
+  # padded as Biopython writes it, so its rows start as a PDB file's do
+  s <- cif_atoms(c("ATOM   1 CA GLY A 1 1 10 A 0 0 0", "ATOM   2 CA ALA A 1 2 11 A 3.8 0 0"))
+  expect_equal(s$format, "mmcif")
+  expect_equal(s$entities$sequence, "GA")
+  expect_equal(s$residues$residue, 10:11)
+  # by its author columns alone, two chains stay two
+  s <- cif_atoms(
+    c("ATOM 1 CA GLY 10 A 0 0 0", "ATOM 2 CA ALA 11 A 3.8 0 0", "ATOM 3 CA SER 10 B 0 9 0"),
+    fields = c("group_PDB", "id", "label_atom_id", "label_comp_id", "auth_seq_id",
+      "auth_asym_id", "Cartn_x", "Cartn_y", "Cartn_z"),
+    after = c("loop_", "_struct_conf.conf_type_id", "_struct_conf.beg_auth_asym_id", "HELX_P A", "#")
+  )
+  expect_equal(s$entities$sequence, c("GA", "S"))
+  expect_equal(s$residues$label_seq_id, c(10L, 11L, 10L))
+})
+
+test_that("an entity's chains are the observed ones where the file names none", {
+  s <- cif_atoms("ATOM 1 CA GLY A 1 1 10 Q 0 0 0",
+    after = c("_entity_poly.entity_id 1", "_entity_poly.type 'polypeptide(L)'", "_entity_poly.pdbx_strand_id ?"))
+  expect_equal(s$entities$chains[[1]], "Q")
+  expect_false(s$entities$nucleic_acid)
+})
+
+test_that("a modified residue takes its parent's letter from the file's sequence", {
+  s <- cif_atoms(
+    c("ATOM 1 CA GLY A 1 1 1 A 0 0 0", "HETATM 2 CA MLE A 1 2 2 A 3.8 0 0"),
+    after = c("_entity_poly.entity_id 1", "_entity_poly.type 'polypeptide(L)'",
+      "_entity_poly.pdbx_seq_one_letter_code_can GL")
+  )
+  expect_equal(s$entities$sequence, "GL")
+  expect_equal(s$residues$aa, c("G", "L"))
+})
+
+test_that("a residue before an unobserved loop keeps its place in SEQRES", {
+  comps <- c("MET", "GLY", "ALA", "SER", "LYS", "VAL", "PRO", "GLY", "SER", "GLU", "LEU", "ALA",
+    "TRP", "HIS", "ASP", "ASN", "THR", "GLN", "ARG", "SER", "PHE", "TYR")
+  seen <- c(1:9, 13:22)
+  s <- read_pdb_lines(c(
+    sprintf("SEQRES %3d A %4d  %s", 1:2, length(comps),
+      c(paste(comps[1:13], collapse = " "), paste(comps[14:22], collapse = " "))),
+    vapply(seen, function(k) atom(k, comps[k], "A", k + 100, k * 3.8), "")
+  ))
+  expect_equal(s$residues$label_seq_id, seen)
+})
+
+test_that("RNA with modified bases is a nucleic acid", {
+  base <- function(serial, comp, num, name) atom(serial, comp, "A", num, num * 6, name = name, record = "HETATM")
+  s <- read_pdb_lines(c(
+    base(1, "PSU", 1, " P  "), base(2, "PSU", 1, " C4'"), base(3, "PSU", 1, " N3 "),
+    atom(4, "  G", "A", 2, 12, name = " C4'"), atom(5, "  C", "A", 3, 18, name = " C4'")
+  ))
+  expect_true(s$entities$nucleic_acid)
+  expect_true(all(s$residues$nucleotide))
+  expect_equal(s$residues$gx[1], 6)
+  expect_error(map_protein(s), "no protein entity")
+})
+
+test_that("a PDB file's alternative residues are one, and its ligands no part of a chain", {
+  s <- read_pdb_lines(c(
+    atom(1, "GLY", "A", 1, 0), atom(2, "PRO", "A", 2, 3.8), atom(3, "SER", "A", 2, 3.8),
+    atom(4, "GLU", "A", 3, 7.6), "TER",
+    atom(5, "GLU", "A", 100, 20, name = " N  ", record = "HETATM"),
+    atom(6, "GLU", "A", 100, 21, record = "HETATM"),
+    atom(7, "GLU", "A", 100, 22, name = " C  ", record = "HETATM"),
+    # as molecular dynamics programs write water and ions
+    atom(8, "SOL", "A", 101, 30, name = " OW "), atom(9, " NA", "A", 102, 40, name = " NA ")
+  ))
+  expect_equal(s$entities$sequence, "GPE")
+  expect_equal(s$residues$residue[!s$residues$polymer], c(100L, 102L))
+  expect_true(is.na(residue_to_protein(map_protein(s), 100)))
+})

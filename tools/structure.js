@@ -22,6 +22,9 @@
 // turns toward, and a nucleotide's N1 (purine) or N3 (pyrimidine), the far
 // end of the rung drawn from its C4' across the base pair. It is null where
 // the residue lacks that atom.
+//
+// A nucleotide is told by its atoms as well as its name, a C4' and no CA, so
+// the modified bases of a tRNA are nucleotides with no table of them.
 
 const THREE_TO_ONE = {
   ALA: 'A', ARG: 'R', ASN: 'N', ASP: 'D', CYS: 'C', GLN: 'Q', GLU: 'E',
@@ -35,8 +38,15 @@ const THREE_TO_ONE = {
   A: 'A', C: 'C', G: 'G', U: 'U', T: 'T', I: 'I',
 }
 const NUCLEOTIDES = new Set(['DA', 'DC', 'DG', 'DT', 'DU', 'DI', 'A', 'C', 'G', 'U', 'I'])
-const PURINES = new Set(['DA', 'DG', 'DI', 'A', 'G', 'I'])
-const WATER = new Set(['HOH', 'WAT', 'DOD', 'H2O'])
+// with the names molecular dynamics programs give it
+const WATER = new Set([
+  'HOH', 'WAT', 'DOD', 'H2O', 'D3O', 'SOL', 'TIP', 'TIP3', 'TIP4', 'TP3', 'SPC',
+])
+// Ligands with a nucleotide's backbone atoms, which are a chain's residues
+// only where SEQRES lists them
+const MONONUCLEOTIDES = new Set([
+  'FMN', 'NCN', 'FNS', 'FMA', 'ATP', 'ADP', 'AMP', 'GTP', 'GDP', 'GMP',
+])
 
 // A PDB file names no modified residue's parent, so Mol* reads every residue
 // but the standard amino acids and nucleotides as X, MSE included; an mmCIF
@@ -148,9 +158,18 @@ function parseCif(text) {
 function residueTable() {
   return {
     chain: [], labelAsym: [], entity: [], labelSeqId: [], authSeqId: [],
-    insCode: [], compId: [], x: [], y: [], z: [], gx: [], gy: [], gz: [], b: [],
-    polymer: [], ss: [],
+    insCode: [], compId: [], aa: [], x: [], y: [], z: [], gx: [], gy: [], gz: [],
+    b: [], polymer: [], nucleotide: [], ss: [],
   }
+}
+
+function isNucleotide(compId, hasAtom) {
+  return NUCLEOTIDES.has(compId) || (hasAtom("C4'") && !hasAtom('CA'))
+}
+
+// Whether an entity is a nucleic acid: most of its observed residues are
+function mostlyNucleotides(residues, idx) {
+  return idx.filter(i => residues.nucleotide[i]).length > idx.length / 2
 }
 
 // Groups atoms into residues, one point each
@@ -166,17 +185,16 @@ function collectResidues(atoms) {
   }
   const out = residueTable()
   for (const r of byKey.values()) {
-    const nucleic = NUCLEOTIDES.has(r.compId)
-    const anchor = r.polymer
-      ? r.atoms.find(a => a.atom === (nucleic ? "C4'" : 'CA'))
-      : undefined
+    const named = name => r.atoms.find(a => a.atom === name)
+    const nucleic = r.polymer && isNucleotide(r.compId, name => named(name) !== undefined)
+    const anchor = r.polymer ? named(nucleic ? "C4'" : 'CA') : undefined
     const pts = anchor ? [anchor] : r.atoms
     const mean = f => pts.reduce((s, a) => s + a[f], 0) / pts.length
-    const ca = r.atoms.find(a => a.atom === 'CA') ?? r.atoms[0]
-    const guideName = !r.polymer ? undefined
-      : !nucleic ? 'O'
-      : PURINES.has(r.compId) ? 'N1' : 'N3'
-    const guide = guideName && r.atoms.find(a => a.atom === guideName)
+    const ca = named('CA') ?? r.atoms[0]
+    // a purine is the base with an N9
+    const guide = r.polymer
+      ? named(!nucleic ? 'O' : named('N9') ? 'N1' : 'N3')
+      : undefined
     out.chain.push(r.chain)
     out.labelAsym.push(r.labelAsym)
     out.entity.push(r.entity)
@@ -184,6 +202,7 @@ function collectResidues(atoms) {
     out.authSeqId.push(r.authSeqId)
     out.insCode.push(r.insCode)
     out.compId.push(r.compId)
+    out.aa.push(oneLetter(r.compId))
     out.x.push(mean('x'))
     out.y.push(mean('y'))
     out.z.push(mean('z'))
@@ -192,6 +211,7 @@ function collectResidues(atoms) {
     out.gz.push(guide ? guide.z : null)
     out.b.push(ca.b)
     out.polymer.push(r.polymer)
+    out.nucleotide.push(nucleic)
     out.ss.push('C')
   }
   return out
@@ -219,7 +239,9 @@ const COILED = new Set(['1', '3', '5'])
 
 function cifRanges(cats) {
   const ranges = []
-  const conf = cats.struct_conf
+  // ranges by author numbers alone, which some programs write, are left to
+  // the trace
+  const conf = cats.struct_conf?.beg_label_asym_id ? cats.struct_conf : undefined
   conf?.conf_type_id?.forEach((type, i) => {
     const helixClass = conf.pdbx_PDB_helix_class?.[i]
     const ss = type.startsWith('STRN')
@@ -266,8 +288,12 @@ function readCif(text) {
     if (WATER.has(compId)) {
       continue
     }
-    const labelAsym = get('label_asym_id', i)
-    const seq = get('label_seq_id', i)
+    // a file without the label columns is read by its author ones, as Mol*
+    // reads it
+    const labelAsym = get('label_asym_id', i) ?? get('auth_asym_id', i)
+    const seq = site.label_seq_id || get('group_PDB', i) === 'HETATM'
+      ? get('label_seq_id', i)
+      : get('auth_seq_id', i)
     const polymer = !missing(seq)
     const authSeqId = Number(get('auth_seq_id', i) ?? seq)
     const insCode = missing(get('pdbx_PDB_ins_code', i)) ? '' : get('pdbx_PDB_ins_code', i)
@@ -286,7 +312,8 @@ function readCif(text) {
       key,
       chain: missing(get('auth_asym_id', i)) ? labelAsym : get('auth_asym_id', i),
       labelAsym,
-      entity: get('label_entity_id', i),
+      // with no entities named, each chain is one
+      entity: get('label_entity_id', i) ?? labelAsym,
       labelSeqId: polymer ? Number(seq) : null,
       authSeqId,
       insCode,
@@ -329,20 +356,32 @@ function readCif(text) {
         }
       })
     }
+    // the file's own sequence names a modified residue's parent
+    const canonical = poly.pdbx_seq_one_letter_code_can?.[k]?.replace(/\s/g, '')
+    const seq = letters
+      .map((c, i) => (c === 'X' && canonical?.length === letters.length ? canonical[i] : c))
+      .join('')
+    const idx = residues.entity.flatMap((e, i) => (e === entityId && residues.polymer[i] ? [i] : []))
+    const letterOf = new Map(seqIds.map((id, i) => [id, seq[i]]))
+    idx.forEach(i => {
+      if (residues.aa[i] === 'X') {
+        residues.aa[i] = letterOf.get(residues.labelSeqId[i]) ?? 'X'
+      }
+    })
     const strands = poly.pdbx_strand_id?.[k]
-    const chains = strands
-      ? strands.split(',').map(s => s.trim())
-      : [...new Set(residues.chain.filter((c, i) => residues.entity[i] === entityId))]
-    const type = poly.type?.[k] ?? ''
+    const chains = missing(strands)
+      ? [...new Set(idx.map(i => residues.chain[i]))]
+      : strands.split(',').map(s => s.trim())
+    const type = poly.type?.[k]
     const ref = uniProt[entityId]
     return {
       entityId,
-      seq: letters.join(''),
+      seq,
       seqIds,
       chains,
-      nucleicAcid: type
-        ? /nucleotide/i.test(type)
-        : residues.compId.some((c, i) => residues.entity[i] === entityId && NUCLEOTIDES.has(c)),
+      nucleicAcid: missing(type)
+        ? mostlyNucleotides(residues, idx)
+        : /nucleotide|peptide nucleic acid/i.test(type),
       ...(ref && ref.end - ref.start + 1 === letters.length
         ? { uniProt: { accession: ref.accession, start: ref.start } }
         : {}),
@@ -379,33 +418,62 @@ function uniProtReferences(cats) {
   return out
 }
 
-// The 1-based SEQRES position of each observed residue, by a global
-// alignment of component ids as Mol* aligns them (identity scoring), -1 for
-// one the alignment leaves out
+// The 1-based SEQRES position of each observed residue, -1 for one the
+// alignment leaves out. This is Mol*'s alignment (its align() in
+// mol-model/sequence/alignment), scores and ties alike, so an unobserved loop
+// is skipped where Mol* skips it: 5 for a match, -3 for a mismatch, 11 to open
+// a gap and 1 for each residue more. Only two rows of scores are kept, and for
+// each cell the steps that reach it.
+const GAP_OPEN = -11
+const GAP_EXTEND = -1
+const FROM_DIAGONAL = 1
+const FROM_V = 2
+const V_EXTENDS = 4
+const H_EXTENDS = 8
 function alignToSeqres(seqres, observed) {
   const n = observed.length
   const m = seqres.length
-  const score = Array.from({ length: n + 1 }, () => new Int32Array(m + 1))
-  for (let i = 1; i <= n; i++) score[i][0] = -i
-  // gaps at either end of the SEQRES side are free: a model rarely starts at
-  // the construct's first residue
+  const steps = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1))
+  let above = new Float64Array(m + 1).fill(GAP_OPEN)
+  above[0] = 0
+  let row = new Float64Array(m + 1)
+  // v is a gap in SEQRES, h one in what is observed
+  const v = new Float64Array(m + 1).fill(-Infinity)
   for (let i = 1; i <= n; i++) {
+    row[0] = GAP_OPEN
+    let h = -Infinity
     for (let j = 1; j <= m; j++) {
-      const match = score[i - 1][j - 1] + (observed[i - 1] === seqres[j - 1] ? 2 : -1)
-      score[i][j] = Math.max(match, score[i - 1][j] - 2, score[i][j - 1] - (i === n ? 0 : 1))
+      const vExtends = v[j] + GAP_EXTEND
+      const hExtends = h + GAP_EXTEND
+      v[j] = Math.max(above[j] + GAP_OPEN, vExtends)
+      h = Math.max(row[j - 1] + GAP_OPEN, hExtends)
+      const diagonal = above[j - 1] + (observed[i - 1] === seqres[j - 1] ? 5 : -3)
+      row[j] = Math.max(diagonal, v[j], h)
+      steps[i][j] =
+        (row[j] === diagonal ? FROM_DIAGONAL : 0) |
+        (row[j] === v[j] ? FROM_V : 0) |
+        (v[j] === vExtends ? V_EXTENDS : 0) |
+        (h === hExtends ? H_EXTENDS : 0)
     }
+    ;[above, row] = [row, above]
   }
   const out = new Array(n).fill(-1)
   let i = n
-  let j = 0
-  for (let k = 1; k <= m; k++) if (score[n][k] > score[n][j]) j = k
+  let j = m
+  let state = 'S'
   while (i > 0 && j > 0) {
-    const match = score[i - 1][j - 1] + (observed[i - 1] === seqres[j - 1] ? 2 : -1)
-    if (score[i][j] === match) {
-      out[--i] = j--
-    } else if (score[i][j] === score[i - 1][j] - 2) {
+    const step = steps[i][j]
+    if (state === 'S') {
+      if (step & FROM_DIAGONAL) {
+        out[--i] = j--
+      } else {
+        state = step & FROM_V ? 'V' : 'H'
+      }
+    } else if (state === 'V') {
+      state = step & V_EXTENDS ? 'V' : 'S'
       i--
     } else {
+      state = step & H_EXTENDS ? 'H' : 'S'
       j--
     }
   }
@@ -418,9 +486,16 @@ function readPdb(text) {
   const ranges = []
   let models = 0
   const altSeen = new Map()
+  // every residue of each chain in the file's order, waters and ligands too,
+  // as Mol* aligns them to SEQRES
+  const observed = new Map()
+  // how many atoms were read when each chain last had a TER record
+  const lastTer = new Map()
+  let prev = ''
+  let prevComp = ''
   for (const line of text.split(/\r?\n/)) {
     if (line.startsWith('SEQRES')) {
-      const chain = line.slice(11, 12).trim()
+      const chain = line.slice(11, 12)
       const comps = line.slice(19).trim().split(/\s+/).filter(Boolean)
       seqres.set(chain, [...(seqres.get(chain) ?? []), ...comps])
       continue
@@ -443,19 +518,39 @@ function readPdb(text) {
     if (line.startsWith('ENDMDL') && models >= 1) {
       break
     }
+    if (line.startsWith('TER') && atoms.length) {
+      lastTer.set(atoms[atoms.length - 1].chain, atoms.length)
+      continue
+    }
     const record = line.slice(0, 6)
     if (record !== 'ATOM  ' && record !== 'HETATM') {
       continue
     }
-    const compId = line.slice(17, 20).trim()
-    if (WATER.has(compId)) {
-      continue
-    }
+    // four letters wide, as molecular dynamics programs write TIP3
+    const compId = line.slice(17, 21).trim()
     // Mol* keeps a blank chain id as the space it is
     const chain = line.slice(21, 22)
     const authSeqId = Number(line.slice(22, 26))
     const insCode = line.slice(26, 27).trim()
-    const key = `${chain}|${authSeqId}${insCode}|${compId}`
+    // Two components in turn under one number are one residue modelled both
+    // ways, and the first is read. A ligand elsewhere in the file may share a
+    // residue's number, and stays its own
+    const number = `${chain}|${authSeqId}${insCode}`
+    const starts = number !== prev
+    if (starts) {
+      prev = number
+      prevComp = compId
+    }
+    const key = `${number}|${prevComp}`
+    if (starts) {
+      if (!observed.has(chain)) {
+        observed.set(chain, [])
+      }
+      observed.get(chain).push({ key, compId })
+    }
+    if (WATER.has(compId) || compId !== prevComp) {
+      continue
+    }
     const alt = line.slice(16, 17).trim()
     if (alt) {
       const first = altSeen.get(key) ?? alt
@@ -485,22 +580,47 @@ function readPdb(text) {
   if (!atoms.length) {
     throw new Error('the file has no ATOM or HETATM records')
   }
-  // A residue is polymer when it is an ATOM record, or a HETATM one with a
-  // backbone (a modified residue such as TPO or MSE), or one SEQRES lists
   const byRes = new Map()
-  for (const a of atoms) {
-    const r = byRes.get(a.key) ?? { hetatm: a.hetatm, names: new Set(), chain: a.chain, compId: a.compId }
+  atoms.forEach((a, i) => {
+    const r = byRes.get(a.key) ?? { ...a, names: new Set(), first: i }
     r.names.add(a.atom)
     byRes.set(a.key, r)
+  })
+  // A residue is the chain's own when SEQRES lists it or it has a backbone,
+  // which a modified residue such as TPO in a HETATM record has, and an ion
+  // or lipid in an ATOM record has not. A HETATM one after the TER that ends
+  // its chain is a ligand, though it may be an amino acid
+  const isPolymer = r => {
+    const has = name => r.names.has(name)
+    if (seqres.get(r.chain)?.includes(r.compId)) {
+      return true
+    }
+    if (MONONUCLEOTIDES.has(r.compId)) {
+      return false
+    }
+    return (has('N') && has('CA') && has('C')) ||
+      (has('P') && has("C4'")) ||
+      (!r.hetatm && (r.compId in THREE_TO_ONE || has("C4'") || (has('CA') && r.compId !== 'CA')))
+  }
+  const lastAtom = new Map()
+  for (const r of byRes.values()) {
+    r.polymer = isPolymer(r)
+    if (r.polymer && !r.hetatm) {
+      lastAtom.set(r.chain, r.first)
+    }
+  }
+  for (const r of byRes.values()) {
+    const ended = lastTer.get(r.chain)
+    if (r.hetatm && r.first >= ended && ended > (lastAtom.get(r.chain) ?? -1)) {
+      r.polymer = false
+    }
   }
   for (const a of atoms) {
-    const r = byRes.get(a.key)
-    a.polymer = !r.hetatm ||
-      (r.names.has('N') && r.names.has('CA') && r.names.has('C')) ||
-      (r.names.has('P') && r.names.has("C4'")) ||
-      (seqres.get(r.chain)?.includes(r.compId) ?? false)
+    a.polymer = byRes.get(a.key).polymer
   }
   const residues = collectResidues(atoms)
+  // collectResidues() keeps the order residues first appear in
+  const keys = [...byRes.keys()]
   const hasSs = markRanges(residues, ranges, i => residues.chain[i], i => residues.authSeqId[i])
 
   // label_seq_id as Mol* numbers a PDB file: against SEQRES where it has
@@ -510,15 +630,17 @@ function readPdb(text) {
   const chains = [...new Set(residues.chain.filter((c, i) => residues.polymer[i]))]
   const entities = chains.map((chain, k) => {
     const idx = residues.chain.flatMap((c, i) => (c === chain && residues.polymer[i] ? [i] : []))
-    const observed = idx.map(i => residues.compId[i])
     const full = seqres.get(chain)
     let seqIds
     let comps
     if (full?.length) {
-      const pos = alignToSeqres(full, observed)
+      const all = observed.get(chain)
+      const pos = alignToSeqres(full, all.map(r => r.compId))
+      const posOf = new Map(all.map((r, n) => [r.key, pos[n]]))
       let last = 0
-      idx.forEach((i, n) => {
-        last = pos[n] > 0 ? pos[n] : last + 1
+      idx.forEach(i => {
+        const at = posOf.get(keys[i])
+        last = at > 0 ? at : last + 1
         residues.labelSeqId[i] = last
       })
       comps = full
@@ -527,7 +649,7 @@ function readPdb(text) {
       idx.forEach((i, n) => {
         residues.labelSeqId[i] = linear ? n + 1 : residues.authSeqId[i]
       })
-      comps = observed
+      comps = idx.map(i => residues.compId[i])
       seqIds = idx.map(i => residues.labelSeqId[i])
     }
     // one entity per chain, as Mol* makes a PDB file's entities
@@ -540,7 +662,7 @@ function readPdb(text) {
       seq: comps.map(pdbOneLetter).join(''),
       seqIds,
       chains: [chain],
-      nucleicAcid: comps.every(c => NUCLEOTIDES.has(c)),
+      nucleicAcid: mostlyNucleotides(residues, idx),
     }
   })
   const header = text.match(/^HEADER.{56}(\w{4})/m)
@@ -555,9 +677,8 @@ function readPdb(text) {
   }
 }
 
+// An mmCIF file opens with its data block, past any comments
 export function readStructure(text) {
-  return /^(data_|#|loop_|_)/m.test(text.trimStart().slice(0, 200)) &&
-    !/^(ATOM  |HETATM|HEADER)/m.test(text.slice(0, 2000))
-    ? readCif(text)
-    : readPdb(text)
+  const body = text.replace(/^\ufeff/, '')
+  return /^\s*(#.*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body)
 }

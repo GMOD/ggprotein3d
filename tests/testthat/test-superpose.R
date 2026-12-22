@@ -156,3 +156,22 @@ test_that("a mark on a later structure's residue names that structure", {
   expect_true(any(grepl("^show spheres, \\(\\(s and chain A and resi 248\\)", script)))
   expect_true(any(grepl("^label first \\(\\(s2 and chain A and resi 951\\)", script)))
 })
+
+test_that("superpose finds the protein two structures share, or says they share none", {
+  # p53 as the second protein of a structure, after a stranger
+  s <- af()
+  other <- s$entities
+  other$entity <- "0"
+  other$sequence <- strrep("GSWHK", 20)
+  other$seq_ids <- I(list(1:100))
+  other$chains <- I(list("Z"))
+  complex <- s
+  complex$entities <- rbind(other, s$entities)
+  expect_message(fit <- superpose(tup(), complex), "superposed on")
+  expect_lt(attr(fit, "superposition")$rmsd, 1)
+  # given a mapping, the other structure is mapped to its protein
+  expect_message(superpose(map_protein(tup(), p53()), complex), "of 196 shared")
+  stranger <- map_protein(tup(), p53())
+  stranger$low_similarity <- TRUE
+  expect_warning(suppressMessages(superpose(stranger, s)), "may not share a protein")
+})

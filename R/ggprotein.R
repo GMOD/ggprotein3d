@@ -78,7 +78,7 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
   if (!is.null(data$guide_px)) {
     base <- utils::modifyList(base, ggplot2::aes(
       guide_x = .data$guide_px, guide_y = .data$guide_py, guide_depth = .data$guide_depth,
-      nucleotide = .data$residue_name %in% NUCLEOTIDE_NAMES
+      nucleotide = .data$nucleotide
     ))
   }
   # two structures may both have a chain A

@@ -17,12 +17,13 @@ A data frame with a row per CDS part: \code{chrom}, \code{start}, \code{end}
 writes it.
 }
 \description{
-Reads the CDS records of one transcript from a GFF3 or GTF file, streaming
-it so a genome-wide annotation such as GENCODE's never sits in memory
-whole. A record belongs to the transcript when its \code{Parent} (GFF3) or
+Reads the CDS records of one transcript from a GFF3 or GTF file, a part at a
+time so a genome-wide annotation such as GENCODE's never sits in memory
+whole; one at a URL is downloaded to a temporary file first. A record belongs to the transcript when its \code{Parent} (GFF3) or
 \code{transcript_id} (GFF3 or GTF) names it, with the prefixes Ensembl and
 RefSeq put before an id (\verb{transcript:}, \verb{rna-}) set aside. An id without
-a version matches any version; with one, only that version.
+a version matches any version; with one, only that version, or a record
+with none, as Ensembl's GFF3 files write their ids, which a message says.
 }
 \examples{
 gff <- system.file("extdata", "tp53_refseq.gff3.gz", package = "ggprotein3d")

@@ -48,3 +48,21 @@ test_that("each chain reports its own residue numbers", {
   expect_error(protein_to_residue(m, 1, chain = "E"), "not one the protein maps to")
   expect_equal(nrow(protein_to_residue(m, integer())), 0)
 })
+
+test_that("two entities under one author chain id map apart", {
+  f <- tempfile(fileext = ".cif")
+  row <- function(i, comp, asym, entity, seq, auth) {
+    sprintf("ATOM %d CA %s %s %d %d %d A %f 0 0", i, comp, asym, entity, seq, auth, i * 3.8)
+  }
+  writeLines(c("data_x", "loop_", paste0("_atom_site.", c("group_PDB", "id", "label_atom_id",
+    "label_comp_id", "label_asym_id", "label_entity_id", "label_seq_id", "auth_seq_id",
+    "auth_asym_id", "Cartn_x", "Cartn_y", "Cartn_z")),
+    row(1, "GLY", "A", 1, 1, 1), row(2, "ALA", "A", 1, 2, 2), row(3, "TRP", "A", 1, 3, 3),
+    row(4, "LYS", "B", 2, 1, 101), row(5, "HIS", "B", 2, 2, 102), row(6, "LYS", "B", 2, 3, 103)
+  ), f)
+  s <- read_structure(f)
+  for (m in list(map_protein(s, "KHK"), map_protein(s, "KHK", chain = "A"))) {
+    expect_equal(protein_to_residue(m, 1:3)$residue, 101:103)
+    expect_equal(residue_to_protein(m, 102), 2)
+  }
+})

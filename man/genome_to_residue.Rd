@@ -9,8 +9,10 @@ genome_to_residue(x, transcript, mapping, chains = c("first", "all"))
 \arguments{
 \item{x}{Genome positions: a numeric vector of 1-based positions, a data
 frame with a \code{pos} column (its other columns are kept, such as a VCF's
-\code{ref}, \code{alt} or a score), or a \code{GenomicRanges::GRanges}, placed by its
-start.}
+\code{ref}, \code{alt} or a score, but for those this function adds), or a
+\code{GenomicRanges::GRanges}, placed by its start. A position whose \code{chrom}
+(or \code{seqnames}) is not the transcript's chromosome misses it, with \code{17}
+and \code{chr17} the same; a table without either is taken to be on it.}
 
 \item{transcript}{A \code{\link[=transcript_map]{transcript_map()}}.}
 

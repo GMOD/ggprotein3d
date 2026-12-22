@@ -39,25 +39,34 @@ map_protein <- function(structure, protein = NULL, chain = NULL,
     protein <- ents$sequence[first]
   }
   protein <- toupper(gsub("\\s", "", as.character(protein)))
-  if (!is.null(chain)) {
+  align <- function(k) {
+    out <- js_call("chooseEntity", list(
+      protein = protein, algorithm = algorithm,
+      entities = lapply(k, function(i) list(seq = ents$sequence[i], nucleicAcid = ents$nucleic_acid[i]))
+    ))
+    if (!is.null(out)) out$entity <- k[out$index + 1]
+    out
+  }
+  if (is.null(chain)) {
+    out <- align(seq_len(nrow(ents)))
+  } else {
     k <- which(vapply(ents$chains, function(cs) chain %in% cs, NA))
     if (!length(k)) stop("the structure has no chain ", chain, call. = FALSE)
-    out <- js_call("alignEntity", list(
-      protein = protein, seq = ents$sequence[k], algorithm = algorithm
-    ))
-    if (!is.null(out)) out$index <- k - 1
-  } else {
-    cands <- lapply(seq_len(nrow(ents)), function(i) {
-      list(seq = ents$sequence[i], nucleicAcid = ents$nucleic_acid[i])
-    })
-    out <- js_call("chooseEntity", list(
-      protein = protein, entities = cands, algorithm = algorithm
-    ))
+    if (length(k) > 1) {
+      # an author chain id two entities share, such as a protein and the
+      # peptide bound to it
+      out <- align(k)
+    } else {
+      out <- js_call("alignEntity", list(
+        protein = protein, seq = ents$sequence[k], algorithm = algorithm
+      ))
+      if (!is.null(out)) out$entity <- k
+    }
   }
   if (is.null(out)) {
     stop("the protein aligns to no protein chain of the structure", call. = FALSE)
   }
-  k <- out$index + 1
+  k <- out$entity
   seq_ids <- ents$seq_ids[[k]]
   chains <- ents$chains[[k]]
   first_chain <- if (!is.null(chain)) chain else chains[1]
@@ -67,7 +76,7 @@ map_protein <- function(structure, protein = NULL, chain = NULL,
     structure_pos = struct_pos,
     label_seq_id = seq_ids[struct_pos]
   )
-  on_chain <- chain_residues(structure, first_chain, positions$label_seq_id)
+  on_chain <- chain_residues(structure, ents$entity[k], first_chain, positions$label_seq_id)
   positions$residue <- on_chain$residue
   positions$ins_code <- on_chain$ins_code
   positions$aa <- substring(protein, positions$protein_pos, positions$protein_pos)
@@ -117,7 +126,7 @@ protein_to_residue <- function(mapping, protein_pos, chain = mapping$chain) {
   check_chain(mapping, chain)
   pos <- mapping$positions
   label <- pos$label_seq_id[match(protein_pos, pos$protein_pos)]
-  on_chain <- chain_residues(mapping$structure, chain, label)
+  on_chain <- chain_residues(mapping$structure, mapping$entity, chain, label)
   data.frame(
     protein_pos = as.integer(protein_pos),
     chain = rep_len(chain, length(protein_pos)),
@@ -131,8 +140,7 @@ protein_to_residue <- function(mapping, protein_pos, chain = mapping$chain) {
 #' @export
 residue_to_protein <- function(mapping, residue, chain = mapping$chain, ins_code = "") {
   check_chain(mapping, chain)
-  r <- mapping$structure$residues
-  r <- r[r$chain == chain & r$polymer, ]
+  r <- polymer_residues(mapping$structure, mapping$entity, chain)
   label <- r$label_seq_id[match(paste(residue, ins_code), paste(r$residue, r$ins_code))]
   pos <- mapping$positions
   pos$protein_pos[match(label, pos$label_seq_id)]
@@ -145,10 +153,15 @@ check_chain <- function(mapping, chain) {
   }
 }
 
-# The author number and insertion code of each label_seq_id on one chain
-chain_residues <- function(structure, chain, label_seq_id) {
+# An entity's residues on one chain, whose author id another entity may share
+polymer_residues <- function(structure, entity, chain) {
   r <- structure$residues
-  r <- r[r$chain == chain & r$polymer, ]
+  r[r$polymer & r$chain == chain & r$entity == entity, ]
+}
+
+# The author number and insertion code of each label_seq_id on one chain
+chain_residues <- function(structure, entity, chain, label_seq_id) {
+  r <- polymer_residues(structure, entity, chain)
   hit <- match(label_seq_id, r$label_seq_id)
   data.frame(residue = r$residue[hit], ins_code = r$ins_code[hit])
 }

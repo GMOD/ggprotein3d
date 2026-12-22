@@ -97,3 +97,57 @@ test_that("transcript_map reads a file and translates from the genome on either 
   expect_error(translate_transcript(tx, "ACGT", start = 7668401), "does not cover")
 })
 
+
+test_that("a position on another chromosome misses the transcript", {
+  m <- map_protein(af())
+  v <- data.frame(chrom = c("chr1", "17", "chr17", "NC_000017.11"), pos = 7674220, score = 1:4)
+  expect_silent(out <- genome_to_residue(v, tp53_tx(), m))
+  expect_equal(out$residue, c(NA, 248, 248, 248))
+  expect_equal(out$score, 1:4)
+  # an accession of another genome cannot be compared
+  v$chrom <- "NC_000077.7"
+  expect_warning(out <- genome_to_residue(v, tp53_tx(), m), "cannot tell whether")
+  expect_equal(out$residue, rep(248, 4))
+  skip_if_not_installed("GenomicRanges")
+  gr <- GenomicRanges::GRanges(c("chr1", "chr17"), IRanges::IRanges(7674220, width = 1))
+  expect_equal(genome_to_residue(gr, tp53_tx(), m)$residue, c(NA, 248))
+})
+
+test_that("genome_to_residue's columns stand in for the input's of the same name", {
+  v <- data.frame(pos = c(7674220, 1), chain = "heavy", residue = 9)
+  # a ligand has no label_seq_id either, and its B-factor is no position's pLDDT
+  s <- af()
+  ligand <- s$residues[1, ]
+  ligand$polymer <- FALSE
+  ligand$label_seq_id <- NA
+  s$residues <- rbind(s$residues, ligand)
+  out <- genome_to_residue(v, tp53_tx(), map_protein(s))
+  expect_equal(anyDuplicated(names(out)), 0)
+  expect_equal(out$residue, c(248, NA))
+  expect_equal(is.na(out$plddt), c(FALSE, TRUE))
+})
+
+test_that("protein_to_genome of no positions has no rows", {
+  none <- protein_to_genome(tp53_tx(), integer())
+  expect_equal(nrow(none), 0)
+  expect_named(none, c("protein_pos", "chrom", "start", "end", "strand"))
+  expect_true(is.na(protein_to_genome(tp53_tx(), 9999)$start))
+})
+
+test_that("read_cds takes a versioned id from Ensembl's files", {
+  row <- function(attr) paste("17\t.\tCDS\t1\t9\t.\t+\t.", attr, sep = "\t")
+  gtf <- tempfile(fileext = ".gtf")
+  writeLines(row('transcript_id "ENST1"; transcript_version "9";'), gtf)
+  expect_equal(read_cds(gtf, "ENST1.9")$transcript, "ENST1.9")
+  expect_error(read_cds(gtf, "ENST1.8"), "no CDS records")
+  gff <- tempfile(fileext = ".gff3")
+  writeLines(row("ID=CDS:ENSP1;Parent=transcript:ENST1;version=4"), gff)
+  expect_message(cds <- read_cds(gff, "ENST1.9"), "no version for ENST1")
+  expect_equal(cds$phase, 0L)
+  expect_silent(read_cds(gff, "ENST1"))
+})
+
+test_that("a CDS table with GFF3's dot for a phase maps", {
+  cds <- data.frame(chrom = "c", start = 1, end = 6, strand = "+", phase = ".")
+  expect_equal(max(transcript_map(cds)$codons$protein_pos), 2)
+})

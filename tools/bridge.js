@@ -34,9 +34,6 @@ function described(selection, index) {
   }
   return {
     index,
-    matches: selection.matches,
-    explained: selection.explained,
-    score: selection.score,
     quality,
     description: describeAlignmentQuality(quality),
     lowSimilarity: isLowSimilarity(quality),
@@ -62,7 +59,7 @@ globalThis.ggprotein3d = {
 
   // each codon of a transcript, by protein position, in transcription order
   codons: json(({ feature, partialCodon }) => {
-    const { p2gCodon, refName, strand } = genomeToTranscriptSeqMapping(
+    const { p2gCodon } = genomeToTranscriptSeqMapping(
       feature,
       { partialCodon },
     )
@@ -78,6 +75,6 @@ globalThis.ggprotein3d = {
         genome.push(g)
       })
     }
-    return { refName, strand, codons: { protein, base, genome } }
+    return { protein, base, genome }
   }),
 }

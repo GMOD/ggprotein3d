@@ -13,8 +13,9 @@
 #' @param x The structure to move: a [read_structure()] structure, or a
 #'   [map_protein()] mapping of it.
 #' @param onto The structure it is moved onto, likewise. Given two structures,
-#'   both are mapped to `onto`'s first protein; two mappings must be of the
-#'   same protein.
+#'   both are mapped to the first of `onto`'s proteins that `x` holds; given
+#'   one mapping, both to its protein. Two mappings must be of the same
+#'   protein.
 #' @param on Optional protein positions (1-based) to fit on, such as one
 #'   domain's; every shared residue by default.
 #' @param cycles How many times to refit without the outlying pairs; 0 for
@@ -36,10 +37,22 @@
 #' fitted <- superpose(model, crystal)
 #' attr(fitted, "superposition")$rmsd
 superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
-  target <- if (inherits(onto, "protein_mapping")) onto else map_protein(onto)
-  mobile <- if (inherits(x, "protein_mapping")) x else map_protein(x, target$protein)
+  if (inherits(onto, "protein_mapping")) {
+    target <- onto
+    mobile <- if (inherits(x, "protein_mapping")) x else map_protein(x, target$protein)
+  } else if (inherits(x, "protein_mapping")) {
+    mobile <- x
+    target <- map_protein(onto, mobile$protein)
+  } else {
+    mobile <- map_to_shared(x, onto)
+    target <- map_protein(onto, mobile$protein)
+  }
   if (!identical(mobile$protein, target$protein)) {
     stop("superpose() pairs residues through one protein: map both structures to the same sequence", call. = FALSE)
+  }
+  if (mobile$low_similarity || target$low_similarity) {
+    warning("the two structures may not share a protein: ",
+      (if (mobile$low_similarity) mobile else target)$description, call. = FALSE)
   }
   ca <- function(m) {
     r <- structure_residues(m$structure, m)
@@ -67,14 +80,10 @@ superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
     keep <- core
   }
   s <- mobile$structure
-  move <- function(cols) {
-    if (!all(cols %in% names(s$residues))) return(s$residues)
+  for (cols in list(c("x", "y", "z"), c("gx", "gy", "gz"))) {
     s$residues[, cols] <- as.matrix(s$residues[, cols]) %*% t(fit$rotation) +
       rep(fit$translation, each = nrow(s$residues))
-    s$residues
   }
-  s$residues <- move(c("x", "y", "z"))
-  s$residues <- move(c("gx", "gy", "gz"))
   # what has moved the residues from where the file has them, for a renderer
   # that reads the file
   before <- s$transform %||% list(rotation = diag(3), translation = c(0, 0, 0))
@@ -94,6 +103,18 @@ superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
   )
   message(sprintf("superposed on %d of %d shared CA atoms, RMSD %.2f \u00c5", sum(keep), length(shared), rmsd))
   out
+}
+
+# `x` mapped to the first of `onto`'s proteins it holds; to the first at all,
+# whose low similarity superpose() then reports, where it holds none
+map_to_shared <- function(x, onto) {
+  proteins <- unique(onto$entities$sequence[!onto$entities$nucleic_acid])
+  if (!length(proteins)) stop("the structure to move onto has no protein entity", call. = FALSE)
+  maps <- lapply(proteins, function(p) tryCatch(map_protein(x, p), error = function(e) NULL))
+  maps <- maps[!vapply(maps, is.null, NA)]
+  if (!length(maps)) stop("the structures share no protein", call. = FALSE)
+  shared <- which(!vapply(maps, `[[`, NA, "low_similarity"))
+  maps[[c(shared, 1)[1]]]
 }
 
 # The proper rotation and the translation that bring the points `p` nearest

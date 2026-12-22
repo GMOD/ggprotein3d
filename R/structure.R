@@ -85,12 +85,24 @@ read_text <- function(file) {
     if (!file.exists(file)) stop("no such file: ", file, call. = FALSE)
     raw <- readBin(file, "raw", file.size(file))
   }
-  if (length(raw) > 2 && raw[1] == as.raw(0x1f) && raw[2] == as.raw(0x8b)) {
-    raw <- memDecompress(raw, "gzip")
-  }
-  text <- rawToChar(raw)
+  text <- rawToChar(gunzip(raw))
   if (grepl("^https?://", file)) cache[[file]] <- text
   text
+}
+
+# Bytes, unzipped if they are gzipped. bgzip writes a file as many gzip
+# members one after another, which memDecompress() never returns from and
+# gzcon() stops after the first of; gzfile() reads them all.
+gunzip <- function(raw) {
+  if (length(raw) < 2 || raw[1] != as.raw(0x1f) || raw[2] != as.raw(0x8b)) return(raw)
+  f <- tempfile()
+  on.exit(unlink(f))
+  writeBin(raw, f)
+  con <- gzfile(f, open = "rb")
+  on.exit(close(con), add = TRUE, after = FALSE)
+  chunks <- list()
+  while (length(chunk <- readBin(con, "raw", 2^22))) chunks[[length(chunks) + 1]] <- chunk
+  do.call(c, chunks)
 }
 
 `%||%` <- function(a, b) if (is.null(a)) b else a
@@ -99,18 +111,18 @@ new_structure <- function(s, source, remote, text) {
   r <- s$residues
   residues <- data.frame(
     chain = as.character(r$chain),
-    entity = as.character(unlist(lapply(r$entity, `%||%`, NA))),
-    label_seq_id = as.integer(unlist(lapply(r$labelSeqId, `%||%`, NA))),
+    entity = as.character(r$entity),
+    label_seq_id = as.integer(r$labelSeqId),
     residue = as.integer(r$authSeqId),
     ins_code = as.character(r$insCode),
     residue_name = as.character(r$compId),
     x = as.numeric(r$x), y = as.numeric(r$y), z = as.numeric(r$z),
     gx = as.numeric(r$gx), gy = as.numeric(r$gy), gz = as.numeric(r$gz),
-    b_factor = as.numeric(unlist(lapply(r$b, `%||%`, NA))),
+    b_factor = as.numeric(r$b),
     polymer = as.logical(r$polymer),
-    stringsAsFactors = FALSE
+    nucleotide = as.logical(r$nucleotide),
+    aa = as.character(r$aa)
   )
-  residues$aa <- one_letter(residues$residue_name)
   residues$ss <- if (isTRUE(s$hasSs)) as.character(r$ss) else residue_trace_ss(residues)
   residues$plddt <- if (isTRUE(s$plddt)) residues$b_factor else NA_real_
   entities <- data.frame(
@@ -119,8 +131,7 @@ new_structure <- function(s, source, remote, text) {
     length = vapply(s$entities, function(e) nchar(e$seq), 0L),
     nucleic_acid = vapply(s$entities, function(e) isTRUE(e$nucleicAcid), NA),
     uniprot = vapply(s$entities, function(e) e$uniProt$accession %||% NA_character_, ""),
-    sequence = vapply(s$entities, function(e) e$seq, ""),
-    stringsAsFactors = FALSE
+    sequence = vapply(s$entities, function(e) e$seq, "")
   )
   entities$seq_ids <- I(lapply(s$entities, function(e) as.integer(e$seqIds)))
   structure(
@@ -172,8 +183,8 @@ print.protein_structure <- function(x, ...) {
 #'   `y`, `z` (angstroms), `gx`, `gy`, `gz` (the guide atom a cartoon is
 #'   oriented by: an amino acid's carbonyl O, a nucleotide's N1 or N3, else
 #'   `NA`), `b_factor`, `plddt` (the B-factor of a model that
-#'   states it holds pLDDT, else `NA`), `polymer`, and `protein_pos` with a
-#'   mapping.
+#'   states it holds pLDDT, else `NA`), `polymer`, `nucleotide`, and
+#'   `protein_pos` with a mapping.
 #' @export
 structure_residues <- function(structure, mapping = NULL) {
   r <- structure$residues
@@ -184,22 +195,4 @@ structure_residues <- function(structure, mapping = NULL) {
     r$protein_pos[hit] <- pos$protein_pos[match(r$label_seq_id[hit], pos$label_seq_id)]
   }
   r
-}
-
-AA3 <- c(
-  ALA = "A", ARG = "R", ASN = "N", ASP = "D", CYS = "C", GLN = "Q", GLU = "E",
-  GLY = "G", HIS = "H", ILE = "I", LEU = "L", LYS = "K", MET = "M", PHE = "F",
-  PRO = "P", SER = "S", THR = "T", TRP = "W", TYR = "Y", VAL = "V", SEC = "U",
-  PYL = "O", MSE = "M", TPO = "T", SEP = "S", PTR = "Y", MLY = "K", M3L = "K",
-  HYP = "P", CSO = "C", CME = "C", KCX = "K", LLP = "K", PCA = "E", CSD = "C",
-  OCS = "C", DA = "A", DC = "C", DG = "G", DT = "T", DU = "U",
-  A = "A", C = "C", G = "G", U = "U"
-)
-
-NUCLEOTIDE_NAMES <- c("DA", "DC", "DG", "DT", "DU", "DI", "A", "C", "G", "U", "I")
-
-one_letter <- function(x) {
-  out <- unname(AA3[x])
-  out[is.na(out)] <- "X"
-  out
 }

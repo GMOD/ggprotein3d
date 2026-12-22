@@ -11,6 +11,11 @@
 //   ids of their own, so ids are not compared there)
 // - each observed polymer residue's label_seq_id, by chain, author number
 //   and insertion code, over the first model
+//
+// One difference is meant. Mol* counts a PDB file's free ligand into the chain
+// when it is an amino acid, or has one's backbone, and numbers it as some
+// residue the chain already has, or past the sequence's end. The same entry's
+// mmCIF file calls it a ligand, and so does readStructure().
 //   node tools/molstar-conformance.mjs
 import fs from 'node:fs'
 import path from 'node:path'
@@ -109,8 +114,19 @@ async function compare(name, text) {
   const mr = molstarResidues(model)
   const or = ourResidues(ours)
   let shown = 0
+  const ligands = new Set()
+  ours.residues.chain.forEach((chain, i) => {
+    const r = ours.residues
+    if (!r.polymer[i]) ligands.add([chain, r.authSeqId[i], r.insCode[i]].join('|'))
+  })
+  const misplaced = (key, label) => {
+    const chain = key.split('|')[0]
+    return [...mr].some(([k, l]) => k !== key && l === label && k.startsWith(`${chain}|`)) ||
+      !ours.entities.some(e => e.chains.includes(chain) && e.seqIds.includes(label))
+  }
   for (const [key, label] of mr) {
     const mine = or.get(key)
+    if (ours.format === 'pdb' && ligands.has(key) && misplaced(key, label)) continue
     if (mine !== label && shown++ < 5) {
       problems.push(`residue ${key}: label_seq_id Mol* ${label}, ours ${mine ?? 'not a polymer residue'}`)
     }
@@ -162,11 +178,61 @@ const synthetic = {
     atom(3, 'CA', 'MSE', 'A', 2),
     atom(4, 'C', 'MSE', 'A', 2),
   ]),
+  'one position modelled as two residues': pdb([
+    seqres('A', ['GLY', 'PRO', 'ALA', 'LYS']),
+    atom(1, 'CA', 'GLY', 'A', 1),
+    atom(2, 'CA', 'PRO', 'A', 2),
+    atom(3, 'CA', 'SER', 'A', 2),
+    atom(4, 'CA', 'ALA', 'A', 3),
+    atom(5, 'CA', 'LYS', 'A', 4),
+  ]),
+  'a free amino acid after its chain, with SEQRES': pdb([
+    seqres('A', ['GLY', 'GLU', 'ALA', 'LYS']),
+    ...residues('A', [['GLY', 1], ['GLU', 2], ['ALA', 3], ['LYS', 4]]),
+    'TER',
+    ...['N', 'CA', 'C', 'O'].map((name, i) => atom(5 + i, name, 'GLU', 'A', 100, ' ', 'HETATM')),
+  ]),
+  'waters and ions as molecular dynamics programs write them': pdb([
+    ...residues('A', [['GLY', 1], ['ALA', 2], ['SER', 3]]),
+    atom(4, 'OW', 'SOL', 'A', 4),
+    atom(5, 'NA', 'NA', 'A', 5),
+  ]),
   'two chains of one sequence': pdb([
     ...residues('A', [['GLY', 1], ['ALA', 2]]),
     ...residues('B', [['GLY', 1], ['ALA', 2]]),
   ]),
 }
+
+// A loop left unobserved in each of 40 stretches of p53, whose residues' chance
+// matches inside the loop an alignment must not take
+const THREE = {
+  A: 'ALA', R: 'ARG', N: 'ASN', D: 'ASP', C: 'CYS', Q: 'GLN', E: 'GLU', G: 'GLY',
+  H: 'HIS', I: 'ILE', L: 'LEU', K: 'LYS', M: 'MET', F: 'PHE', P: 'PRO', S: 'SER',
+  T: 'THR', W: 'TRP', Y: 'TYR', V: 'VAL',
+}
+const p53 = [...fs.readFileSync(path.join(root, 'inst/extdata/P04637.fasta'), 'utf8')
+  .split('\n').slice(1).join('')].map(c => THREE[c])
+for (let k = 0; k < 40; k++) {
+  const start = k * 8
+  const comps = p53.slice(start, start + 80)
+  synthetic[`an unobserved loop, p53 from ${start + 1}`] = pdb([
+    seqres('A', comps),
+    ...residues('A', comps.flatMap((c, i) => (i < 25 || i >= 30 + (k % 20) ? [[c, i + 1]] : []))),
+  ])
+}
+
+// An mmCIF file as Biopython writes one: atom_site alone, straight after the
+// data block's name, in columns padded as a PDB file's ATOM records are
+synthetic['mmCIF with atom_site alone'] = [
+  'data_x', '#', 'loop_',
+  ...['group_PDB', 'id', 'type_symbol', 'label_atom_id', 'label_alt_id', 'label_comp_id',
+    'label_asym_id', 'label_entity_id', 'label_seq_id', 'pdbx_PDB_ins_code', 'Cartn_x',
+    'Cartn_y', 'Cartn_z', 'occupancy', 'B_iso_or_equiv', 'auth_seq_id', 'auth_asym_id',
+    'pdbx_PDB_model_num'].map(f => `_atom_site.${f}`),
+  ...['GLY', 'ALA', 'SER'].map((c, i) =>
+    `ATOM   ${i + 1} C CA . ${c} A 1 ${i + 1} ? ${i * 3.8} 0.0 0.0 1.0 20.0 ${i + 10} A 1`),
+  '#', '',
+].join('\n')
 
 let ok = true
 for (const [name, text] of Object.entries(synthetic)) {

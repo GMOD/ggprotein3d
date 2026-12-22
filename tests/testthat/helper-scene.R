@@ -1,36 +1,40 @@
 # Fixtures for the tests of what a scene's polygons show
 
+# Which of the points lie in polygon `i` of a scene, whose vertices start at
+# `start`
+inside_polygon <- function(p, start, i, px, py) {
+  v <- start[i] + seq_len(p$len[i]) - 1
+  x <- p$x[v]
+  y <- p$y[v]
+  near <- which(px >= min(x) - 1e-9 & px <= max(x) + 1e-9 & py >= min(y) - 1e-9 & py <= max(y) + 1e-9)
+  if (!length(near)) return(near)
+  nxt <- c(2:length(v), 1)
+  # inside a convex polygon: on one side of every edge
+  side <- outer(px[near], x, "-") * rep(y[nxt] - y, each = length(near)) -
+    outer(py[near], y, "-") * rep(x[nxt] - x, each = length(near))
+  near[rowSums(side <= 1e-9) == length(v) | rowSums(side >= -1e-9) == length(v)]
+}
+
 # Which polygon of a painted list shows at each point: the last one painted
 # that holds it, NA where none does
 shows_at <- function(shown, px, py) {
   start <- polygon_starts(shown$len)
   top <- rep(NA_integer_, length(px))
-  for (i in seq_along(shown$len)) {
-    v <- start[i] + seq_len(shown$len[i]) - 1
-    x <- shown$x[v]
-    y <- shown$y[v]
-    nxt <- c(2:length(v), 1)
-    # inside a convex polygon: on one side of every edge
-    side <- outer(px, x, "-") * rep(y[nxt] - y, each = length(px)) -
-      outer(py, y, "-") * rep(x[nxt] - x, each = length(px))
-    inside <- rowSums(side <= 1e-9) == length(v) | rowSums(side >= -1e-9) == length(v)
-    top[inside] <- i
-  }
+  for (i in seq_along(shown$len)) top[inside_polygon(shown, start, i, px, py)] <- i
   top
 }
 
 # The polygon of a scene nearest the viewer at each point
 nearest_at <- function(p, px, py) {
-  whole <- list(len = p$len, x = p$x, y = p$y)
+  start <- polygon_starts(p$len)
   best <- rep(NA_integer_, length(px))
   depth <- rep(-Inf, length(px))
   for (i in seq_along(p$len)) {
-    one <- take_polygons(whole, i)
-    inside <- !is.na(shows_at(one, px, py))
-    z <- p$z0[i] + p$gx[i] * px + p$gy[i] * py
-    nearer <- inside & z > depth
-    best[nearer] <- i
-    depth[nearer] <- z[nearer]
+    k <- inside_polygon(p, start, i, px, py)
+    z <- p$z0[i] + p$gx[i] * px[k] + p$gy[i] * py[k]
+    nearer <- z > depth[k]
+    best[k[nearer]] <- i
+    depth[k[nearer]] <- z[nearer]
   }
   best
 }

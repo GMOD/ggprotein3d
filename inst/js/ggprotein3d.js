@@ -641,8 +641,31 @@
     I: "I"
   };
   var NUCLEOTIDES = /* @__PURE__ */ new Set(["DA", "DC", "DG", "DT", "DU", "DI", "A", "C", "G", "U", "I"]);
-  var PURINES = /* @__PURE__ */ new Set(["DA", "DG", "DI", "A", "G", "I"]);
-  var WATER = /* @__PURE__ */ new Set(["HOH", "WAT", "DOD", "H2O"]);
+  var WATER = /* @__PURE__ */ new Set([
+    "HOH",
+    "WAT",
+    "DOD",
+    "H2O",
+    "D3O",
+    "SOL",
+    "TIP",
+    "TIP3",
+    "TIP4",
+    "TP3",
+    "SPC"
+  ]);
+  var MONONUCLEOTIDES = /* @__PURE__ */ new Set([
+    "FMN",
+    "NCN",
+    "FNS",
+    "FMA",
+    "ATP",
+    "ADP",
+    "AMP",
+    "GTP",
+    "GDP",
+    "GMP"
+  ]);
   var STANDARD = /* @__PURE__ */ new Set([
     "ALA",
     "ARG",
@@ -768,6 +791,7 @@
       authSeqId: [],
       insCode: [],
       compId: [],
+      aa: [],
       x: [],
       y: [],
       z: [],
@@ -776,8 +800,15 @@
       gz: [],
       b: [],
       polymer: [],
+      nucleotide: [],
       ss: []
     };
+  }
+  function isNucleotide(compId, hasAtom) {
+    return NUCLEOTIDES.has(compId) || hasAtom("C4'") && !hasAtom("CA");
+  }
+  function mostlyNucleotides(residues, idx) {
+    return idx.filter((i) => residues.nucleotide[i]).length > idx.length / 2;
   }
   function collectResidues(atoms) {
     const byKey = /* @__PURE__ */ new Map();
@@ -791,13 +822,13 @@
     }
     const out = residueTable();
     for (const r of byKey.values()) {
-      const nucleic = NUCLEOTIDES.has(r.compId);
-      const anchor = r.polymer ? r.atoms.find((a) => a.atom === (nucleic ? "C4'" : "CA")) : void 0;
+      const named = (name) => r.atoms.find((a) => a.atom === name);
+      const nucleic = r.polymer && isNucleotide(r.compId, (name) => named(name) !== void 0);
+      const anchor = r.polymer ? named(nucleic ? "C4'" : "CA") : void 0;
       const pts = anchor ? [anchor] : r.atoms;
       const mean = (f) => pts.reduce((s, a) => s + a[f], 0) / pts.length;
-      const ca = r.atoms.find((a) => a.atom === "CA") ?? r.atoms[0];
-      const guideName = !r.polymer ? void 0 : !nucleic ? "O" : PURINES.has(r.compId) ? "N1" : "N3";
-      const guide = guideName && r.atoms.find((a) => a.atom === guideName);
+      const ca = named("CA") ?? r.atoms[0];
+      const guide = r.polymer ? named(!nucleic ? "O" : named("N9") ? "N1" : "N3") : void 0;
       out.chain.push(r.chain);
       out.labelAsym.push(r.labelAsym);
       out.entity.push(r.entity);
@@ -805,6 +836,7 @@
       out.authSeqId.push(r.authSeqId);
       out.insCode.push(r.insCode);
       out.compId.push(r.compId);
+      out.aa.push(oneLetter(r.compId));
       out.x.push(mean("x"));
       out.y.push(mean("y"));
       out.z.push(mean("z"));
@@ -813,6 +845,7 @@
       out.gz.push(guide ? guide.z : null);
       out.b.push(ca.b);
       out.polymer.push(r.polymer);
+      out.nucleotide.push(nucleic);
       out.ss.push("C");
     }
     return out;
@@ -834,7 +867,7 @@
   var COILED = /* @__PURE__ */ new Set(["1", "3", "5"]);
   function cifRanges(cats) {
     const ranges = [];
-    const conf = cats.struct_conf;
+    const conf = cats.struct_conf?.beg_label_asym_id ? cats.struct_conf : void 0;
     conf?.conf_type_id?.forEach((type, i) => {
       const helixClass = conf.pdbx_PDB_helix_class?.[i];
       const ss = type.startsWith("STRN") ? "E" : type === "HELX_P" ? missing(helixClass) || COILED.has(helixClass) ? "H" : void 0 : /^HELX_RH_(AL|3T|PI)_P$/.test(type) ? "H" : void 0;
@@ -876,8 +909,8 @@
       if (WATER.has(compId)) {
         continue;
       }
-      const labelAsym = get("label_asym_id", i);
-      const seq = get("label_seq_id", i);
+      const labelAsym = get("label_asym_id", i) ?? get("auth_asym_id", i);
+      const seq = site.label_seq_id || get("group_PDB", i) === "HETATM" ? get("label_seq_id", i) : get("auth_seq_id", i);
       const polymer = !missing(seq);
       const authSeqId = Number(get("auth_seq_id", i) ?? seq);
       const insCode = missing(get("pdbx_PDB_ins_code", i)) ? "" : get("pdbx_PDB_ins_code", i);
@@ -894,7 +927,8 @@
         key,
         chain: missing(get("auth_asym_id", i)) ? labelAsym : get("auth_asym_id", i),
         labelAsym,
-        entity: get("label_entity_id", i),
+        // with no entities named, each chain is one
+        entity: get("label_entity_id", i) ?? labelAsym,
         labelSeqId: polymer ? Number(seq) : null,
         authSeqId,
         insCode,
@@ -936,16 +970,25 @@
           }
         });
       }
+      const canonical = poly.pdbx_seq_one_letter_code_can?.[k]?.replace(/\s/g, "");
+      const seq = letters.map((c, i) => c === "X" && canonical?.length === letters.length ? canonical[i] : c).join("");
+      const idx = residues.entity.flatMap((e, i) => e === entityId && residues.polymer[i] ? [i] : []);
+      const letterOf = new Map(seqIds.map((id, i) => [id, seq[i]]));
+      idx.forEach((i) => {
+        if (residues.aa[i] === "X") {
+          residues.aa[i] = letterOf.get(residues.labelSeqId[i]) ?? "X";
+        }
+      });
       const strands = poly.pdbx_strand_id?.[k];
-      const chains = strands ? strands.split(",").map((s) => s.trim()) : [...new Set(residues.chain.filter((c, i) => residues.entity[i] === entityId))];
-      const type = poly.type?.[k] ?? "";
+      const chains = missing(strands) ? [...new Set(idx.map((i) => residues.chain[i]))] : strands.split(",").map((s) => s.trim());
+      const type = poly.type?.[k];
       const ref = uniProt[entityId];
       return {
         entityId,
-        seq: letters.join(""),
+        seq,
         seqIds,
         chains,
-        nucleicAcid: type ? /nucleotide/i.test(type) : residues.compId.some((c, i) => residues.entity[i] === entityId && NUCLEOTIDES.has(c)),
+        nucleicAcid: missing(type) ? mostlyNucleotides(residues, idx) : /nucleotide|peptide nucleic acid/i.test(type),
         ...ref && ref.end - ref.start + 1 === letters.length ? { uniProt: { accession: ref.accession, start: ref.start } } : {}
       };
     });
@@ -978,28 +1021,52 @@
     });
     return out;
   }
+  var GAP_OPEN2 = -11;
+  var GAP_EXTEND2 = -1;
+  var FROM_DIAGONAL = 1;
+  var FROM_V = 2;
+  var V_EXTENDS = 4;
+  var H_EXTENDS = 8;
   function alignToSeqres(seqres, observed) {
     const n = observed.length;
     const m = seqres.length;
-    const score = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
-    for (let i2 = 1; i2 <= n; i2++) score[i2][0] = -i2;
+    const steps = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
+    let above = new Float64Array(m + 1).fill(GAP_OPEN2);
+    above[0] = 0;
+    let row = new Float64Array(m + 1);
+    const v = new Float64Array(m + 1).fill(-Infinity);
     for (let i2 = 1; i2 <= n; i2++) {
+      row[0] = GAP_OPEN2;
+      let h = -Infinity;
       for (let j2 = 1; j2 <= m; j2++) {
-        const match = score[i2 - 1][j2 - 1] + (observed[i2 - 1] === seqres[j2 - 1] ? 2 : -1);
-        score[i2][j2] = Math.max(match, score[i2 - 1][j2] - 2, score[i2][j2 - 1] - (i2 === n ? 0 : 1));
+        const vExtends = v[j2] + GAP_EXTEND2;
+        const hExtends = h + GAP_EXTEND2;
+        v[j2] = Math.max(above[j2] + GAP_OPEN2, vExtends);
+        h = Math.max(row[j2 - 1] + GAP_OPEN2, hExtends);
+        const diagonal = above[j2 - 1] + (observed[i2 - 1] === seqres[j2 - 1] ? 5 : -3);
+        row[j2] = Math.max(diagonal, v[j2], h);
+        steps[i2][j2] = (row[j2] === diagonal ? FROM_DIAGONAL : 0) | (row[j2] === v[j2] ? FROM_V : 0) | (v[j2] === vExtends ? V_EXTENDS : 0) | (h === hExtends ? H_EXTENDS : 0);
       }
+      ;
+      [above, row] = [row, above];
     }
     const out = new Array(n).fill(-1);
     let i = n;
-    let j = 0;
-    for (let k = 1; k <= m; k++) if (score[n][k] > score[n][j]) j = k;
+    let j = m;
+    let state = "S";
     while (i > 0 && j > 0) {
-      const match = score[i - 1][j - 1] + (observed[i - 1] === seqres[j - 1] ? 2 : -1);
-      if (score[i][j] === match) {
-        out[--i] = j--;
-      } else if (score[i][j] === score[i - 1][j] - 2) {
+      const step = steps[i][j];
+      if (state === "S") {
+        if (step & FROM_DIAGONAL) {
+          out[--i] = j--;
+        } else {
+          state = step & FROM_V ? "V" : "H";
+        }
+      } else if (state === "V") {
+        state = step & V_EXTENDS ? "V" : "S";
         i--;
       } else {
+        state = step & H_EXTENDS ? "H" : "S";
         j--;
       }
     }
@@ -1011,9 +1078,13 @@
     const ranges = [];
     let models = 0;
     const altSeen = /* @__PURE__ */ new Map();
+    const observed = /* @__PURE__ */ new Map();
+    const lastTer = /* @__PURE__ */ new Map();
+    let prev = "";
+    let prevComp = "";
     for (const line of text.split(/\r?\n/)) {
       if (line.startsWith("SEQRES")) {
-        const chain2 = line.slice(11, 12).trim();
+        const chain2 = line.slice(11, 12);
         const comps = line.slice(19).trim().split(/\s+/).filter(Boolean);
         seqres.set(chain2, [...seqres.get(chain2) ?? [], ...comps]);
         continue;
@@ -1035,18 +1106,34 @@
       if (line.startsWith("ENDMDL") && models >= 1) {
         break;
       }
+      if (line.startsWith("TER") && atoms.length) {
+        lastTer.set(atoms[atoms.length - 1].chain, atoms.length);
+        continue;
+      }
       const record = line.slice(0, 6);
       if (record !== "ATOM  " && record !== "HETATM") {
         continue;
       }
-      const compId = line.slice(17, 20).trim();
-      if (WATER.has(compId)) {
-        continue;
-      }
+      const compId = line.slice(17, 21).trim();
       const chain = line.slice(21, 22);
       const authSeqId = Number(line.slice(22, 26));
       const insCode = line.slice(26, 27).trim();
-      const key = `${chain}|${authSeqId}${insCode}|${compId}`;
+      const number = `${chain}|${authSeqId}${insCode}`;
+      const starts = number !== prev;
+      if (starts) {
+        prev = number;
+        prevComp = compId;
+      }
+      const key = `${number}|${prevComp}`;
+      if (starts) {
+        if (!observed.has(chain)) {
+          observed.set(chain, []);
+        }
+        observed.get(chain).push({ key, compId });
+      }
+      if (WATER.has(compId) || compId !== prevComp) {
+        continue;
+      }
       const alt = line.slice(16, 17).trim();
       if (alt) {
         const first = altSeen.get(key) ?? alt;
@@ -1077,30 +1164,55 @@
       throw new Error("the file has no ATOM or HETATM records");
     }
     const byRes = /* @__PURE__ */ new Map();
-    for (const a of atoms) {
-      const r = byRes.get(a.key) ?? { hetatm: a.hetatm, names: /* @__PURE__ */ new Set(), chain: a.chain, compId: a.compId };
+    atoms.forEach((a, i) => {
+      const r = byRes.get(a.key) ?? { ...a, names: /* @__PURE__ */ new Set(), first: i };
       r.names.add(a.atom);
       byRes.set(a.key, r);
+    });
+    const isPolymer = (r) => {
+      const has = (name) => r.names.has(name);
+      if (seqres.get(r.chain)?.includes(r.compId)) {
+        return true;
+      }
+      if (MONONUCLEOTIDES.has(r.compId)) {
+        return false;
+      }
+      return has("N") && has("CA") && has("C") || has("P") && has("C4'") || !r.hetatm && (r.compId in THREE_TO_ONE || has("C4'") || has("CA") && r.compId !== "CA");
+    };
+    const lastAtom = /* @__PURE__ */ new Map();
+    for (const r of byRes.values()) {
+      r.polymer = isPolymer(r);
+      if (r.polymer && !r.hetatm) {
+        lastAtom.set(r.chain, r.first);
+      }
+    }
+    for (const r of byRes.values()) {
+      const ended = lastTer.get(r.chain);
+      if (r.hetatm && r.first >= ended && ended > (lastAtom.get(r.chain) ?? -1)) {
+        r.polymer = false;
+      }
     }
     for (const a of atoms) {
-      const r = byRes.get(a.key);
-      a.polymer = !r.hetatm || r.names.has("N") && r.names.has("CA") && r.names.has("C") || r.names.has("P") && r.names.has("C4'") || (seqres.get(r.chain)?.includes(r.compId) ?? false);
+      a.polymer = byRes.get(a.key).polymer;
     }
     const residues = collectResidues(atoms);
+    const keys = [...byRes.keys()];
     const hasSs = markRanges(residues, ranges, (i) => residues.chain[i], (i) => residues.authSeqId[i]);
     const linear = seqres.size > 0 || residues.insCode.some((c) => c !== "");
     const chains = [...new Set(residues.chain.filter((c, i) => residues.polymer[i]))];
     const entities = chains.map((chain, k) => {
       const idx = residues.chain.flatMap((c, i) => c === chain && residues.polymer[i] ? [i] : []);
-      const observed = idx.map((i) => residues.compId[i]);
       const full = seqres.get(chain);
       let seqIds;
       let comps;
       if (full?.length) {
-        const pos = alignToSeqres(full, observed);
+        const all = observed.get(chain);
+        const pos = alignToSeqres(full, all.map((r) => r.compId));
+        const posOf = new Map(all.map((r, n) => [r.key, pos[n]]));
         let last = 0;
-        idx.forEach((i, n) => {
-          last = pos[n] > 0 ? pos[n] : last + 1;
+        idx.forEach((i) => {
+          const at = posOf.get(keys[i]);
+          last = at > 0 ? at : last + 1;
           residues.labelSeqId[i] = last;
         });
         comps = full;
@@ -1109,7 +1221,7 @@
         idx.forEach((i, n) => {
           residues.labelSeqId[i] = linear ? n + 1 : residues.authSeqId[i];
         });
-        comps = observed;
+        comps = idx.map((i) => residues.compId[i]);
         seqIds = idx.map((i) => residues.labelSeqId[i]);
       }
       const entityId = String(k + 1);
@@ -1121,7 +1233,7 @@
         seq: comps.map(pdbOneLetter).join(""),
         seqIds,
         chains: [chain],
-        nucleicAcid: comps.every((c) => NUCLEOTIDES.has(c))
+        nucleicAcid: mostlyNucleotides(residues, idx)
       };
     });
     const header = text.match(/^HEADER.{56}(\w{4})/m);
@@ -1136,7 +1248,8 @@
     };
   }
   function readStructure(text) {
-    return /^(data_|#|loop_|_)/m.test(text.trimStart().slice(0, 200)) && !/^(ATOM  |HETATM|HEADER)/m.test(text.slice(0, 2e3)) ? readCif(text) : readPdb(text);
+    const body = text.replace(/^\ufeff/, "");
+    return /^\s*(#.*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body);
   }
 
   // tools/bridge.js
@@ -1158,9 +1271,6 @@
     }
     return {
       index,
-      matches: selection.matches,
-      explained: selection.explained,
-      score: selection.score,
       quality,
       description: describeAlignmentQuality(quality),
       lowSimilarity: isLowSimilarity(quality),
@@ -1182,7 +1292,7 @@
     ),
     // each codon of a transcript, by protein position, in transcription order
     codons: json(({ feature, partialCodon }) => {
-      const { p2gCodon, refName, strand } = genomeToTranscriptSeqMapping(
+      const { p2gCodon } = genomeToTranscriptSeqMapping(
         feature,
         { partialCodon }
       );
@@ -1197,7 +1307,7 @@
           genome.push(g);
         });
       }
-      return { refName, strand, codons: { protein, base, genome } };
+      return { protein, base, genome };
     })
   };
 })();

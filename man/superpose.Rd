@@ -11,8 +11,9 @@ superpose(x, onto, on = NULL, cycles = 5, cutoff = 2)
 \code{\link[=map_protein]{map_protein()}} mapping of it.}
 
 \item{onto}{The structure it is moved onto, likewise. Given two structures,
-both are mapped to \code{onto}'s first protein; two mappings must be of the
-same protein.}
+both are mapped to the first of \code{onto}'s proteins that \code{x} holds; given
+one mapping, both to its protein. Two mappings must be of the same
+protein.}
 
 \item{on}{Optional protein positions (1-based) to fit on, such as one
 domain's; every shared residue by default.}
