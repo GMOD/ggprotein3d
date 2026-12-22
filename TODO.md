@@ -3,6 +3,18 @@
 Work that is still open and that we want to do. When an item is done, remove it
 from this file and note the change in NEWS.md.
 
+## Reading files
+
+- **A PDB residue beside an unobserved loop can be numbered across it.** When
+  the last residue seen before the loop is the same amino acid as the loop's
+  own last one, the alignment to SEQRES has two equal placements. For SEQRES
+  `G A S K V S W L` with residues 4 to 6 unobserved, SER 3 gets `label_seq_id`
+  6, so `map_protein()` gives it the wrong protein position. `alignToSeqres()` in
+  `tools/structure.js` breaks the tie as Mol\* does, so that a residue R names
+  is the one the plugin draws. The author numbers could settle it, but the
+  change has to reach Mol\* or the plugin too. An mmCIF file states its
+  numbering and is read right.
+
 ## Rendering
 
 - **Spheres drawn over the cartoon.** `geom_residue()` is a layer above
@@ -25,6 +37,13 @@ from this file and note the change in NEWS.md.
 
 ## 3D renders
 
+- **PyMOL figures drawn with the old fog.** `pymol_save()` now takes the plot's
+  own fog, 0.55 by default, where it drew 0.35, and the PyMOL figures in
+  `man/figures/` predate that. Redraw them with `tools/gallery.R`,
+  `tools/demo-gapdh.R`, `tools/demo-met.R` and `tools/specs.R`.
+- **A plot whose backbone draws no residues.** `pymol_script()` warns about
+  `min()` and `max()` of nothing and writes a `set_view` of `NaN` and `Inf`.
+  It should stop and say that the backbone's data is empty.
 - **Residue filters the plugin cannot express.** When a plot's backbones leave
   residues out, the plugin's spec gets a `residue` filter only where one stretch
   or one set of numbers fits every chain (`residue_filter()`); otherwise it
