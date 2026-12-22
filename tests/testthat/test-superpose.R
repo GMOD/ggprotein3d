@@ -128,7 +128,7 @@ test_that("several structures reach the 3D view and PyMOL", {
   expect_error(pymol_script(p, structure_file = "crystal.cif"), "a structure_file for each")
   # the camera frames the drawn chain, not the whole crystal
   meta <- attr(p$data, "protein3d")
-  expect_lt(max(view_fit(meta, backbone_colours(p))$half), max(view_fit(meta)$half))
+  expect_lt(max(view_fit(meta, backbone_residues(p))$half), max(view_fit(meta)$half))
 
   # a value by protein position is the first structure's
   by_pos <- protein3d_spec(ggprotein(list(crystal = tup(), model = fit)) +

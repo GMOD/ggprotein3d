@@ -1,12 +1,15 @@
 library(ggplot2)
 
+# the script's set_view, its last line
+view_line <- function(p) utils::tail(pymol_script(p, "s.cif", width = 1200, height = 900), 1)
+
 test_that("the PyMOL script colours each residue as the plot does", {
   p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
     scale_colour_binned(breaks = c(50, 70, 90), type = "viridis")
   script <- pymol_script(p, structure_file = "s.cif")
   defs <- grep("^set_color ggp\\d+", script, value = TRUE)
   expect_length(defs, 4)
-  cols <- residue_colours(p)
+  cols <- backbone_residues(p)
   r248 <- cols$colour[cols$residue == 248]
   name <- sub("^set_color (ggp\\d+).*", "\\1", defs[vapply(defs, function(d) {
     v <- as.numeric(strsplit(sub(".*\\[(.*)\\]", "\\1", d), ", ")[[1]])
@@ -54,7 +57,7 @@ test_that("PyMOL sets labels, spheres and distances as the plot draws them", {
 test_that("the PyMOL view looks down the plot's depth axis", {
   p <- ggprotein(af(), view = protein_view(turn = 40, tilt = -20))
   view <- as.numeric(strsplit(sub("set_view \\((.*)\\)", "\\1",
-    pymol_view(attr(p$data, "protein3d"), 4 / 3)), ",")[[1]])
+    view_line(p)), ",")[[1]])
   rot <- matrix(view[1:9], 3)
   meta <- attr(p$data, "protein3d")
   expect_equal(rot, meta$view$rotation, tolerance = 1e-6)
@@ -116,4 +119,82 @@ test_that("a view centered on one chain still frames the whole structure", {
   proj <- sweep(as.matrix(r[r$polymer, c("x", "y", "z")]), 2, f$target) %*% t(meta$view$rotation)
   # the target sits mid-extent on the page, not on chain A
   expect_equal(unname((apply(proj[, 1:2], 2, min) + apply(proj[, 1:2], 2, max)) / 2), c(0, 0), tolerance = 1e-9)
+})
+
+# The script's colour for a residue: the last `color` line that names it
+script_colour <- function(script, residue, chain = "A", object = "s") {
+  defs <- grep("^set_color ggp\\d+", script, value = TRUE)
+  rgb <- lapply(strsplit(sub(".*\\[(.*)\\]", "\\1", defs), ", "), as.numeric)
+  names(rgb) <- sub("^set_color (ggp\\d+).*", "\\1", defs)
+  hit <- grep(sprintf("^color ggp\\d+, %s and chain %s and resi (.*\\+)?%d(\\+| )", object, chain, residue),
+    script, value = TRUE)
+  v <- rgb[[sub("^color (ggp\\d+).*", "\\1", hit[length(hit)])]]
+  grDevices::rgb(v[1], v[2], v[3])
+}
+
+test_that("a residue two backbones draw takes the last one's colour", {
+  over <- function(...) ggprotein(af()) + geom_backbone(...) +
+    geom_backbone(data = ~ subset(.x, residue %in% 100:290), colour = "red")
+  script <- pymol_script(over(colour = "grey80"), "s.cif")
+  expect_equal(script_colour(script, 50), "#CCCCCC")
+  expect_equal(script_colour(script, 200), "#FF0000")
+  script <- pymol_script(over(aes(colour = plddt)), "s.cif")
+  expect_equal(script_colour(script, 200), "#FF0000")
+  expect_false(script_colour(script, 50) == "#FF0000")
+})
+
+test_that("a backbone's alpha is the cartoon's transparency", {
+  p <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "A")) +
+    geom_backbone(data = ~ subset(.x, chain != "A"), alpha = 0.3)
+  script <- pymol_script(p, "s.cif")
+  see <- grep("^set cartoon_transparency", script, value = TRUE)
+  expect_true(all(startsWith(see, "set cartoon_transparency, 0.7, s and chain ")))
+  expect_false(any(grepl("chain A ", see)))
+  expect_length(grep("cartoon_transparency", pymol_script(ggprotein(tup()) + geom_backbone(), "s.cif")), 0)
+  p <- ggprotein(af()) + geom_backbone(aes(alpha = plddt))
+  expect_gt(length(grep("cartoon_transparency", pymol_script(p, "s.cif"))), 2)
+})
+
+test_that("what the plot leaves out has no surface, and no ligands", {
+  p <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "A"))
+  shown <- grep("^show surface", pymol_script(p, "s.cif", surface = TRUE), value = TRUE)
+  expect_true(all(grepl("chain A and resi", shown)))
+  two <- ggprotein(list(a = tup(), b = suppressMessages(superpose(af(), tup())))) +
+    geom_backbone(data = ~ subset(.x, structure == "b"))
+  script <- pymol_script(two, c("a.cif", "b.cif"))
+  expect_false(any(grepl("chain )", script, fixed = TRUE)))
+})
+
+test_that("a superposed structure is moved wherever it is in the plot", {
+  fit <- suppressMessages(superpose(af(), tup()))
+  moves <- function(script) sub("'.*", "", sub("^/cmd.transform_selection\\('", "", grep("transform", script, value = TRUE)))
+  expect_equal(moves(pymol_script(ggprotein(fit) + geom_backbone(), "s.cif")), "s")
+  p <- ggprotein(list(fit, tup())) + geom_backbone()
+  expect_equal(moves(pymol_script(p, c("a.cif", "b.cif"))), "s")
+  p <- ggprotein(list(tup(), fit)) + geom_backbone()
+  expect_equal(moves(pymol_script(p, c("a.cif", "b.cif"))), "s2")
+})
+
+test_that("pymol_save fails where PyMOL does, though an image is there already", {
+  skip_on_os("windows")
+  f <- tempfile(fileext = ".png")
+  writeLines("last week's", f)
+  p <- ggprotein(af()) + geom_backbone()
+  expect_error(pymol_save(p, f, pymol = "false"), "PyMOL wrote no image")
+  expect_equal(readLines(f), "last week's")
+})
+
+test_that("PyMOL's fog starts and ends where the plot's does", {
+  p <- ggprotein(af()) + geom_backbone(fog = 0.4)
+  z <- range(p$data$depth)
+  script <- pymol_script(p, "s.cif")
+  number <- function(line) as.numeric(sub(".*, ", "", grep(line, script, value = TRUE)))
+  view <- as.numeric(strsplit(gsub("set_view \\(|\\)", "", script[length(script)]), ",")[[1]])
+  fade <- function(depth) {
+    way <- (-view[12] - depth - view[16]) / (view[17] - view[16])
+    number("^set fog, ") * max(0, way - number("^set fog_start")) / (1 - number("^set fog_start"))
+  }
+  expect_equal(fade(z[1]), 0.4, tolerance = 1e-3)
+  expect_equal(fade(mean(z)), fog_at(0.5, 0.4), tolerance = 0.02)
+  expect_equal(fade(z[2]), 0)
 })

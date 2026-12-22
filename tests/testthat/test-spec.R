@@ -181,3 +181,68 @@ test_that("a chain without an id is left out of the 3D view, with a warning", {
   expect_warning(sp <- spec_of(p), "without an id")
   expect_null(sp$marks)
 })
+
+test_that("several backbones reach the view as one coloring", {
+  over <- function(s, ..., keep) ggprotein(s) + geom_backbone(...) + geom_backbone(data = keep, colour = "red")
+  # one colour to a chain
+  color <- protein3d_spec(over(tup(), colour = "grey80", keep = ~ subset(.x, chain == "A")))$encoding$color
+  expect_equal(color$field, "chain")
+  expect_equal(unlist(color$scale$range[match(c("A", "B"), color$scale$domain)]), c("#FF0000", "#CCCCCC"))
+  # a stretch of the protein in its own
+  domain <- ~ subset(.x, residue %in% 100:290)
+  spec <- protein3d_spec(over(af(), colour = "grey80", keep = domain))
+  values <- unlist(spec$transform[[1]]$from$values)
+  expect_equal(unname(values[c("50", "200")]), c("#CCCCCC", "#FF0000"))
+  expect_equal(unlist(spec$encoding$color$scale$names), c("grey80", "red"))
+  # over a continuous scale, the residues the scale does not colour
+  expect_silent(spec <- protein3d_spec(over(af(), aes(colour = plddt), keep = domain)))
+  expect_equal(spec$encoding$color$scale$type, "linear")
+  expect_equal(spec$encoding$color$scale$invalid, "#FF0000")
+  expect_false("200" %in% names(spec$transform[[1]]$from$values))
+  # which one position's two copies in two colours cannot
+  p <- over(tup(), colour = "grey80", keep = ~ subset(.x, chain == "A" & residue < 200))
+  expect_warning(protein3d_spec(p), "by its protein position")
+})
+
+test_that("colours named by the data or a constant reach the view", {
+  s <- af()
+  expect_equal(protein3d_spec(ggprotein(s) + geom_backbone(aes(colour = "wt")))$encoding$color$value, "#F8766D")
+  named <- list(
+    ggprotein(s) + geom_backbone(aes(colour = ifelse(plddt > 70, "blue", "orange"))) + scale_colour_identity(),
+    ggprotein(s) + geom_backbone(aes(colour = I(ifelse(plddt > 70, "blue", "orange"))))
+  )
+  for (p in named) {
+    color <- protein3d_spec(p)$encoding$color
+    expect_setequal(unlist(color$scale$range), c("#0000FF", "#FFA500"))
+    expect_equal(backbone_residues(p)$colour[200], "#0000FF")
+  }
+  p <- ggprotein(s) + geom_backbone(aes(colour = plddt)) + scale_colour_binned(breaks = NULL)
+  expect_length(unique(unlist(protein3d_spec(p)$encoding$color$scale$range)), 1)
+})
+
+test_that("a mark in every facet is one mark in the view", {
+  p <- ggprotein(af()) + geom_backbone() +
+    geom_residue(data = data.frame(residue = c(175, 248), k = c("a", "b"))) +
+    geom_residue_label(data = data.frame(residue = 273)) + geom_distance("A:175", "A:248") + facet_wrap(~k)
+  spec <- protein3d_spec(p)
+  expect_length(spec$marks, 3)
+  expect_length(spec$distances, 1)
+})
+
+test_that("the camera sees a superposed structure where its file has it", {
+  fit <- suppressMessages(superpose(af(), tup()))
+  spec <- protein3d_spec(ggprotein(fit) + geom_backbone())
+  # up the page is the file's own coordinates along the camera's up
+  up <- function(spec, r) drop(as.matrix(r[, c("x", "y", "z")]) %*% unlist(spec$camera$up))
+  py <- ggprotein(fit)$data$py
+  expect_equal(diff(up(spec, af()$residues)), diff(py), tolerance = 1e-6)
+  # and the camera aims at the middle of the page
+  aim <- sum(unlist(spec$camera$target) * unlist(spec$camera$up))
+  expect_equal(aim, mean(range(up(spec, af()$residues))), tolerance = 1e-6)
+  expect_equal(unlist(protein3d_spec(ggprotein(list(fit, tup())) + geom_backbone(aes(colour = structure)))$camera$up),
+    unlist(spec$camera$up))
+})
+
+test_that("a backbone's alpha is said to stay in the plot", {
+  expect_warning(protein3d_spec(ggprotein(af()) + geom_backbone(alpha = 0.3)), "takes no alpha")
+})

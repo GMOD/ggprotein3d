@@ -98,8 +98,11 @@ its figure.
 ## Static renders
 
 `pymol_script()` in `R/pymol.R` compiles from the same `protein3d_spec()` the
-view reads, plus each residue's colour from the backbone layer's scale
-(`residue_colours()`). PyMOL's `set_view` takes the `protein_view()` rotation
+view reads, plus the colour and alpha of each residue as the last backbone layer
+to draw it does (`backbone_residues()`). A structure `superpose()` moved is moved
+in the script (`pml_transform()`), and `view_camera()` takes a moved first
+structure's camera back to where its file has it, which is where the view loads
+it. PyMOL's `set_view` takes the `protein_view()` rotation
 as is, column-major, so its camera matches the plot. `protein3d_save()` in
 `R/save.R` opens the view through chromote, waits for the plugin's
 `protein-view-ready` marker, and calls Mol*'s `viewportScreenshot` helper on the

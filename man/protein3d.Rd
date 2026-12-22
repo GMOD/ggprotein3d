@@ -78,7 +78,9 @@ labels, and the scale's name the legend title. A column the plugin does
 not compute itself goes over as a \code{transform} lookup keyed by protein
 position, so only the mapped protein's residues take it; \code{chain},
 \code{plddt}, \code{b_factor} and \code{residue_name} are read by the plugin on every
-chain. A constant colour is a constant color.
+chain. A constant colour is a constant color. Several backbone layers
+become one coloring, each residue in the last layer's color that draws
+it, by chain where each chain has one color and else by protein position.
 \item each \code{geom_residue()} row becomes a sphere (or stick) mark in its
 resolved color and relative size, named in the key by its discrete
 fill's label
@@ -88,7 +90,8 @@ fill's label
 plot's angle
 }
 
-Other layers draw only in the 2D plot.
+Other layers draw only in the 2D plot, and so does a backbone's \code{alpha},
+which the plugin's cartoon has no setting for; \code{\link[=pymol_save]{pymol_save()}} draws it.
 }
 \examples{
 s <- read_structure(system.file("extdata", "AF-P04637-F1.cif.gz", package = "ggprotein3d"))

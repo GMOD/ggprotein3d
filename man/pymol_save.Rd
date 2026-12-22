@@ -14,7 +14,7 @@ pymol_save(
   dpi = 300,
   outline = TRUE,
   shadows = FALSE,
-  fog = 0.35,
+  fog = NULL,
   surface = FALSE,
   transparent = FALSE,
   background = "white",
@@ -29,7 +29,7 @@ pymol_script(
   dpi = 300,
   outline = TRUE,
   shadows = FALSE,
-  fog = 0.35,
+  fog = NULL,
   surface = FALSE,
   transparent = FALSE,
   background = "white"
@@ -54,10 +54,10 @@ image as it is of a \code{width / dpi} inch wide ggplot.}
 \item{shadows}{Cast shadows.}
 
 \item{fog}{How far the back of the structure fades into the background, 0
-to 1, as \code{\link[=geom_backbone]{geom_backbone()}}'s \code{fog}.}
+to 1, as \code{\link[=geom_backbone]{geom_backbone()}}'s \code{fog}; by default the plot's own.}
 
-\item{surface}{A translucent surface over the polymer: \code{FALSE}, or its
-transparency, 0 to 1.}
+\item{surface}{A translucent surface over the residues drawn: \code{FALSE}, or
+its transparency, 0 to 1.}
 
 \item{transparent}{A transparent background.}
 

@@ -22,9 +22,9 @@
 #'   `FALSE` for its plain shaded look.
 #' @param shadows Cast shadows.
 #' @param fog How far the back of the structure fades into the background, 0
-#'   to 1, as [geom_backbone()]'s `fog`.
-#' @param surface A translucent surface over the polymer: `FALSE`, or its
-#'   transparency, 0 to 1.
+#'   to 1, as [geom_backbone()]'s `fog`; by default the plot's own.
+#' @param surface A translucent surface over the residues drawn: `FALSE`, or
+#'   its transparency, 0 to 1.
 #' @param transparent A transparent background.
 #' @param background The background color.
 #' @param pymol The PyMOL executable.
@@ -40,7 +40,7 @@
 #' pymol_save(p, "p53.png", width = 2400, height = 1800)
 #' }
 pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
-                       outline = TRUE, shadows = FALSE, fog = 0.35,
+                       outline = TRUE, shadows = FALSE, fog = NULL,
                        surface = FALSE, transparent = FALSE,
                        background = "white", pymol = pymol_executable()) {
   meta <- attr(plot$data, "protein3d")
@@ -59,7 +59,9 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
     writeLines(structures[[i]]$text, path, useBytes = TRUE)
     path
   }, "")
-  out <- normalizePath(file, mustWork = FALSE)
+  # drawn beside the script and moved into place, so an image already at
+  # `file` is never taken for this one
+  out <- file.path(dir, "figure.png")
   script <- pymol_script(plot,
     structure_file = structure_file, width = width, height = height, dpi = dpi,
     outline = outline, shadows = shadows, fog = fog, surface = surface,
@@ -73,6 +75,7 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
   if (!file.exists(out)) {
     stop("PyMOL wrote no image:\n", paste(utils::tail(log, 15), collapse = "\n"), call. = FALSE)
   }
+  if (!file.copy(out, file, overwrite = TRUE)) stop("cannot write ", file, call. = FALSE)
   invisible(file)
 }
 
@@ -81,37 +84,39 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
 #'   structure of a plot of several, in their order.
 #' @export
 pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
-                         dpi = 300, outline = TRUE, shadows = FALSE, fog = 0.35,
+                         dpi = 300, outline = TRUE, shadows = FALSE, fog = NULL,
                          surface = FALSE, transparent = FALSE,
                          background = "white") {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("pymol_script() takes a ggprotein() plot", call. = FALSE)
-  spec <- spec_view(plot)
+  built <- ggplot2::ggplot_build(plot)
+  spec <- plot_view(plot, built, encode = FALSE)
   palette <- new_palette()
-  others <- lapply(meta$others, `[[`, "structure")
-  if (length(structure_file) != 1 + length(others)) {
-    stop("the plot draws ", 1 + length(others), " structures: name a structure_file for each", call. = FALSE)
+  structures <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+  if (length(structure_file) != length(structures)) {
+    stop("the plot draws ", length(structures), " structures: name a structure_file for each", call. = FALSE)
   }
   # the first structure is the object s, which sites name; the rest s2, s3
-  objects <- c("s", sprintf("s%d", seq_along(others) + 1))
-  every <- if (length(others)) sprintf("(%s)", paste(objects, collapse = " or ")) else "s"
+  objects <- c("s", sprintf("s%d", seq_along(structures)[-1]))
+  every <- if (length(objects) > 1) sprintf("(%s)", paste(objects, collapse = " or ")) else "s"
   # of several structures, or of one whose backbones leave chains out, only
   # what the plot's backbones draw: a model's disordered tail or a second
   # copy in the asymmetric unit left out of the plot stays out of the
   # render. Ligands are the first structure's, of the chains drawn, since
   # superposed copies of one ligand would pile up; a mark on another
   # structure's ligand shows that one
-  drawn <- drawn_backbones(plot, meta)
+  residues <- backbone_residues(plot, built)
+  drawn <- drawn_alone(residues, meta)
   ligands <- every
   if (!is.null(drawn)) {
     chains <- vapply(unique(drawn$chain[drawn$structure == 1]), pml_chain, "")
-    ligands <- sprintf("(s and chain %s)", paste(chains, collapse = "+"))
+    ligands <- if (length(chains)) sprintf("(s and chain %s)", paste(chains, collapse = "+")) else "none"
   }
   lines <- c(
     "# written by ggprotein3d::pymol_script()",
     sprintf("/cmd.load(%s, '%s')", vapply(normalizePath(structure_file, mustWork = FALSE), py_string, ""), objects),
     # a structure superpose() moved, moved as it was
-    unlist(Map(pml_transform, others, objects[-1])),
+    unlist(Map(pml_transform, structures, objects)),
     "remove solvent",
     "hide everything",
     sprintf("show cartoon, %s and polymer", every),
@@ -133,30 +138,35 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     }))
   }
   # the cartoon, residue by residue, in the plot's colors
+  each_object <- function(rows, format) {
+    unlist(lapply(unique(rows$structure), function(k) {
+      sprintf(format, residues_of(rows[rows$structure == k, ], objects[k]))
+    }))
+  }
   if (!is.null(drawn)) {
-    colours <- drawn
-    lines <- c(lines, sprintf("hide cartoon, %s", every))
-    for (k in seq_along(objects)) {
-      rows <- colours[colours$structure == k, ]
-      if (!nrow(rows)) next
-      lines <- c(lines, sprintf("show cartoon, %s", residues_of(rows, objects[k])))
-      for (col in unique(rows$colour)) {
-        lines <- c(lines, sprintf("color %s, %s", palette$name(col),
-          residues_of(rows[rows$colour == col, ], objects[k])))
-      }
-    }
-  } else if (!is.null(colours <- residue_colours(plot))) {
-    lines <- c(lines, "color grey80, s and polymer")
-    for (col in unique(colours$colour)) {
-      lines <- c(lines, sprintf("color %s, %s", palette$name(col),
-        residues_of(colours[colours$colour == col, ], "s")))
-    }
+    lines <- c(lines, sprintf("hide cartoon, %s", every), each_object(drawn, "show cartoon, %s"))
+  }
+  if (is.null(residues)) {
+    lines <- c(lines, sprintf("color %s, %s and polymer", palette$name("#7A8BA3"), every))
   } else {
-    value <- spec$encoding$color$value %||% "#7A8BA3"
-    lines <- c(lines, sprintf("color %s, s and polymer", palette$name(value)))
+    lines <- c(lines, sprintf("color grey80, %s and polymer", every))
+    for (col in unique(residues$colour)) {
+      lines <- c(lines, each_object(residues[residues$colour == col, ], paste0("color ", palette$name(col), ", %s")))
+    }
+    for (a in setdiff(unique(residues$alpha), 1)) {
+      lines <- c(lines, each_object(residues[residues$alpha == a, ],
+        paste0("set cartoon_transparency, ", format(1 - a, digits = 3), ", %s")))
+    }
   }
   if (!isFALSE(surface)) {
-    lines <- c(lines, sprintf("show surface, %s and polymer", every),
+    lines <- c(lines,
+      if (is.null(drawn)) {
+        sprintf("show surface, %s and polymer", every)
+      } else {
+        # closed where the drawn residues touch ones left out
+        c(sprintf("flag ignore, %s, set", every), each_object(drawn, "flag ignore, %s, clear"),
+          each_object(drawn, "show surface, %s"))
+      },
       sprintf("set transparency, %g", if (is.numeric(surface)) surface else 0.6))
   }
   # a length on the plot's page, mm, in angstroms of this render, on a page
@@ -224,6 +234,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   if (length(spec$distances)) {
     lines <- c(lines, "set dash_gap, 0.4", "set dash_radius, 0.08", "set label_distance_digits, 1")
   }
+  depth <- pymol_depth(plot, fit, fog %||% plot_fog(plot))
   bg <- grDevices::col2rgb(background) / 255
   lines <- c(palette$definitions(), lines,
     sprintf("set_color ggp_bg, [%s]", paste(format(bg[, 1], digits = 4), collapse = ", ")),
@@ -236,10 +247,11 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     "set specular, 0.2",
     "set ambient, 0.35",
     "set depth_cue, 1",
-    sprintf("set fog_start, %g", 1 - fog),
+    sprintf("set fog, %.4g", depth$fog),
+    sprintf("set fog_start, %.4g", depth$fog_start),
     "set orthoscopic, 1",
     sprintf("viewport %d, %d", as.integer(width), as.integer(height)),
-    pymol_view(meta, width / height, drawn)
+    pymol_view(meta, width / height, fit, depth)
   )
   lines
 }
@@ -250,70 +262,93 @@ pymol_executable <- function() {
   getOption("ggprotein3d.pymol", unname(Sys.which("pymol")))
 }
 
-# Each polymer residue's color in the plot's backbone layer, or NULL when
-# the backbone takes one constant color
-residue_colours <- function(plot) {
-  for (layer in plot$layers) {
-    if (!inherits(layer$geom, "GeomBackbone")) next
-    m <- layer_aes(plot, layer, "colour")
-    if (is.null(m)) return(NULL)
-    built <- ggplot2::ggplot_build(plot)
-    scale <- built$plot$scales$get_scales("colour")
-    data <- layer$layer_data(plot$data)
-    values <- rlang::eval_tidy(m, data)
-    mapped <- if (inherits(scale, "ScaleDiscrete")) {
-      scale$map(values)
-    } else {
-      scale$map(scale$get_transformation()$transform(values))
-    }
-    keep <- data$polymer
-    return(data.frame(
-      chain = data$chain[keep], residue = data$residue[keep],
-      ins_code = data$ins_code[keep], colour = hex(mapped[keep])
-    ))
+# The colour a backbone layer paints each row of its data, as ggplot2 would:
+# `colour`; `label`, what a key calls it, by a discrete scale's labels or a
+# constant's own name; and `value`, what a continuous scale read it from, NA
+# where it has none or is outside the scale's limits
+layer_colours <- function(plot, layer, built, data) {
+  n <- nrow(data)
+  m <- layer_aes(plot, layer, "colour")
+  scale <- built$plot$scales$get_scales("colour")
+  values <- if (is.null(m)) {
+    I(layer$aes_params$colour %||% GeomBackbone$default_aes$colour)
+  } else if (rlang::is_quosure(m)) {
+    rlang::eval_tidy(m, data)
+  } else {
+    m
   }
-  NULL
+  literal <- inherits(values, "AsIs") || is.null(scale)
+  values <- rep_len(values, n)
+  label <- rep(NA_character_, n)
+  value <- rep(NA_real_, n)
+  if (literal) {
+    colour <- as.character(values)
+    label <- colour
+  } else if (inherits(scale, "ScaleDiscrete")) {
+    colour <- scale$map(values)
+    if (inherits(scale, "ScaleDiscreteIdentity")) {
+      label <- as.character(colour)
+    } else {
+      limits <- scale$get_limits()
+      label <- as.character(scale$get_labels(limits))[match(as.character(values), as.character(limits))]
+    }
+  } else {
+    colour <- scale$map(scale$get_transformation()$transform(values))
+    value <- as.numeric(values)
+    value[censored_values(scale, values)] <- NA
+  }
+  data.frame(colour = hex(colour), label = label, value = value)
 }
 
-# Each polymer residue every backbone layer of the plot draws, with its
-# color, where it is and which of the plot's structures it is of, by number;
-# NULL for a plot with no backbone
-backbone_colours <- function(plot) {
-  built <- ggplot2::ggplot_build(plot)
-  scale <- built$plot$scales$get_scales("colour")
+# The alpha a backbone layer draws each row of its data with, to a twentieth,
+# since the script sets each value's residues apart
+layer_alpha <- function(plot, layer, built, data) {
+  m <- layer_aes(plot, layer, "alpha")
+  scale <- built$plot$scales$get_scales("alpha")
+  values <- if (is.null(m)) layer$aes_params$alpha else if (rlang::is_quosure(m)) rlang::eval_tidy(m, data) else m
+  if (!is.null(m) && !is.null(scale) && !inherits(values, "AsIs")) {
+    if (inherits(scale, "ScaleContinuous")) values <- scale$get_transformation()$transform(values)
+    values <- scale$map(values)
+  }
+  values <- rep_len(as.numeric(values %||% 1), nrow(data))
+  ifelse(is.na(values), 1, round(values * 20) / 20)
+}
+
+# Each polymer residue the plot's backbones draw, once, as the last layer that
+# draws it does: its place, which of the plot's structures it is of, by
+# number, and its layer_colours() and alpha; NULL for a plot with no backbone
+backbone_residues <- function(plot, built = ggplot2::ggplot_build(plot)) {
   out <- lapply(plot$layers, function(layer) {
     if (!inherits(layer$geom, "GeomBackbone")) return(NULL)
     data <- layer$layer_data(plot$data)
-    m <- layer_aes(plot, layer, "colour")
-    colour <- if (is.null(m)) {
-      rep(layer$aes_params$colour %||% GeomBackbone$default_aes$colour, nrow(data))
-    } else if (inherits(scale, "ScaleDiscrete")) {
-      scale$map(rlang::eval_tidy(m, data))
-    } else {
-      scale$map(scale$get_transformation()$transform(rlang::eval_tidy(m, data)))
-    }
-    keep <- data$polymer
-    data.frame(
-      structure = if (is.null(data$structure)) rep(1L, sum(keep)) else as.integer(data$structure[keep]),
-      chain = data$chain[keep],
-      residue = data$residue[keep], ins_code = data$ins_code[keep],
-      colour = hex(colour[keep]), x = data$x[keep], y = data$y[keep], z = data$z[keep]
+    data$.alpha <- layer_alpha(plot, layer, built, data)
+    colours <- layer_colours(plot, layer, built, data)
+    keep <- which(data$polymer & !is.na(colours$colour))
+    structure <- if (is.null(data$structure)) rep(1L, nrow(data)) else as.integer(data$structure)
+    cbind(
+      structure = structure[keep],
+      data[keep, c("chain", "residue", "ins_code", "x", "y", "z")],
+      protein_pos = (data$protein_pos %||% rep(NA_integer_, nrow(data)))[keep],
+      alpha = data$.alpha[keep],
+      colours[keep, ]
     )
   })
-  do.call(rbind, out)
+  out <- do.call(rbind, out)
+  if (is.null(out)) return(NULL)
+  out[!duplicated(residue_key(out), fromLast = TRUE), ]
 }
 
-# The residues the plot's backbones draw, which the 3D renders draw and frame
-# alone: of a plot of several structures always, and of one structure where
-# its backbones leave polymer residues out, such as an asymmetric unit's
-# second copy or a model's disordered tail. NULL where the render draws the
-# whole structure
-drawn_backbones <- function(plot, meta) {
-  drawn <- backbone_colours(plot)
-  if (is.null(drawn) || length(meta$others)) return(drawn)
+residue_key <- function(d) paste(d$structure %||% 1L, d$chain, d$residue, d$ins_code)
+
+# The residues the 3D renders draw and frame alone, of backbone_residues():
+# those of a plot of several structures always, and of one structure where its
+# backbones leave polymer residues out, such as an asymmetric unit's second
+# copy or a model's disordered tail. NULL where the render draws the whole
+# structure
+drawn_alone <- function(residues, meta) {
+  if (is.null(residues) || length(meta$others)) return(residues)
   r <- meta$structure$residues
-  key <- function(d) paste(d$chain, d$residue, d$ins_code)
-  if (all(key(r[r$polymer, ]) %in% key(drawn))) NULL else drawn
+  if (all(residue_key(r[r$polymer, ]) %in% residue_key(residues))) NULL else residues
 }
 
 # The move superpose() made, as PyMOL applies one: a homogeneous matrix,
@@ -369,9 +404,8 @@ pml_site <- function(site, object = "s") {
 # PyMOL's view: the model-to-camera rotation in column-major order, the
 # camera's place relative to the origin of rotation, that origin, the clip
 # planes and the projection
-pymol_view <- function(meta, aspect, drawn = NULL) {
+pymol_view <- function(meta, aspect, f, depth) {
   v <- meta$view
-  f <- view_fit(meta, drawn)
   half <- pymol_half(f, aspect)
   fov <- 20 * pi / 180
   dist <- half / tan(fov / 2)
@@ -379,10 +413,35 @@ pymol_view <- function(meta, aspect, drawn = NULL) {
     as.vector(v$rotation),
     0, 0, -dist,
     f$target,
-    dist - f$radius * 1.2, dist + f$radius * 1.2,
+    dist - depth$front, dist + depth$back,
     1
   )
   sprintf("set_view (%s)", paste(format(view, digits = 8), collapse = ", "))
+}
+
+# The clip planes, in angstroms before and behind the target, and the fog
+# that fades the structure between them as geom_backbone() does: PyMOL's fog
+# runs from `fog_start` of the way between the planes to its full strength at
+# the back one, and the plot's from FOG_START of the structure's own depth to
+# `fog` at its back
+pymol_depth <- function(plot, fit, fog) {
+  z <- range(plot$data$depth)
+  front <- max(1.2 * fit$radius, z[2] + 5)
+  back <- 5 - z[1]
+  fades <- max((1 - FOG_START) * diff(z), 1e-6)
+  list(
+    front = front, back = back,
+    fog = fog * (fades + 5) / fades,
+    fog_start = (front - z[2] + FOG_START * diff(z)) / (front + back)
+  )
+}
+
+# The fog the plot's first backbone draws
+plot_fog <- function(plot) {
+  for (layer in plot$layers) {
+    if (inherits(layer$geom, "GeomBackbone")) return(layer$geom_params$fog %||% 0.55)
+  }
+  0.55
 }
 
 # Half the render's height, in angstroms: the fit's, with a margin

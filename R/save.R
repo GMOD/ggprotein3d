@@ -26,7 +26,8 @@ protein3d_save <- function(plot, file, width = 2400, height = 1800,
                            chrome_args = getOption("ggprotein3d.chrome_args", "--enable-unsafe-swiftshader"),
                            ...) {
   rlang::check_installed("chromote", "to save a Mol* image")
-  url <- protein3d_url(plot, config = config, host = host, show_alignment = FALSE, ...)
+  view <- protein3d_spec(plot, show_alignment = FALSE, ...)
+  url <- view_url(view, config = config, host = host)
   chrome <- chromote::Chrome$new(
     path = chromote::find_chrome(),
     args = unique(c(chromote::default_chrome_args(), chrome_args))
@@ -48,7 +49,21 @@ protein3d_save <- function(plot, file, width = 2400, height = 1800,
     }
     Sys.sleep(1)
   }
-  Sys.sleep(2)
+  # The camera then moves to the spec's place, which a busy machine may take
+  # many seconds over: it is there when it aims where the spec does, or, where
+  # the plugin has framed the view itself, once it has been still a while
+  still <- 0
+  seen <- NULL
+  repeat {
+    at <- unlist(page$Runtime$evaluate(CAMERA_JS, returnByValue = TRUE, timeout_ = 30)$result$value)
+    want <- unlist(c(view$camera$target, view$camera$position))
+    off <- function(a, b) sqrt(sum((a - b)^2))
+    still <- if (length(at) == 6 && length(seen) == 6 && off(at, seen) < 1e-3) still + 1 else 0
+    seen <- at
+    aimed <- length(at) == 6 && off(at, want) < 0.01 * off(want[1:3], want[4:6])
+    if ((still >= 2 && aimed) || still >= 15 || Sys.time() > deadline) break
+    Sys.sleep(1)
+  }
   js <- sprintf(SCREENSHOT_JS, as.integer(width), as.integer(height),
     if (transparent) "true" else "false")
   res <- page$Runtime$evaluate(js, awaitPromise = TRUE, returnByValue = TRUE, timeout_ = timeout)
@@ -69,6 +84,13 @@ READY_JS <- '
     ready: !!document.querySelector("[data-testid=\\"protein-view-ready\\"]"),
     notices: [...(v.shownNotices ?? [])].map(String),
   }
+})()'
+
+CAMERA_JS <- '
+(() => {
+  const v = window.JBrowseRootModel.session.views.find(v => v.type === "ProteinView")
+  const s = v.molstarPluginContext?.canvas3d?.camera.state
+  return s ? [...s.target, ...s.position] : []
 })()'
 
 SCREENSHOT_JS <- '

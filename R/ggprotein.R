@@ -49,6 +49,7 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
     m <- if (any(!s$entities$nucleic_acid)) map_protein(s) else NULL
   }
   residues <- structure_residues(s, m)
+  others <- unname(lapply(parts[-1], also_mapping, reference = m))
   ids <- NULL
   if (length(parts) > 1) {
     ids <- names(parts) %||% rep("", length(parts))
@@ -60,7 +61,7 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
     ids <- make.unique(ids)
     residues <- do.call(rbind, c(
       list(with_structure(residues, ids[1])),
-      Map(function(p, id) with_structure(also_residues(p, m), id), parts[-1], ids[-1])
+      Map(function(o, id) with_structure(structure_residues(o$structure, o$mapping), id), others, ids[-1])
     ))
     residues$structure <- factor(residues$structure, levels = ids)
   }
@@ -68,7 +69,7 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
   data <- project_residues(residues, view, view_frame(residues[first, , drop = FALSE], view))
   attr(data, "protein3d") <- list(
     structure = s, mapping = m, view = attr(data, "view"), structures = ids,
-    others = lapply(parts[-1], also_mapping, reference = m)
+    others = others
   )
   base <- ggplot2::aes(
     x = .data$px, y = .data$py, depth = .data$depth, cue = .data$depth_cue,
@@ -94,18 +95,14 @@ with_structure <- function(residues, id) {
   residues
 }
 
-# The residues of a structure drawn beside the plot's first, their protein
-# positions those of the first's protein where the structure holds it
-also_residues <- function(part, reference) {
-  also <- also_mapping(part, reference)
-  structure_residues(also$structure, also$mapping)
-}
-
+# A structure drawn beside the plot's first, mapped to the first's protein
+# where it holds it
 also_mapping <- function(part, reference) {
   if (inherits(part, "protein_mapping")) return(list(structure = part$structure, mapping = part))
   m <- if (!is.null(reference) && any(!part$entities$nucleic_acid)) {
     tryCatch(map_protein(part, reference$protein), error = function(e) NULL)
   }
+  if (isTRUE(m$low_similarity)) m <- NULL
   list(structure = part, mapping = m)
 }
 
