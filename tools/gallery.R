@@ -57,6 +57,8 @@ save("plddt", ggprotein(af, view = protein_view(turn = 20)) +
   geom_backbone(aes(colour = plddt)) +
   scale_colour_stepsn(
     colours = c("#FF7D45", "#FFDB13", "#65CBF3", "#0053D6"),
+    # each colour at the middle of its band, or ggplot2 blends neighbours
+    values = c(25, 60, 80, 95) / 100,
     breaks = c(50, 70, 90), limits = c(0, 100), name = "pLDDT"
   ) +
   geom_residue(data = data.frame(residue = c(175, 248, 273)), fill = "#d1007a", size = 4) +
@@ -126,6 +128,13 @@ pten_res <- merge(pten$residues, am_res, by.x = "residue", by.y = "protein_pos")
 pten_res$to_c124 <- nearest(pten_res, pten_res[pten_res$residue == 124, ])
 # the phosphatase and C2 domains; the C-terminal tail is disordered
 pten_folded <- pten_res[pten_res$residue <= 351, ]
+# buried residues score high wherever they are, so the trend is also asked of
+# residues equally buried: rank correlations, with and without burial
+burial <- rank(ca_count(pten_folded))
+from_site <- rank(pten_folded$to_c124)
+score <- rank(pten_folded$am_pathogenicity)
+message(sprintf("AlphaMissense against distance from C124: rho = %.2f, and %.2f with burial held fixed",
+  cor(from_site, score), cor(resid(lm(from_site ~ burial)), resid(lm(score ~ burial)))))
 print(aggregate(am_pathogenicity ~ cut(to_c124, c(0, 10, 20, 30, 40, 80)), pten_folded, mean))
 am_scale <- function() {
   scale_colour_gradient2(low = "#3b6fb6", mid = "#f2f2f2", high = "#c0143c", midpoint = 0.5,
@@ -176,78 +185,57 @@ save("pocket", ggprotein(mk, view = protein_view(turn = 300, tilt = -30)) +
   geom_residue_label(data = data.frame(residue = 12)) +
   legend_inside)
 
-# 5. An interface computed in R: PD-1 against PD-L1, with unbound PD-1 (3RRQ)
-# laid on it, whose CC' loop sits 8 A from where it grips PD-L1
-pd <- pdb_structure("4ZQK")
-rp <- pd$residues[pd$residues$polymer, ]
-d <- as.matrix(stats::dist(rp[, c("x", "y", "z")]))
-other <- outer(rp$chain, rp$chain, `!=`)
-rp$interface <- rowSums(d < 9 & other) > 0
-roles <- data.frame(chain = rp$chain, residue = rp$residue, ins_code = rp$ins_code,
-  role = paste(ifelse(rp$chain == "A", "PD-L1", "PD-1"), ifelse(rp$interface, "interface", "")))
+# 5. An interface computed in R, and a drug that takes it: PD-1 bound to PD-L1
+# (4ZQK) beside PD-1 bound to pembrolizumab (5GGS), in one frame. Facets, so
+# ggplot2's alone
 pd1_seq <- uniprot_seq("Q15116")
-pd1_bound <- map_protein(pd, pd1_seq)
-pd1_apo <- superpose(map_protein(pdb_structure("3RRQ"), pd1_seq), pd1_bound)
-pd1_ca <- function(m) {
+with_ligand <- map_protein(pdb_structure("4ZQK"), pd1_seq)
+with_drug <- superpose(map_protein(pdb_structure("5GGS"), pd1_seq, chain = "Y"), with_ligand)
+residues_of <- function(m, chains) {
   r <- structure_residues(m$structure, m)
-  r[r$chain == m$chain & !is.na(r$protein_pos), c("protein_pos", "x", "y", "z")]
+  r[r$chain %in% chains & r$polymer, ]
 }
-pd1_pair <- merge(pd1_ca(pd1_bound), pd1_ca(pd1_apo), by = "protein_pos", suffixes = c("", ".apo"))
-pd1_pair$moved <- sqrt((pd1_pair$x - pd1_pair$x.apo)^2 + (pd1_pair$y - pd1_pair$y.apo)^2 +
-  (pd1_pair$z - pd1_pair$z.apo)^2)
-print(pd1_pair[pd1_pair$moved > 4, c("protein_pos", "moved")])
-message("PD-1's median move: ", round(median(pd1_pair$moved), 2), " A")
-cc_loop <- 70:80
-save("interface", ggprotein(list(bound = pd1_bound, unbound = pd1_apo), view = protein_view(turn = 0, tilt = -30)) +
-  geom_backbone(aes(colour = trimws(role)), data = function(d) {
-    d <- merge(d, roles, all.x = TRUE)
-    d$role[d$structure == "unbound"] <- "PD-1 unbound, CC' loop"
-    d[d$structure == "bound" | d$protein_pos %in% cc_loop, ]
+pdl1 <- residues_of(with_ligand, "A")
+fab <- residues_of(with_drug, c("C", "D")) # the Fab on PD-1 chain Y
+touched <- function(m, partner) {
+  r <- residues_of(m, m$chain)
+  r$protein_pos[nearest(r, partner) < 8]
+}
+by_pdl1 <- touched(with_ligand, pdl1)
+by_drug <- touched(with_drug, fab)
+resolved <- intersect(residues_of(with_ligand, with_ligand$chain)$protein_pos, residues_of(with_drug, "Y")$protein_pos)
+# only the residues both crystals resolve can be compared
+by_pdl1 <- intersect(by_pdl1, resolved)
+by_drug <- intersect(by_drug, resolved)
+shared <- intersect(by_pdl1, by_drug)
+message(sprintf("PD-1 residues touched by PD-L1: %d, by pembrolizumab: %d, by both: %d (%s), hypergeometric p = %.1g",
+  length(by_pdl1), length(by_drug), length(shared), paste(shared, collapse = ", "),
+  phyper(length(shared) - 1, length(by_pdl1), length(resolved) - length(by_pdl1), length(by_drug), lower.tail = FALSE)))
+message(sprintf("PD-L1 CA within 4 A of one of the antibody's: %d of %d", sum(nearest(pdl1, fab) < 4), nrow(pdl1)))
+partners <- c("PD-L1 (4ZQK)", "pembrolizumab (5GGS)")
+interface_plot <- ggprotein(setNames(list(with_ligand, with_drug), partners),
+  view = protein_view(turn = 0, tilt = -30)) +
+  geom_backbone(aes(colour = part), data = function(d) {
+    d$structure <- factor(d$structure, partners)
+    ligand <- d$structure == partners[1]
+    d$part <- ifelse(d$chain == ifelse(ligand, with_ligand$chain, "Y"),
+      ifelse(d$protein_pos %in% shared, "PD-1, touched by both", "PD-1"),
+      # the antibody's variable domains, which hold its binding site
+      ifelse(ligand & d$chain == "A", "PD-L1",
+        ifelse(!ligand & d$chain %in% c("C", "D") & d$residue <= 115, "pembrolizumab", NA)))
+    d[d$polymer & !is.na(d$part), ]
   }) +
-  scale_colour_manual(values = c(
-    "PD-L1" = "#c6d9ec", "PD-L1 interface" = "#2166ac",
-    "PD-1" = "#f4d6c4", "PD-1 interface" = "#d6604d", "PD-1 unbound, CC' loop" = "#4d4d4d"
-  ), name = NULL) +
-  geom_residue_label(aes(label = "CC' loop"), data = data.frame(chain = "B", residue = 75), nudge_x = 6) +
-  legend_inside)
-
-# 6. One protein in 1D and 3D: ClinVar's pathogenic missense counts along
-# p53, and on its AlphaFold model, composed with patchwork
-maf <- map_protein(af, tp53)
-counts <- genome_to_residue(data.frame(pos = missense$chromStart + 1, class = missense$class), tx, maf)
-counts <- aggregate(pos ~ protein_pos, counts[counts$class == "pathogenic" & !is.na(counts$protein_pos), ], length)
-names(counts)[2] <- "variants"
-message("pathogenic missense in the DNA-binding domain (94-292): ", sum(counts$variants[counts$protein_pos %in% 94:292]),
-  " of ", sum(counts$variants))
-domains <- data.frame(start = c(1, 94, 325), end = c(61, 292, 355),
-  domain = c("transactivation", "DNA-binding", "tetramerization"))
-dom_colours <- c("transactivation" = "#8da0cb", "DNA-binding" = "#66c2a5", "tetramerization" = "#fc8d62")
-track <- ggplot(counts, aes(protein_pos, variants)) +
-  geom_rect(aes(xmin = start, xmax = end, ymin = -2.5, ymax = -0.5, fill = domain),
-    data = domains, inherit.aes = FALSE) +
-  geom_segment(aes(xend = protein_pos, yend = 0), colour = "grey55") +
-  geom_point(colour = "#c0143c", size = 1.4) +
-  scale_fill_manual(values = dom_colours, name = NULL) +
-  labs(x = "p53 residue", y = "pathogenic\nmissense") +
-  theme_minimal(base_size = 10) + theme(legend.position = "top")
-by_domain <- function(d) {
-  d$domain <- NA_character_
-  for (i in seq_len(nrow(domains))) {
-    d$domain[!is.na(d$protein_pos) & d$protein_pos >= domains$start[i] & d$protein_pos <= domains$end[i]] <- domains$domain[i]
-  }
-  d
+  scale_colour_manual(values = c("PD-1" = "#e4e6ea", "PD-1, touched by both" = "#c0143c", "PD-L1" = "#8fb3d9",
+    pembrolizumab = "#e3a878"), name = NULL) +
+  facet_wrap(~structure) +
+  theme(legend.position = "bottom", strip.text = element_text(size = 11), plot.margin = margin(8, 4, 4, 4))
+if (!length(only) || "interface" %in% only) {
+  ggsave(file.path(out, "interface-ggplot.png"), interface_plot, width = 10 * 0.75, height = 5 * 0.75,
+    dpi = 200, bg = "white")
+  message("drew interface")
 }
-hot <- counts[counts$variants >= 5, ]
-structure_plot <- ggprotein(maf, view = protein_view(turn = 20)) +
-  geom_backbone(aes(colour = domain), data = by_domain) +
-  scale_colour_manual(values = dom_colours, na.value = "grey80", guide = "none") +
-  geom_residue(aes(size = variants), data = hot, fill = "#c0143c") +
-  scale_size_area(max_size = 5, guide = "none")
-save("track", structure_plot,
-  patchwork::wrap_plots(track, structure_plot, ncol = 1, heights = c(1, 3)),
-  height = 7)
 
-# 7. One base to one contact: the sickle cell variant rs334, from its place
+# 6. One base to one contact: the sickle cell variant rs334, from its place
 # on chr11 to the valine that joins two hemoglobin molecules in the fibre
 hbs <- pdb_structure("2HBS")
 refseq <- jsonlite::fromJSON(paste0(
@@ -281,7 +269,7 @@ save("sickle", ggprotein(mh, view = protein_view(turn = 180)) +
   geom_distance("H:6", "B:88", label = FALSE) +
   theme(legend.position = "bottom"))
 
-# 8. What moves when KRAS switches on: the GDP state superposed on the GTP
+# 7. What moves when KRAS switches on: the GDP state superposed on the GTP
 # state, each residue colored by how far its CA moved
 kras_seq <- uniprot_seq("P01116")
 kras_on <- map_protein(pdb_structure("6GOD"), kras_seq)
@@ -314,42 +302,7 @@ save("switch", ggprotein(list(GTP = kras_on, GDP = kras_off), view = protein_vie
 print(pair[pair$protein_pos %in% c(12, 13, 61), c("protein_pos", "moved")])
 print(summary(pair$moved[!pair$protein_pos %in% switches]))
 
-# 9. What an isoform keeps of an interface: RAD51C isoform 2's AlphaFold
-# model, 134 of the canonical 376 residues, laid on the canonical chain of
-# AlphaFold DB's predicted RAD51C-XRCC3 complex through the stretch both fold
-# alike, as isoform-explorer superposes it
-rad51c <- uniprot_seq("O43502")
-complex <- map_protein(read_structure("https://alphafold.ebi.ac.uk/files/AF-0000000210436430-model_v1.cif"),
-  rad51c, chain = "A")
-isoform <- superpose(map_protein(alphafold_structure("O43502-2"), rad51c), complex, on = 90:134)
-cr <- complex$structure$residues
-xrcc3 <- as.matrix(cr[cr$chain == "B", c("x", "y", "z")])
-contacts <- cr[cr$chain == "A", c("chain", "residue")]
-contacts$to_xrcc3 <- apply(as.matrix(cr[cr$chain == "A", c("x", "y", "z")]), 1,
-  function(p) min(sqrt(colSums((t(xrcc3) - p)^2))))
-contacts <- contacts[contacts$to_xrcc3 < 8, ]
-contacts$isoform <- ifelse(contacts$residue <= 134, "kept", "lost")
-message("RAD51C residues within 8 A of XRCC3: ", nrow(contacts), ", of them in isoform 2: ",
-  sum(contacts$isoform == "kept"))
-rad_parts <- function(d) {
-  # the complex's disordered tails, below pLDDT 50, left out
-  d <- d[d$structure == "isoform 2" | d$plddt >= 50, ]
-  d$part <- ifelse(d$structure == "isoform 2", "RAD51C isoform 2 (O43502-2)",
-    ifelse(d$chain == "B", "XRCC3",
-      ifelse(d$protein_pos <= 134, "RAD51C 1-134, in both", "RAD51C 135-376, canonical only")))
-  d
-}
-save("isoform", ggprotein(list(complex = complex, `isoform 2` = isoform), view = protein_view(tilt = -60)) +
-  geom_backbone(aes(colour = part), data = rad_parts) +
-  scale_colour_manual(values = c(
-    "RAD51C isoform 2 (O43502-2)" = "#2c7fb8", "RAD51C 1-134, in both" = "#9a9a9a",
-    "RAD51C 135-376, canonical only" = "#d9c6e8", "XRCC3" = "#f2c49b"
-  ), name = NULL, guide = guide_legend(ncol = 2)) +
-  geom_residue(aes(fill = isoform), data = contacts, size = 1.8) +
-  scale_fill_manual(values = c(kept = "#2c7fb8", lost = "#c0143c"), name = "contacts with XRCC3") +
-  legend_below)
-
-# 10. An interface only some isoforms carry: AlphaFold DB's predicted complex
+# 8. An interface only some isoforms carry: AlphaFold DB's predicted complex
 # of APP with the protease KLK11, APP colored by the isoforms that carry each
 # residue. APP695, the neuronal isoform, lacks residues 289-363, the Kunitz
 # protease-inhibitor domain and OX-2
@@ -366,6 +319,15 @@ app_contacts <- ar[ar$chain == "A", c("chain", "residue")]
 app_contacts$to_klk11 <- apply(as.matrix(ar[ar$chain == "A", c("x", "y", "z")]), 1,
   function(p) min(sqrt(colSums((t(klk11) - p)^2))))
 app_contacts <- app_contacts[app_contacts$to_klk11 < 8, ]
+# the same domain on a real protease: chymotrypsin in 1CA0, chain D its inhibitor
+on_protease <- superpose(map_protein(pdb_structure("1CA0"), app, chain = "D"), app_klk11, on = 289:344)
+seen <- structure_residues(on_protease$structure, on_protease)
+seen_kunitz <- seen[seen$chain == "D" & seen$polymer, ]
+protease <- seen[!seen$chain %in% c("D", "I") & seen$polymer, ]
+seen_contacts <- seen_kunitz$protein_pos[nearest(seen_kunitz, protease) < 8]
+message("of these, touching chymotrypsin in 1CA0: ", length(intersect(app_contacts$residue, seen_contacts)),
+  "; KLK11 CA within 2 A of one of chymotrypsin's: ", sum(nearest(ar[ar$chain == "B", ], protease) < 2),
+  " of ", sum(ar$chain == "B"))
 message("APP residues within 8 A of KLK11: ", nrow(app_contacts), " (", paste(range(app_contacts$residue), collapse = "-"),
   "); APP751's Kunitz domain on the complex's: ", sprintf("%.2f A over %d CA", kunitz_fit$rmsd, kunitz_fit$pairs))
 app_parts <- function(d) {
@@ -387,7 +349,7 @@ save("kunitz", ggprotein(app_klk11, view = protein_view(turn = 270)) +
   geom_residue(data = app_contacts, fill = "#c0143c", size = 2.2) +
   legend_below)
 
-# 11. Facets: ClinVar's TP53 missense variants split by significance, one
+# 9. Facets: ClinVar's TP53 missense variants split by significance, one
 # panel each, on AlphaFold's whole chain. The backbone layer has no `class`
 # column, so ggplot2 draws it in every panel; the variants split. Pathogenic
 # ones keep to the DNA-binding domain, benign ones spread over the chain, and

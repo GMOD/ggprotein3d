@@ -47,7 +47,8 @@ tetramerization domains have a median pLDDT of 97 and 94; the N-terminal 93
 residues, the linker and the C-terminal tail have 43-47, and almost all of
 their residues are under 70. The three commonest cancer hotspots, R175, R248
 and R273, sit in the folded core (pLDDT 97-99). A binned
-<code>scale_colour_stepsn()</code> draws the bands.
+<code>scale_colour_stepsn()</code> draws the bands, with <code>values</code> at
+the middle of each so that ggplot2 does not blend neighbouring colours.
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
@@ -61,7 +62,7 @@ and R273, sit in the folded core (pLDDT 97-99). A binned
 of 1TUP, the core domain in the DNA's major groove, each sphere sized by its
 variant count. A pathogenic site has a median of 20 Cα within 10 Å, a benign
 one 13 (Wilcoxon p = 5 × 10<sup>-7</sup>); the panel beside the structure shows
-each site. The other p53 chains and the DNA each have their own colour.
+each site, and that the two overlap. The other p53 chains and the DNA each have their own colour.
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
@@ -74,7 +75,10 @@ each site. The other p53 chains and the DNA each have their own colour.
 PTEN's AlphaFold model coloured by each residue's mean pathogenicity over its
 substitutions. Over the phosphatase and C2 domains it averages 0.98 within 10 Å
 of the catalytic C124, then 0.89, 0.75 and 0.63 in each 10 Å shell out, and
-0.47 beyond 40 Å, as the panel beside the structure plots.
+0.47 beyond 40 Å, as the panel beside the structure plots. Buried residues score
+high wherever they are, and C124 lies in a well-packed domain, but that is only
+part of it: the rank correlation with distance is -0.60, and -0.45 between
+residues equally buried.
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
@@ -96,32 +100,18 @@ that moves when KRAS turns on (the KRAS switch row below).
 <td width="50%"><img src="../man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks between teal switch II and green helix α3, pocket residues as dark sticks, C12 as a magenta sphere, GDP in grey sticks above"></td></tr>
 </table>
 
-## PD-1 closes a loop over PD-L1
+## Pembrolizumab takes PD-L1's place on PD-1
 
-PD-1 against PD-L1 (4ZQK), each chain's residues within 9 Å of the other in a
-darker shade, and unbound PD-1 (3RRQ) laid on it by <code>superpose()</code>,
-its CC′ loop in dark grey. Bound and unbound PD-1 agree to a median 0.36 Å per
-Cα, except at the CC′ loop: residues 74-76 move up to 8.2 Å, and their Cα come
-within 5.8-8.3 Å of PD-L1, against 9.9-13.2 Å unbound.
+Tumours can switch T cells off by holding PD-L1 against PD-1, and pembrolizumab is
+an antibody that stops them. PD-1 bound to PD-L1 (4ZQK) and PD-1 bound to the
+antibody (5GGS), laid on one another by `superpose()`, show how: both sit on
+the same face. Of the PD-1 residues both crystals resolve, PD-L1 comes within
+8 Å of 11 and the antibody of 8, and 5 are the same (red; p = 2 × 10<sup>-4</sup>).
+In the shared frame 35 of PD-L1's 115 Cα lie within 4 Å of one of the
+antibody's, so PD-1 cannot hold both. `facet_wrap(~ structure)` draws the two
+side by side, so the figure is ggplot2's alone.
 
-<table>
-<tr><th>ggplot2</th><th>pymol_save()</th></tr>
-<tr><td width="50%"><img src="../man/figures/gallery/interface-ggplot.webp" alt="PD-L1 in pale blue on the left and PD-1 in pale orange on the right drawn by ggplot2, the strands where they meet in dark blue and dark red, and unbound PD-1's CC' loop in dark grey hanging below the bound loop"></td>
-<td width="50%"><img src="../man/figures/gallery/interface-pymol.webp" alt="The same plot ray-traced by PyMOL: two immunoglobulin domains side by side, the touching strands of each in dark blue and dark red, unbound PD-1's CC' loop in dark grey"></td></tr>
-</table>
-
-## One protein in 1D and 3D
-
-ClinVar's pathogenic missense counts along p53, composed with patchwork above
-its AlphaFold model in the same domain colours and with the same hotspots. 229
-of the 244 pathogenic variants fall in the DNA-binding domain, half the
-protein; the transactivation domain has none.
-
-<table>
-<tr><th>ggplot2</th><th>pymol_save()</th></tr>
-<tr><td width="50%"><img src="../man/figures/gallery/track-ggplot.webp" alt="A lollipop plot of pathogenic missense counts along p53 over bars for its transactivation, DNA-binding and tetramerization domains, above p53's structure in the same domain colours with the busiest residues as red spheres"></td>
-<td width="50%"><img src="../man/figures/gallery/track-pymol.webp" alt="The structure half ray-traced by PyMOL: the DNA-binding domain in green with red spheres on its hotspots, the tetramerization helix in orange, the disordered regions in grey"></td></tr>
-</table>
+<p align="center"><img src="../man/figures/gallery/interface-ggplot.webp" alt="Two panels in one frame. Left, PD-L1 in pale blue against the left face of PD-1 in pale grey, with a few of PD-1's strand residues there in red. Right, the same PD-1 with pembrolizumab's variable domains in orange over the same red residues, covering the space PD-L1 had"></p>
 
 ## One base to one contact
 
@@ -141,7 +131,10 @@ fibre.
 The GDP state (4OBE) laid on the GTP state (6GOD) by <code>superpose()</code>,
 the GTP state colored by how far each Cα moved and the GDP state drawn in blue
 at the two switches. The hotspot Q61 rides switch II, 4.9 Å from where it was;
-G12 and G13 stay put beside the nucleotide.
+G12 and G13 stay put beside the nucleotide. The pair is a typical one: 4.9 Å is
+also the median for Q61 over every GDP and GTP structure of KRAS in the PDB,
+which [showcase.md](showcase.md#every-kras-structure-in-the-pdb-compared-at-once)
+compares.
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
@@ -149,28 +142,17 @@ G12 and G13 stay put beside the nucleotide.
 <td width="50%"><img src="../man/figures/gallery/switch-pymol.webp" alt="The same plot ray-traced by PyMOL: a grey KRAS with its nucleotide in sticks, red and blue copies of the two switches diverging at the left, and three yellow spheres, Q61 on the red loop"></td></tr>
 </table>
 
-## What an isoform keeps of an interface
-
-RAD51C isoform 2's AlphaFold model (O43502-2, 134 of 376 residues) laid by
-<code>superpose(on = 90:134)</code> on the canonical chain of AlphaFold DB's
-predicted RAD51C–XRCC3 complex, as <a
-href="https://cmdcolin.github.io/isoform-explorer/">isoform explorer</a>
-superposes it (0.74 Å over 38 Cα). Of the 52 RAD51C residues within 8 Å of
-XRCC3, the isoform keeps 6.
-
-<table>
-<tr><th>ggplot2</th><th>pymol_save()</th></tr>
-<tr><td width="50%"><img src="../man/figures/gallery/isoform-ggplot.webp" alt="Drawn by ggplot2: XRCC3 in pale orange beside RAD51C, whose first 134 residues are grey and the rest pale lilac; the blue isoform model lies over the grey part, and 52 spheres mark the RAD51C residues touching XRCC3, 46 red on the lilac part the isoform lacks and 6 blue near residue 130"></td>
-<td width="50%"><img src="../man/figures/gallery/isoform-pymol.webp" alt="The same plot ray-traced by PyMOL: the blue isoform over RAD51C's grey N-terminal part, red contact residues lining the lilac core where it meets the orange XRCC3"></td></tr>
-</table>
-
-## An interface only some isoforms carry
+## A protease contact only some APP isoforms carry
 
 AlphaFold DB's predicted complex of APP with the protease KLK11, APP's folded
 domains colored by the isoforms that carry them. All 14 APP residues within 8 Å
 of KLK11 lie in the Kunitz domain, which APP751 keeps and the neuronal APP695
 lacks; APP751's own model folds it as the complex does (0.41 Å over 53 Cα, by
-<code>superpose()</code>).
+<code>superpose()</code>). The complex is a prediction, but a Kunitz domain is a
+known protease inhibitor, and this one is placed as a crystal has it: laid on
+APP's Kunitz domain bound to chymotrypsin (1CA0), 12 of the 14 touch
+chymotrypsin too. That supports how the two would fit, not that they meet in
+a cell.
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
@@ -201,7 +183,7 @@ which difference frees M1 from the activator.</td></tr>
 
 ## An exon skipped, from reads to structure
 
-Many lung cancers carry a DNA change at a splice site around _MET_ exon 14 that
+Some lung cancers carry a DNA change at a splice site around _MET_ exon 14 that
 makes the RNA skip the exon. Exon 14 encodes tyrosine 1003, which CBL binds to
 mark the MET receptor for degradation. This figure follows the skip in two
 CCLE cell lines from the reads to the structure: ggjbrowse draws the reads as

@@ -55,9 +55,9 @@ keep_rna <- jbrowse_alignments(reads("EBC-1_RNA_5pct.bam"), region = loci, displ
 n_skip <- joining(skip_rna$junctions, 13, 15)
 n_in <- joining(skip_rna$junctions, 13, 14)
 skip <- titled(autoplot(skip_rna), sprintf(
-  "NCI-H596 RNA-seq: %d reads join exon 13 straight to exon 15, %d enter exon 14", n_skip, n_in), exon_axis)
+  "A.  NCI-H596 RNA-seq: %d reads join exon 13 straight to exon 15, %d enter exon 14", n_skip, n_in), exon_axis)
 keep <- titled(autoplot(keep_rna), sprintf(
-  "EBC-1 RNA-seq (5%% of reads): %d reads enter exon 14, %d skip it",
+  "B.  EBC-1 RNA-seq (5%% of reads): %d reads enter exon 14, %d skip it",
   joining(keep_rna$junctions, 13, 14), joining(keep_rna$junctions, 13, 15)), exon_axis)
 
 # the first base of the intron after exon 14, which reads GT in a donor site
@@ -68,7 +68,7 @@ dna <- jbrowse_alignments(reads("NCI-H596_DNA.bam"),
 at_donor <- dna$mismatches[dna$mismatches$position == donor - 1, ]
 depth <- dna$coverage$depth[dna$coverage$start == donor - 1]
 splice_dna <- titled(autoplot(dna), sprintf(
-  "NCI-H596 DNA, sorted on the first base of the intron after exon 14: G>T in %d of %d reads",
+  "C.  NCI-H596 DNA at the first base after exon 14: G>T in %d of %d reads",
   sum(at_donor$base == "T"), depth))
 
 # --- CBL bound to MET's exon 14 peptide, 3BUX -------------------------------
@@ -98,7 +98,7 @@ structure_panel <- ggprotein(m, view = protein_view(chains = c("A", "B"))) +
     legend.justification = c(1, 1))
 
 structure_panel <- structure_panel +
-  labs(title = "3BUX: CBL's TKB domain holding MET 998-1005, all of it encoded by exon 14 (p2s_mapper)") +
+  labs(title = "D.  3BUX: CBL's TKB domain holding MET 998-1005, all of it encoded by exon 14 (p2s_mapper)") +
   theme(plot.title = element_text(size = 10))
 figure <- (skip / keep / splice_dna / structure_panel) + plot_layout(heights = c(1, 1, 1.3, 3.6))
 ggsave(file.path(out, "met-linked.png"), figure, width = 8, height = 12, dpi = 150, bg = "white")

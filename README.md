@@ -27,7 +27,7 @@ Each title links to the figure's finding and code, in
 </tr>
 <tr>
 <td width="50%"><a href="docs/gallery.md#what-moves-when-kras-switches-on"><img src="man/figures/gallery/switch-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey, its two switch loops red where the GTP state has moved and their GDP-state positions in blue beside them, yellow spheres on G12, G13 and Q61, Q61 on the red switch II"></a><br>What moves when KRAS switches on</td>
-<td width="50%"><a href="docs/genome-to-structure.md"><img src="man/figures/pkm-linked.webp" alt="A linked figure in six lettered panels: A, PKM's exons 8 to 11 on chr15, exon 9 purple and exon 10 orange; B, RNA-seq coverage in skeletal muscle, high over exons 8, 9 and 11 and almost none over exon 10; C, the same in cultured fibroblasts, with exon 10 covered and exon 9 almost bare; D, 54 GTEx tissues placed by exon 9's share of the two, fibroblasts and lung low, heart in between, brain cortex and muscle high; E, lanes along the protein marking where M1 and M2 differ and which residues touch chain B, chain C and the activator, the shaded exon 10 stretch holding all the differences and most of chain B's contacts; F, the PKM2 tetramer with chain A blue and its exon 10 stretch orange against green chain B, chains C and D pale blue and pink, K433 an orange sphere beside the dark activator"></a><br>The exon PKM swaps, from RNA to tetramer</td>
+<td width="50%"><a href="docs/gallery.md#one-base-to-one-contact"><img src="man/figures/gallery/sickle-ggplot.webp" alt="Two hemoglobin tetramers drawn by ggplot2 side by side, all helices, the first in blues and the second in oranges, touching at one point where a magenta sphere labelled V6 (rs334) on the second meets two teal spheres labelled F85, L88 on the first"></a><br>One base to one contact: the sickle cell variant</td>
 </tr>
 </table>
 
@@ -43,6 +43,7 @@ hot <- data.frame(residue = c(175, 248, 273))
 p <- ggprotein(s, view = protein_view(turn = 20)) +
   geom_backbone(aes(colour = plddt)) +
   scale_colour_stepsn(colours = c("#FF7D45", "#FFDB13", "#65CBF3", "#0053D6"),
+    values = c(25, 60, 80, 95) / 100,  # each colour at the middle of its band
     breaks = c(50, 70, 90), limits = c(0, 100), name = "pLDDT") +
   geom_residue(data = hot, fill = "#d1007a", size = 4) +
   geom_residue_label(data = hot)
