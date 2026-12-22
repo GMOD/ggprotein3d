@@ -17,12 +17,12 @@ pak::pak("GMOD/ggprotein3d")
 
 ## Gallery
 
-Each title links to the figure's finding and code in
-[docs/gallery.md](docs/gallery.md).
+Each title links to the figure's finding and code, in
+[docs/gallery.md](docs/gallery.md) or [docs/showcase.md](docs/showcase.md).
 
 <table>
 <tr>
-<td width="50%"><a href="docs/gallery.md#clinvars-tp53-variants-in-one-panel-per-significance"><img src="man/figures/gallery/facets-ggplot.webp" alt="Three facets of p53's AlphaFold model, one per ClinVar class: red pathogenic spheres pack the DNA-binding domain, blue benign ones line the disordered tails, and variants of uncertain significance fall on both"></a><br>ClinVar's TP53 variants, one facet per significance</td>
+<td width="50%"><a href="docs/showcase.md#how-adenylate-kinase-closes-from-one-crystal"><img src="man/figures/showcase/mode-anim.webp" alt="Adenylate kinase closing and opening again along the softest mode of a spring network built from its open crystal: the orange LID and blue NMP-binding domains swing in toward the core and out again, over thin lines showing where the closed crystal holds them, while a point on the curve beside it slides from 7.1 to 4.3 angstroms and back"></a><br>How adenylate kinase closes, from one crystal</td>
 <td width="50%"><a href="docs/gallery.md#pathogenic-tp53-variants-are-buried-benign-ones-on-the-surface"><img src="man/figures/gallery/clinvar-ggplot.webp" alt="1TUP drawn by ggplot2: p53 chains A, B and C in pale green, grey and lavender on an orange DNA duplex, chain B covered in red spheres for pathogenic missense variants and blue for benign ones; beside it, a box plot of each site's Cα neighbours within 10 Å, the pathogenic sites higher than the benign"></a><br>Pathogenic TP53 variants are buried, benign ones on the surface</td>
 </tr>
 <tr>
@@ -62,6 +62,11 @@ protein3d(p)               # Mol*, interactive
 
 - [docs/gallery.md](docs/gallery.md): every figure, with the finding it shows
   and its code
+- [docs/showcase.md](docs/showcase.md): five findings that are calculations
+  over coordinates, run in R and drawn as layers: a mode of motion from one
+  crystal, contacts from sequences alone, an active site from two mutation
+  scans, every KRAS structure in the PDB at once, and tumour mutations that
+  gather on the fold
 - [docs/mapping.md](docs/mapping.md): genome positions to residues, residues
   to chains, and superposing one structure on another
 - [docs/rendering.md](docs/rendering.md): PyMOL and Mol\* images, and what

@@ -7,6 +7,11 @@ plot ray-traced by `pymol_save()`. The code for all of them is
 [tools/gallery.R](../tools/gallery.R), apart from the GAPDH and MET figures,
 which have their own scripts.
 
+[showcase.md](showcase.md) has the figures whose finding is a calculation over
+the coordinates, run in R: a mode of motion, coevolving contacts, an active
+site from two mutation scans, every KRAS structure at once, and tumour
+mutations that gather on the fold.
+
 ## ClinVar's TP53 variants in one panel per significance
 
 ClinVar's missense variants in TP53, from UCSC's track, placed on AlphaFold's
