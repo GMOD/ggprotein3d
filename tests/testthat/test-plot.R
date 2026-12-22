@@ -308,3 +308,40 @@ test_that("a nucleic acid draws a rung across each base", {
   expect_false(any(b$rung[b$chain %in% c("A", "B", "C")]))
   expect_false(any(layer_data(ggprotein(s) + geom_backbone(rungs = FALSE))$rung))
 })
+
+test_that("a table's own columns stand in for none of the plot's", {
+  own <- data.frame(residue = c(175, 248), depth = c(9999, 30), aa = "Arg", polymer = "no", px = 0)
+  p <- ggprotein(af())
+  plain <- layer_data(p + geom_residue_label(data = own["residue"]))
+  joined <- layer_data(p + geom_residue_label(data = own))
+  keep <- c("x", "y", "depth", "cue", "site", "label_default")
+  expect_equal(joined[keep], plain[keep])
+  # and are there to map
+  expect_equal(layer_data(p + geom_residue(aes(size = I(depth)), data = own))$size, c(9999, 30))
+})
+
+test_that("each sphere is painted whole before the next", {
+  g <- sphere_grob(c(0.2, 0.8), 0.5, grid::unit(c(2, 4), "mm"), c("red", "blue"), c("black", "grey"), 0.6)
+  k <- length(SPHERE_RINGS) + 2
+  expect_length(g$x, 2 * k)
+  expect_equal(g$gp$col, c("black", rep(NA, k - 1), "grey", rep(NA, k - 1)))
+  expect_equal(as.numeric(g$r)[c(1, k + 1)], c(2, 4))
+  red <- grDevices::col2rgb(g$gp$fill)
+  expect_true(all(red["red", 1:(k - 1)] > red["blue", 1:(k - 1)]))
+  expect_true(all(red["blue", k + 1:(k - 1)] > red["red", k + 1:(k - 1)]))
+})
+
+test_that("a label's leader sets off at the page's angle, whatever the panel's shape", {
+  p <- ggprotein(af()) + geom_backbone() +
+    geom_residue_label(data = data.frame(residue = 248), nudge_x = 6, nudge_y = 6)
+  line <- layer_grob(p, 2)[[1]]$children[[1]]
+  off <- function(u) as.numeric(sub(".*[+]([-0-9.]+)mm.*", "\\1", gsub("sum\\(|\\)|native|, ", "+", as.character(u))))
+  expect_equal(off(line$x0), off(line$y0))
+})
+
+test_that("a cartoon takes any smooth, and no outline as NULL or NA", {
+  p <- function(...) ggprotein(tup()) + geom_backbone(..., data = ~ subset(.x, chain == "B"))
+  expect_equal(nrow(layer_data(p(smooth = 0))), nrow(layer_data(p(smooth = 1))))
+  expect_equal(layer_data(p(smooth = 2.6)), layer_data(p(smooth = 3)))
+  expect_silent(drawn(p(outline = NULL)))
+})

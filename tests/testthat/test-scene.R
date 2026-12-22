@@ -191,3 +191,45 @@ test_that("a cartoon drawn with alpha shows what is behind it", {
   expect_gt(length(mixed$len), length(solid$len))
   expect_lt(length(mixed$len), length(glass$len))
 })
+
+test_that("a small panel's outline is whole", {
+  # at 0.3 mm to the angstrom, a 0.1 mm pixel is as wide as the tube's radius
+  b <- layer_data(ggprotein(tup(), view = protein_view(chains = "B")) +
+    geom_backbone(smooth = 4, data = ~ subset(.x, chain == "B")))
+  b$linewidth <- NA
+  area <- function(p) sum(abs(polygon_area(p$len, p$x, p$y))[p$fill == "#262626FF" | p$fill == "#262626"])
+  ink <- function(...) area(cartoon_polygons(b, 0.3, fog = 0, ...))
+  expect_gt(ink(), 0.97 * ink(sampling = 0.01))
+})
+
+test_that("a strand's outline is drawn beside a tube of no width", {
+  b <- layer_data(ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "B")))
+  b$linewidth <- NA
+  strand <- b[b$kind == "E", ]
+  dark <- function(p) sum(grDevices::col2rgb(p$fill)[1, ] < 60)
+  expect_gt(dark(cartoon_polygons(b, 2, tube_radius = 0, fog = 0)), dark(cartoon_polygons(strand, 2, fog = 0)) / 2)
+})
+
+test_that("a corner's disc does not show over the strand it rounds", {
+  # a strand turned so its faces slope away steeply
+  f <- straight_run(6)
+  for (up in list(c(1.65, 2, 1.6), c(1.65, 1, 2), c(1.65, -2, 1))) {
+    guide <- f$p + rep(up, each = 6)
+    pieces <- with_radius(run_pieces(f$run, f$p, rep("E", 6), 4, guide = guide))
+    scene <- cartoon_scene(pieces, 1.4, 0.25, outline = 0.1)
+    p <- c(scene[c("len", "x", "y")], polygon_planes(scene$len, scene$x, scene$y, scene$z),
+      list(surface = rep(1L, length(scene$len)), along = scene$row))
+    shown <- visible_order(p, 0.02, scene$first, scene$then)
+    disc <- scene$len == JOIN_SIDES & scene$ink == 1
+    expect_gt(sum(disc), 0)
+    # over the discs, the strand's faces show wherever they reach
+    v <- sequence(scene$len[disc], from = polygon_starts(scene$len)[disc])
+    spread <- rep(c(0.3, 0.6, 0.9), each = length(v))
+    middle <- function(m) rep(m[disc], each = JOIN_SIDES)
+    px <- middle(p$xm) + spread * (scene$x[v] - middle(p$xm))
+    py <- middle(p$ym) + spread * (scene$y[v] - middle(p$ym))
+    faces <- take_polygons(scene, which(scene$ink == 0))
+    on_face <- !is.na(shows_at(faces, px, py))
+    expect_false(any(disc[shown$from[shows_at(shown, px, py)[on_face]]]))
+  }
+})

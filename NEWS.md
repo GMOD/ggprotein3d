@@ -13,7 +13,8 @@ First release.
   `tools/molstar-conformance.mjs` checks against Mol\* itself.
 - `map_protein()` picks the chain of a structure that is a protein and aligns
   the two, with p2s_mapper. `genome_to_residue()` carries genome positions
-  through both mappings to each chain's residues.
+  through both mappings to each chain's residues, and leaves out those on
+  other chromosomes.
 
 ## Figures
 
@@ -67,4 +68,5 @@ First release.
   Mol\* view, with its colour scale, marks, distances and angle carried over.
   Both draw and frame only the residues the plot's backbones draw, so a second
   copy in an asymmetric unit, or a model's disordered tail, that the plot
-  leaves out stays out.
+  leaves out stays out. A residue several backbone layers draw takes the last
+  one's colour, as in the plot, and PyMOL draws a backbone's `alpha` and `fog`.

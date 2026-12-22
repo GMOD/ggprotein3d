@@ -144,3 +144,19 @@ test_that("a polygon that is not opaque hides nothing, and is painted over what 
   expect_true(all(diff(depth[left]) > 0))
   expect_true(all(diff(depth[!left]) > 0))
 })
+
+test_that("a ring of polygons puts none outside it out of place", {
+  # three that each hide the next, then a plain run of nine from the third
+  before <- c(1, 2, 3, 3:11)
+  after <- c(2, 3, 1, 4:12)
+  pixels <- c(9, 1, 9, rep(5, 9))
+  left <- ring_breaks(rep(0, 12), before, after, pixels)
+  # the pair that matters least
+  expect_equal(left, 2)
+  key <- paint_keys(rep(0, 12), before[-left], after[-left])
+  expect_true(all(key[before[-left]] < key[after[-left]]))
+  # and pairs in no ring are all kept, however long their run
+  before <- 1:999
+  expect_length(ring_breaks(-(1:1000), before, before + 1, rep(1, 999)), 0)
+  expect_true(all(diff(paint_keys(-(1:1000), before, before + 1)) > 0))
+})

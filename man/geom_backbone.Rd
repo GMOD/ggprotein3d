@@ -115,7 +115,8 @@ fog.}
 \item{taper}{How much thinner the tube's back is than its front, 0 to 1.}
 
 \item{sampling}{Width, in mm, of the pixels of the image that decides
-which polygons show. A smaller width resolves finer overlaps and takes
+which polygons show, and 0.08 angstroms at most, so that a small panel's
+outlines are resolved. A smaller width resolves finer overlaps and takes
 longer.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with

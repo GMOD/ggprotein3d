@@ -60,7 +60,8 @@
 #' @param background The color fog fades toward.
 #' @param taper How much thinner the tube's back is than its front, 0 to 1.
 #' @param sampling Width, in mm, of the pixels of the image that decides
-#'   which polygons show. A smaller width resolves finer overlaps and takes
+#'   which polygons show, and 0.08 angstroms at most, so that a small panel's
+#'   outlines are resolved. A smaller width resolves finer overlaps and takes
 #'   longer.
 #' @section Aesthetics: `x`, `y`, `depth`, `chain`, `seq` and `ss`, which
 #'   [ggprotein()] maps, and `colour`, `alpha`, and `linewidth`, the tube's
@@ -72,17 +73,25 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
                           outline = "grey15", outline_width = 0.2, crease_width = 0.1,
                           fog = 0.55, background = "white", taper = 0, sampling = 0.1,
                           na.rm = FALSE, inherit.aes = TRUE) {
+  smooth <- max(1, round(smooth))
   ggplot2::layer(
     stat = StatBackbone, geom = GeomBackbone, data = data, mapping = mapping,
     position = "identity", show.legend = NA, inherit.aes = inherit.aes,
     params = list(
       cartoon = cartoon, ribbon_width = ribbon_width,
       ribbon_thickness = ribbon_thickness, tube_radius = tube_radius, rungs = rungs,
-      shade = shade, smooth = smooth, outline = outline, outline_width = outline_width,
+      shade = shade, smooth = smooth, outline = outline %||% NA, outline_width = outline_width,
       crease_width = crease_width, fog = fog, background = background, taper = taper,
       sampling = sampling, na.rm = na.rm, ...
     )
   )
+}
+
+# The arguments of geom_backbone() its drawing takes, and their defaults
+LOOK <- c("ribbon_width", "ribbon_thickness", "tube_radius", "shade", "smooth", "outline",
+  "outline_width", "crease_width", "fog", "background", "taper", "sampling")
+cartoon_look <- function(...) {
+  utils::modifyList(as.list(formals(geom_backbone))[LOOK], list(...))
 }
 
 # A chain breaks where its numbering skips a residue, which a missing
@@ -238,20 +247,18 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
   draw_key = function(data, params, size) {
     width <- data$linewidth %||% NA
     lwd <- (if (is.na(width)) KEY_LINEWIDTH else width) * ggplot2::.pt
-    edge <- params$outline %||% "grey15"
+    look <- do.call(cartoon_look, params[intersect(names(params), LOOK)])
+    edge <- look$outline
     y <- grid::unit(0.5, "npc")
     x0 <- grid::unit(0.15, "npc")
     x1 <- grid::unit(0.85, "npc")
     grid::gList(
-      if (!is.na(edge)) grid::segmentsGrob(x0, y, x1, y, gp = grid::gpar(col = edge, lwd = lwd + (params$outline_width %||% 0.2) * 2 * ggplot2::.pt, lineend = "round")),
+      if (!is.na(edge)) grid::segmentsGrob(x0, y, x1, y, gp = grid::gpar(col = edge, lwd = lwd + look$outline_width * 2 * ggplot2::.pt, lineend = "round")),
       grid::segmentsGrob(x0, y, x1, y, gp = grid::gpar(col = ggplot2::alpha(data$colour, data$alpha), lwd = lwd, lineend = "round"))
     )
   },
-  draw_panel = function(data, panel_params, coord, outline = "grey15",
-                        outline_width = 0.2, crease_width = 0.1, fog = 0.55,
-                        background = "white", taper = 0, smooth = 10,
-                        ribbon_width = 2.8, ribbon_thickness = 0.5, tube_radius = 0.3,
-                        shade = 0.5, sampling = 0.1) {
+  parameters = function(self, extra = FALSE) c(LOOK, if (extra) "na.rm"),
+  draw_panel = function(data, panel_params, coord, ...) {
     if (!nrow(data)) return(grid::nullGrob())
     # The cartoon's polygons are built when the plot is drawn, because the
     # outline's width and the pixels that decide what shows are in mm of the
@@ -264,12 +271,7 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
       pieces = data, origin = c(at$x[1], at$y[1]),
       along_x = c(at$x[2] - at$x[1], at$y[2] - at$y[1]),
       along_y = c(at$x[3] - at$x[1], at$y[3] - at$y[1]),
-      look = list(
-        outline = outline, outline_width = outline_width, crease_width = crease_width,
-        fog = fog, background = background, taper = taper, smooth = smooth,
-        ribbon_width = ribbon_width, ribbon_thickness = ribbon_thickness,
-        tube_radius = tube_radius, shade = shade, sampling = sampling
-      ),
+      look = cartoon_look(...),
       cl = "backbone_cartoon"
     )
   }
@@ -302,38 +304,44 @@ OUTLINE_SHARE <- 0.4
 # The image that decides which polygons show samples them at this many
 # pixels at most: past that its pixels are wider than `sampling`
 MAX_SAMPLES <- 4e6
+# and pixels this many angstroms wide at most, whatever the page: a polygon
+# that holds no pixel's centre takes a whole pixel, where it can hide its
+# neighbours, and in a small panel's wider pixels that broke outlines up
+MAX_PIXEL <- 0.08
 
 #' The polygons a cartoon is painted as
 #'
 #' @param d The pieces `StatBackbone` makes.
 #' @param mm Millimetres an angstrom is drawn as.
+#' @param ... `LOOK`'s arguments, geom_backbone()'s defaults for the rest.
 #' @return `len`, `x`, `y` of the polygons, in angstroms and in the order to
 #'   paint them, and each one's `fill` and `stroke`.
 #' @noRd
-cartoon_polygons <- function(d, mm, outline = "grey15", outline_width = 0.2,
-                             crease_width = 0.1, fog = 0.55, background = "white",
-                             taper = 0, smooth = 10, ribbon_width = 2.8,
-                             ribbon_thickness = 0.5, tube_radius = 0.3, shade = 0.5,
-                             sampling = 0.1) {
+cartoon_polygons <- function(d, mm, ...) {
+  look <- cartoon_look(...)
+  shade <- look$shade
+  outline <- look$outline
+  # the image's pixels, in angstroms
+  pixel <- min(look$sampling / mm, MAX_PIXEL)
   d <- d[order(d$piece), , drop = FALSE]
   # a tube as wide as its linewidth says, in mm, or as its radius does, in
   # angstroms; thinner toward the back, and a rung half as thick
   radius <- function(cue) {
-    ifelse(is.na(d$linewidth), tube_radius, d$linewidth / 2 / mm) *
-      (1 - taper * (1 - cue)) * ifelse(d$rung %in% TRUE, 0.5, 1)
+    ifelse(is.na(d$linewidth), look$tube_radius, d$linewidth / 2 / mm) *
+      (1 - look$taper * (1 - cue)) * ifelse(d$rung %in% TRUE, 0.5, 1)
   }
   d$ra <- radius(d$cuea %||% d$cue)
   d$rb <- radius(d$cueb %||% d$cue)
-  lines <- !is.na(outline) && outline_width > 0
+  lines <- !is.na(outline) && look$outline_width > 0
   # a tube's strips, each wide enough for the image to tell from the next
   wide <- stats::median(2 * d$ra[d$kind == "C"], na.rm = TRUE) * mm
-  strips <- if (is.finite(wide)) max(2, min(6, floor(wide / (1.5 * sampling)))) else 6
+  strips <- if (is.finite(wide)) max(2, min(6, floor(wide / (1.5 * pixel * mm)))) else 6
   # On a small page the tube is thinner than its outline is wide, and would
   # show as a dark line with no color; the lines thin with it
-  thin <- if (is.finite(wide)) min(1, OUTLINE_SHARE * wide / outline_width) else 1
-  scene <- cartoon_scene(d, ribbon_width / 2, ribbon_thickness / 2,
-    outline = if (lines) thin * outline_width / mm else 0,
-    crease = if (lines) thin * crease_width / mm else 0, strips = strips)
+  thin <- if (is.finite(wide) && wide > 0) min(1, OUTLINE_SHARE * wide / look$outline_width) else 1
+  scene <- cartoon_scene(d, look$ribbon_width / 2, look$ribbon_thickness / 2,
+    outline = if (lines) thin * look$outline_width / mm else 0,
+    crease = if (lines) thin * look$crease_width / mm else 0, strips = strips)
   if (!length(scene$len)) {
     return(list(len = integer(), x = numeric(), y = numeric(), fill = character(), stroke = character()))
   }
@@ -344,10 +352,10 @@ cartoon_polygons <- function(d, mm, outline = "grey15", outline_width = 0.2,
   opacity <- grDevices::col2rgb(base, alpha = TRUE)[4, ] / 255
   p <- c(list(len = scene$len, x = scene$x, y = scene$y), plane,
     list(surface = run[scene$row], along = d$piece[scene$row], opaque = opacity[scene$row] >= 1))
-  # pixels `sampling` mm wide, or wider for a scene of more than MAX_SAMPLES
+  # the image's pixels are wider for a scene of more than MAX_SAMPLES
   area <- sum(abs(polygon_area(p$len, p$x, p$y)))
-  h <- max(sampling / mm, sqrt(area / MAX_SAMPLES))
-  shown <- visible_order(p, h, scene$first, scene$then, reach = 3 * smooth)
+  h <- max(pixel, sqrt(area / MAX_SAMPLES))
+  shown <- visible_order(p, h, scene$first, scene$then, reach = 3 * look$smooth)
   from <- shown$from
   row <- scene$row[from]
   # PyMOL's lighting, `shade` of the way from flat colour: a face darkens
@@ -362,7 +370,7 @@ cartoon_polygons <- function(d, mm, outline = "grey15", outline_width = 0.2,
     fill[ink == 2] <- mix_colour(fill[ink == 2], outline, 0.55)
     fill[ink == 1] <- ggplot2::alpha(outline, opacity[row][ink == 1])
   }
-  shown$fill <- mix_colour(fill, background, fog_at(d$cue[row], fog))
+  shown$fill <- mix_colour(fill, look$background, fog_at(d$cue[row], look$fog))
   # An opaque polygon is stroked in its own color, which closes the hairline
   # an antialiased device leaves between two polygons. On one that is not
   # opaque the stroke would show as a line twice as dark along every edge.
@@ -407,7 +415,8 @@ geom_residue <- function(mapping = NULL, data = NULL, ..., mark = c("sphere", "s
 
 with_site <- function(mapping) {
   site <- ggplot2::aes(site = .data$.site, label_default = .data$.label,
-    structure_index = .data$.structure)
+    structure_index = .data$.structure, x = .data$.px, y = .data$.py,
+    depth = .data$.depth, cue = .data$.cue)
   if (is.null(mapping)) return(site)
   utils::modifyList(site, mapping)
 }
@@ -420,7 +429,7 @@ residue_join <- function(data) {
   }
   if (is.function(data) || rlang::is_formula(data)) {
     f <- if (rlang::is_formula(data)) rlang::as_function(data) else data
-    return(function(d) add_site(f(d)))
+    return(function(d) f(add_site(d)))
   }
   data <- as.data.frame(data)
   if ("site" %in% names(data)) {
@@ -442,12 +451,9 @@ residue_join <- function(data) {
   }
   function(d) {
     meta <- attr(d, "protein3d")
-    d <- reference_residues(d)
-    if (!"chain" %in% keys) {
-      main <- meta$mapping$chain
-      if ("protein_pos" %in% keys || !is.null(main)) {
-        d <- d[d$chain %in% (main %||% d$chain), , drop = FALSE]
-      }
+    d <- add_site(reference_residues(d))
+    if (!"chain" %in% keys && !is.null(meta$mapping)) {
+      d <- d[d$chain == meta$mapping$chain, , drop = FALSE]
     }
     if ("protein_pos" %in% keys && !"protein_pos" %in% names(d)) {
       stop("protein_pos needs a ggprotein() of a protein mapping", call. = FALSE)
@@ -460,7 +466,7 @@ residue_join <- function(data) {
     rows <- data[stats::complete.cases(data[keys]), , drop = FALSE]
     out <- merge(rows, d, by = keys, sort = FALSE)
     if (!nrow(out)) warning("no residue of the data is in the structure", call. = FALSE)
-    add_site(out)
+    out
   }
 }
 
@@ -478,55 +484,69 @@ parse_sites <- function(site) {
 }
 
 # A residue's site as the plugin's marks name it, a ligand's included: its
-# chain and author number, which picks out that one copy, and which of a
-# plot's structures it is of, by number
+# chain and author number, which picks out that one copy, which of a plot's
+# structures it is of, by number, and its place on the page. They are taken
+# before a table is joined on, whose own columns, such as a variant's read
+# `depth`, then stand in for none of them
 add_site <- function(d) {
-  if (!nrow(d)) {
-    d$.site <- character()
-    d$.label <- character()
-    d$.structure <- integer()
-    return(d)
-  }
-  d$.site <- paste0(d$chain, ":", d$residue, d$ins_code)
-  d$.structure <- if (is.factor(d$structure)) as.integer(d$structure) else 1L
-  d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue), d$residue_name)
+  d$.site <- paste0(d$chain, ":", d$residue, d$ins_code, recycle0 = TRUE)
+  d$.structure <- if (is.factor(d$structure)) as.integer(d$structure) else rep(1L, nrow(d))
+  d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue, recycle0 = TRUE), d$residue_name)
+  d$.px <- d$px
+  d$.py <- d$py
+  d$.depth <- d$depth
+  d$.cue <- d$depth_cue
   d
 }
 
-# A sphere lit as PyMOL lights one (lighting()): discs, each smaller and
-# nearer the point that faces the light, shaded as the sphere is where the
-# disc's edge crosses the line from that point away from the light, then the
-# highlight there. `shine` scales the shading and highlight; 0 is a flat disc.
-SPHERE_RINGS <- c(1, 0.82, 0.64, 0.46, 0.28)
+# Spheres lit as PyMOL lights one (lighting()), each painted over the last:
+# discs, each smaller and nearer the point that faces the light, shaded as the
+# sphere is where the disc's edge crosses the line from that point away from
+# the light, then the highlight there. `shine` scales the shading and
+# highlight; 0 is a flat disc.
+SPHERE_RINGS <- c(0.82, 0.64, 0.46, 0.28)
 sphere_grob <- function(x, y, r, fill, edge, shine) {
   if (!grid::is.unit(x)) x <- grid::unit(x, "native")
   if (!grid::is.unit(y)) y <- grid::unit(y, "native")
-  base <- grid::circleGrob(x, y, r, gp = grid::gpar(fill = fill, col = edge, lwd = 0.6))
-  if (shine <= 0) return(base)
+  if (shine <= 0) return(grid::circleGrob(x, y, r, gp = grid::gpar(fill = fill, col = edge, lwd = 0.6)))
   # where the sphere faces the light, and the way across it from there
   toward <- LIGHT[1:2]
   peak <- toward * 0.6
   away <- -toward / sqrt(sum(toward^2))
-  rings <- lapply(SPHERE_RINGS[-1], function(f) {
+  normal <- function(at) c(at, sqrt(max(0, 1 - sum(at^2))))
+  shaded <- function(light) {
+    mix_colour(mix_colour(fill, "black", shine * (1 - light$bright)), "white", shine * light$spec)
+  }
+  # the disc under them all is the limb, turned farthest from the light
+  limb <- lighting(normal(away * 0.97))
+  limb$spec <- 0
+  rings <- lapply(SPHERE_RINGS, function(f) {
     # the disc's centre slides toward the peak as it shrinks, and its far
     # edge lies f of the way out along `away`
     centre <- peak * (1 - f)
     at <- centre + away * f
-    at <- at * min(1, 0.97 / sqrt(sum(at^2)))
-    n <- c(at, sqrt(max(0, 1 - sum(at^2))))
-    light <- lighting(n)
-    shaded <- mix_colour(fill, "black", shine * (1 - light$bright))
-    shaded <- mix_colour(shaded, "white", shine * light$spec)
-    grid::circleGrob(x + r * centre[1], y + r * centre[2], r * f,
-      gp = grid::gpar(fill = shaded, col = NA))
+    list(centre = centre, size = f, fill = shaded(lighting(normal(at * min(1, 0.97 / sqrt(sum(at^2)))))))
   })
-  # the disc under them all is the limb, turned farthest from the light
-  limb <- lighting(c(away * 0.97, sqrt(1 - 0.97^2)))
-  base$gp$fill <- mix_colour(fill, "black", shine * (1 - limb$bright))
-  spot <- lighting(c(peak, sqrt(1 - sum(peak^2))))
-  hi <- grid::circleGrob(x + r * peak[1], y + r * peak[2], r * 0.16,
-    gp = grid::gpar(fill = grDevices::adjustcolor("white", min(1, shine * (0.5 + spot$spec))), col = NA))
-  do.call(grid::gList, c(list(base), rings, list(hi)))
+  glint <- grDevices::adjustcolor("white", min(1, shine * (0.5 + lighting(normal(peak))$spec)))
+  discs <- c(
+    list(list(centre = c(0, 0), size = 1, fill = shaded(limb))), rings,
+    list(list(centre = peak, size = 0.16, fill = rep(glint, length(fill))))
+  )
+  # one grob of every sphere's discs in turn, which draws far sooner than a
+  # grob to each disc
+  n <- length(x)
+  y <- rep(y, length.out = n)
+  k <- length(discs)
+  each <- rep(seq_len(n), each = k)
+  size <- rep(vapply(discs, `[[`, 0, "size"), n)
+  dx <- rep(vapply(discs, function(d) d$centre[1], 0), n)
+  dy <- rep(vapply(discs, function(d) d$centre[2], 0), n)
+  col <- rep(NA_character_, n * k)
+  col[(seq_len(n) - 1) * k + 1] <- edge
+  r <- rep(r, length.out = n)[each]
+  grid::circleGrob(x[each] + r * dx, y[each] + r * dy, r * size, gp = grid::gpar(
+    fill = as.vector(do.call(rbind, lapply(discs, `[[`, "fill"))), col = col, lwd = 0.6
+  ))
 }
 
 #' @rdname geom_residue
@@ -552,10 +572,7 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
     r <- grid::unit(data$size * (0.75 + 0.35 * data$cue) / 2, "mm")
     fill <- ggplot2::alpha(data$fill, data$alpha)
     edge <- mix_colour(data$fill, "black", 0.55)
-    grobs <- lapply(seq_len(nrow(data)), function(i) {
-      sphere_grob(data$x[i], data$y[i], r[i], fill[i], edge[i], shine)
-    })
-    do.call(grid::grobTree, unlist(grobs, recursive = FALSE))
+    sphere_grob(data$x, data$y, r, fill, edge, shine)
   }
 )
 
@@ -593,7 +610,7 @@ LABEL_SIZE <- 11 / ggplot2::.pt
 #' @export
 GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
   required_aes = c("x", "y"),
-  optional_aes = c("site", "label_default", "structure_index"),
+  optional_aes = c("site", "label_default", "structure_index", "depth", "cue"),
   default_aes = utils::modifyList(
     ggplot2::GeomLabel$default_aes,
     ggplot2::aes(fill = "white", colour = "grey10", size = LABEL_SIZE, label = NA, alpha = NA)
@@ -619,7 +636,9 @@ GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
     from <- coord$transform(at, panel_params)
     to <- coord$transform(data, panel_params)
     gap <- grid::unit(GeomResidue$default_aes$size * 0.6, "mm")
-    angle <- atan2(to$y - from$y, to$x - from$x)
+    # the page's angle, which the panel's own coordinates have only where it
+    # is square
+    angle <- atan2(nudge_y, nudge_x)
     line <- grid::segmentsGrob(
       grid::unit(from$x, "native") + gap * cos(angle), grid::unit(from$y, "native") + gap * sin(angle),
       grid::unit(to$x, "native"), grid::unit(to$y, "native"),

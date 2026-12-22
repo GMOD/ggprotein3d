@@ -95,11 +95,15 @@ raster_samples <- function(p, h, x0, y0) {
   nxt <- next_vertex(p$len)
   # each edge from its lower end to its upper, so the two polygons either
   # side of it cross a row at the same place to the last bit
-  up <- v[nxt] >= v
-  ulo <- ifelse(up, u, u[nxt])
-  vlo <- ifelse(up, v, v[nxt])
-  uhi <- ifelse(up, u[nxt], u)
-  vhi <- ifelse(up, v[nxt], v)
+  down <- v[nxt] < v
+  lo <- seq_along(u)
+  hi <- nxt
+  lo[down] <- nxt[down]
+  hi[down] <- which(down)
+  ulo <- u[lo]
+  vlo <- v[lo]
+  uhi <- u[hi]
+  vhi <- v[hi]
   r0 <- ceiling(vlo)
   rows <- pmax(ceiling(vhi) - r0, 0)
   e <- rep.int(seq_along(u), rows)
@@ -150,33 +154,42 @@ SHOWS_WITHIN <- 0.02
 # and two this close at a pixel are not told apart there
 SAME_DEPTH <- 1e-7
 
+# Which samples hide which, for occlusions() to name the polygons of. A cut
+# renames samples and moves none, so this is worked out once.
+#
+# At each pixel the nearest opaque polygon, the wall, hides everything behind
+# it, and is painted after each polygon it hides there. A polygon that is not
+# `opaque` hides nothing: it and everything down to the wall show, and each of
+# them is painted after the one next behind it.
+image_walls <- function(s, opaque) {
+  rows <- seq_along(s$prim)
+  last <- c(which(s$first)[-1] - 1L, length(rows))[cumsum(s$first)]
+  wall <- rows
+  wall[!opaque[s$prim]] <- length(rows) + 1L
+  wall <- rev(cummin(rev(wall)))[s$top]
+  walled <- wall <= last
+  gap <- rep(-Inf, length(rows))
+  gap[walled] <- s$z[wall[walled]] - s$z[walled]
+  hidden <- which(walled & rows > wall & gap > SAME_DEPTH)
+  end <- last
+  end[walled] <- wall[walled]
+  over <- which(rows < end)
+  list(
+    seen = which(gap <= SHOWS_WITHIN), hidden = hidden, by = wall[hidden],
+    over = over[s$z[over] - s$z[over + 1L] > SAME_DEPTH]
+  )
+}
+
 # What the image says of `n` polygons: which show, and for each pair where
 # one must be painted before the other at some pixel, how many pixels it
 # must at. `before` is painted before `after`.
-#
-# At each pixel the nearest opaque polygon hides everything behind it, and
-# is painted after each polygon it hides there. A polygon that is not
-# `opaque` hides nothing: it and everything down to the nearest opaque one
-# show, and each of them is painted after the one next behind it.
-occlusions <- function(s, n, opaque = rep(TRUE, n)) {
-  rows <- seq_along(s$prim)
-  last <- c(which(s$first)[-1] - 1L, length(rows))[cumsum(s$first)]
-  # the nearest opaque polygon's row, among its pixel's: the wall
-  solid <- opaque[s$prim]
-  wall <- rev(cummin(rev(ifelse(solid, rows, length(rows) + 1L))))[s$top]
-  walled <- wall <= last
-  wall[!walled] <- NA
-  gap <- ifelse(walled, s$z[wall] - s$z, -Inf)
+occlusions <- function(s, n, walls) {
   shows <- logical(n)
-  shows[s$prim[gap <= SHOWS_WITHIN]] <- TRUE
-  hidden <- which(walled & rows > wall & gap > SAME_DEPTH & s$prim != s$prim[wall] & shows[s$prim])
-  # in front of the wall, each row and the one next behind it
-  over <- which(rows < ifelse(walled, wall, last))
-  over <- over[s$z[over] - s$z[over + 1L] > SAME_DEPTH & s$prim[over] != s$prim[over + 1L]]
-  key <- sort(c(
-    (s$prim[hidden] - 1) * n + (s$prim[wall[hidden]] - 1),
-    (s$prim[over + 1L] - 1) * n + (s$prim[over] - 1)
-  ))
+  shows[s$prim[walls$seen]] <- TRUE
+  behind <- c(s$prim[walls$hidden], s$prim[walls$over + 1L])
+  front <- c(s$prim[walls$by], s$prim[walls$over])
+  k <- behind != front & shows[behind]
+  key <- sort((behind[k] - 1) * n + (front[k] - 1), method = "radix")
   if (!length(key)) {
     return(list(shows = shows, before = integer(), after = integer(), pixels = integer()))
   }
@@ -247,9 +260,10 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
   x0 <- min(p$x) - h
   y0 <- min(p$y) - h
   s <- sort_samples(raster_samples(p, h, x0, y0))
+  walls <- image_walls(s, p$opaque)
   for (round in seq_len(CUT_ROUNDS + 1)) {
     n <- length(p$len)
-    occ <- occlusions(s, n, p$opaque)
+    occ <- occlusions(s, n, walls)
     # pairs that hide each other
     m <- match((occ$after - 1) * n + (occ$before - 1), (occ$before - 1) * n + (occ$after - 1))
     both <- which(!is.na(m))
@@ -315,6 +329,7 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
   n <- length(p$len)
   before <- occ$before
   after <- occ$after
+  pixels <- occ$pixels
   # of two that still hide each other, the one hidden at more pixels is
   # painted first
   if (length(both)) {
@@ -322,6 +337,7 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
       (occ$pixels[both] == occ$pixels[m[both]] & before[both] > after[both])
     before <- before[-both[fewer]]
     after <- after[-both[fewer]]
+    pixels <- pixels[-both[fewer]]
   }
   # the pairs the caller orders, between every part of each
   if (length(first)) {
@@ -345,11 +361,18 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
     drop <- ((after - 1) * n + (before - 1)) %in% ((i - 1) * n + (j - 1))
     before <- c(before[!drop], i)
     after <- c(after[!drop], j)
+    pixels <- c(pixels[!drop], rep(Inf, length(i)))
   }
   # Painted by depth, farthest first, but for each pair after the one it
   # hides: a polygon's place is no nearer the front than any it must follow
   key <- p$z0 + p$gx * p$xm + p$gy * p$ym
-  key <- paint_keys(pmin(pmax(key, p$zmin), p$zmax), before, after)
+  key <- pmin(pmax(key, p$zmin), p$zmax)
+  ring <- ring_breaks(key, before, after, pixels)
+  if (length(ring)) {
+    before <- before[-ring]
+    after <- after[-ring]
+  }
+  key <- paint_keys(key, before, after)
   paint <- which(occ$shows)
   paint <- paint[order(key[paint])]
   out <- take_polygons(p, paint)
@@ -357,15 +380,40 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
   out
 }
 
+# The pairs to leave out so that no polygon must follow itself. Polygons that
+# each hide the next, round a ring, have no order that paints them all right:
+# the pair that matters at the fewest pixels is left out of each ring, among
+# those the depth order goes against. A ring left in would put every polygon
+# that follows it out of place too.
+ring_breaks <- function(key, before, after, pixels) {
+  n <- length(key)
+  live <- seq_along(before)
+  broken <- integer()
+  repeat {
+    # a polygon that follows none, or that none follows, is on no ring
+    repeat {
+      follows <- leads <- logical(n)
+      follows[after[live]] <- TRUE
+      leads[before[live]] <- TRUE
+      on <- follows[before[live]] & leads[after[live]]
+      if (all(on)) break
+      live <- live[on]
+    }
+    if (!length(live)) return(broken)
+    against <- live[key[before[live]] >= key[after[live]]]
+    least <- against[which.min(pixels[against])]
+    broken <- c(broken, least)
+    live <- live[live != least]
+  }
+}
+
 # Each polygon's place in the order they are painted in: its depth, moved
 # nearer the front until it follows every polygon `before` says it must.
 # Most are in place by depth alone. Each pass moves a polygon that is not
 # to just past the one it follows, and the next pass checks the pairs the
-# moved polygons lead. Three polygons that each hide the next have no such
-# order: their places keep rising until the passes run out, and they are
-# painted as the last pass left them.
+# moved polygons lead. The pairs hold no ring (ring_breaks()), so the passes
+# end.
 PAINT_STEP <- 1e-6
-PAINT_PASSES <- 400
 paint_keys <- function(key, before, after) {
   if (!length(before)) return(key)
   o <- order(before)
@@ -375,9 +423,9 @@ paint_keys <- function(key, before, after) {
   leads <- tabulate(before, n)
   from <- cumsum(c(1L, leads))[seq_len(n)]
   look <- seq_along(before)
-  for (pass in seq_len(PAINT_PASSES)) {
+  repeat {
     late <- look[key[before[look]] >= key[after[look]]]
-    if (!length(late)) break
+    if (!length(late)) return(key)
     k <- key[before[late]] + PAINT_STEP
     by_place <- order(k)
     moved <- after[late][by_place]
@@ -385,5 +433,4 @@ paint_keys <- function(key, before, after) {
     moved <- unique(moved)
     look <- sequence(leads[moved], from = from[moved])
   }
-  key
 }

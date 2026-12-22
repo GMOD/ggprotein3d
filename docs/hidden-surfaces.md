@@ -65,7 +65,8 @@ twisting ribbon's piece is not flat.
 polygon and the polygon's depth there. The image is an item buffer ([Weghorst,
 Hooper and Greenberg 1984](#references)): a pixel holds the polygon seen there
 in place of a color. This one also holds the polygons behind it, with their
-depths. A pixel is `sampling` mm wide, 0.1 by default.
+depths. A pixel is `sampling` mm wide, 0.1 by default, and never more than 0.08 Å,
+so that a small panel's outlines are resolved.
 
 **3. What shows.** At each pixel, the nearest polygon hides the others:
 
@@ -82,7 +83,8 @@ may still cross a third polygon.
 
 **5. Order.** `paint_keys()` starts from the depth sort and moves a polygon
 later until it follows every polygon that step 3 found must be painted before
-it. Most polygons are in place by depth alone.
+it. Most polygons are in place by depth alone. `ring_breaks()` first leaves out
+one pair of each ring of polygons that each hide the next, which no order fits.
 
 ## Outlines are polygons
 
@@ -144,8 +146,8 @@ polygon nearest the viewer, and compares the two.
   a hundredth of a millimetre wide on that figure's page. A smaller `sampling`
   narrows them and takes longer.
 - **Rings.** Three polygons that each hide the next are painted in an order
-  that is wrong for one of them. Cutting one of the three would fix it, as
-  VRender does.
+  that is wrong for one of them, where the fewest pixels show it
+  (`ring_breaks()`). Cutting one of the three would fix it, as VRender does.
 - **Flat pieces.** Two strands meet on a sawtooth, because each is a strip of
   flat triangles. PyMOL's and Mol\*'s meshes give the same sawtooth.
 - **Time and size.** The cartoon is built again at each draw, in about a

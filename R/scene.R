@@ -35,8 +35,6 @@ ROUND_TURN <- pi / 8
 ROUND_BEND <- pi / 30
 ROUND_PARTS <- 6
 
-unit2 <- function(a) a / pmax(sqrt(rowSums(a^2)), 1e-9)
-
 # A piece's two ends, each `side` across and `up` through it, square to the
 # curve. Coil has no side of its own and takes the page's, across the curve
 # as the viewer sees it; so does a ribbon too short or too straight to have
@@ -137,10 +135,12 @@ corner_matrix <- function(pts, k) {
 # A fin `width` wide along the edge from a to b, out from it along the page
 # by `na` at one end and `nb` at the other. Where `join_a` or `join_b` says
 # the outline turns a corner at that end, a disc as wide rounds the corner,
-# as a round join does a stroked line's; the surface the fin runs along is
-# nearer than its edge and hides the half of the disc under it.
+# as a round join does a stroked line's. The surfaces that meet at the corner
+# may slope away behind the disc, so it is painted before each of them, the
+# polygons in `under`, whatever the image says of the two.
 JOIN_SIDES <- 8
-add_fins <- function(scene, a, b, na, nb, width, row, keep, join_a = FALSE, join_b = FALSE) {
+add_fins <- function(scene, a, b, na, nb, width, row, keep, join_a = FALSE, join_b = FALSE,
+                     under = list()) {
   fin <- scene$add(
     cbind(a[, 1], b[, 1], b[, 1] + width * nb[, 1], a[, 1] + width * na[, 1]),
     cbind(a[, 2], b[, 2], b[, 2] + width * nb[, 2], a[, 2] + width * na[, 2]),
@@ -152,12 +152,13 @@ add_fins <- function(scene, a, b, na, nb, width, row, keep, join_a = FALSE, join
     i <- which(rep_len(keep, nrow(a)) & rep_len(end[[2]], nrow(a)))
     if (!length(i)) next
     at <- end[[1]][i, , drop = FALSE]
-    scene$add(
+    disc <- scene$add(
       at[, 1] + matrix(width * cos(around), length(i), JOIN_SIDES, byrow = TRUE),
       at[, 2] + matrix(width * sin(around), length(i), JOIN_SIDES, byrow = TRUE),
-      matrix(at[, 3] - FIN_BEHIND, length(i), JOIN_SIDES),
+      matrix(at[, 3] - FIN_BEHIND - width, length(i), JOIN_SIDES),
       row = rep_len(row, nrow(a))[i], ink = 1L
     )
+    for (surface in under) scene$order(disc, surface[i])
   }
   fin
 }
@@ -166,7 +167,7 @@ add_fins <- function(scene, a, b, na, nb, width, row, keep, join_a = FALSE, join
 # away from `inner`
 edge_outward <- function(a, b, inner) {
   along <- b[, 1:2, drop = FALSE] - a[, 1:2, drop = FALSE]
-  out <- unit2(cbind(-along[, 2], along[, 1]))
+  out <- unit3(cbind(-along[, 2], along[, 1]))
   mid <- (a[, 1:2, drop = FALSE] + b[, 1:2, drop = FALSE]) / 2
   out * ifelse(rowSums(out * (mid - inner[, 1:2, drop = FALSE])) < 0, -1, 1)
 }
@@ -288,7 +289,7 @@ round_pieces <- function(scene, d, round, prev, nxt, half_width, half_thick, out
       owner <- strip[[if (k == 1) 1 else strips]]
       fin <- add_fins(scene,
         cbind(arc_a$x[, k], arc_a$y[, k], arc_a$z[, k]), cbind(arc_b$x[, k], arc_b$y[, k], arc_b$z[, k]),
-        unit2(cbind(arc_a$nx[, k], arc_a$ny[, k])), unit2(cbind(arc_b$nx[, k], arc_b$ny[, k])),
+        unit3(cbind(arc_a$nx[, k], arc_a$ny[, k])), unit3(cbind(arc_b$nx[, k], arc_b$ny[, k])),
         outline, row = row, keep = !is.na(owner))
       scene$order(fin, owner)
     }
@@ -387,6 +388,10 @@ box_pieces <- function(scene, d, strand, prev, half_width, half_thick, outline, 
   })
   if (outline <= 0) return()
 
+  # the surfaces that meet at a piece's corners: its own, and the piece's
+  # before it
+  own <- unique(c(unlist(face, recursive = FALSE), step_face))
+  meet <- c(own, lapply(own, function(k) k[before]))
   # an outline along the edge from a to b, out from the polygon `owner`,
   # whose middle is `within`, and past the edge's ends where `corner_a` and
   # `corner_b` say it ends at a corner of the box
@@ -394,7 +399,7 @@ box_pieces <- function(scene, d, strand, prev, half_width, half_thick, outline, 
     if (!any(where)) return()
     out <- edge_outward(a, b, within)
     scene$order(add_fins(scene, a, b, out, out, outline, row = strand, keep = where,
-      join_a = corner_a, join_b = corner_b), owner)
+      join_a = corner_a, join_b = corner_b, under = meet), owner)
   }
   # Down each corner, between the two faces it joins: an outline where one
   # of them shows, mitred to the next piece's, and a crease where both do,
@@ -409,11 +414,11 @@ box_pieces <- function(scene, d, strand, prev, half_width, half_thick, outline, 
       # mitred where the next piece's outline runs on down the same corner
       runs_a <- joined & (edge[before] %in% TRUE)
       runs_b <- !is.na(after) & (edge[after] %in% TRUE)
-      out_a[runs_a, ] <- unit2(out[runs_a, , drop = FALSE] + out[before[runs_a], , drop = FALSE])
-      out_b[runs_b, ] <- unit2(out[runs_b, , drop = FALSE] + out[after[runs_b], , drop = FALSE])
+      out_a[runs_a, ] <- unit3(out[runs_a, , drop = FALSE] + out[before[runs_a], , drop = FALSE])
+      out_b[runs_b, ] <- unit3(out[runs_b, , drop = FALSE] + out[after[runs_b], , drop = FALSE])
       # and rounded where it turns onto the step's edge
       fin <- add_fins(scene, qa[[q]], qb[[q]], out_a, out_b, outline, row = strand, keep = edge,
-        join_a = stepped)
+        join_a = stepped, under = meet)
       # face f lies along this corner by its fourth edge, face g by its second
       scene$order(fin, ifelse(shows[, f], face[[f]][[4]], face[[g]][[2]]))
     }
