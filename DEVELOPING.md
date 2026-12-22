@@ -112,3 +112,11 @@ The gallery (docs/gallery.md) is `Rscript tools/gallery.R <dir>`, then
 `python3 tools/to-webp.py <dir>`. It needs PyMOL; a scratch venv with
 `uv pip install pymol-open-source` is enough, named by
 `options(ggprotein3d.pymol = ...)`.
+
+The PKM and MET figures are `tools/demo-pkm.R` and `tools/demo-met.R`, and
+docs/showcase.md's are `tools/showcase-*.R`, each run as
+`Rscript tools/<script> <dir>` and then
+`python3 tools/to-webp.py <dir> man/figures/showcase` (`man/figures` for the
+two demos). Each prints the numbers its section quotes, so update the two
+together. The PDB, GTEx and UniProt data are fetched live, so the KRAS counts
+grow with the PDB.

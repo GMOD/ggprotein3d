@@ -37,10 +37,21 @@ core <- setdiff(2:164, 25:76)
 switches <- c(25:40, 57:75)
 onto <- map_protein(read_structure(file.path(files, "6GOD.cif.gz")), kras) # a GTP-state structure
 onto$structure$text <- ""
+# how many atoms each ligand has, by its component id
+ligand_atoms <- function(text) {
+  lines <- strsplit(text, "\n")[[1]]
+  columns <- sub("^_atom_site\\.(\\S+).*", "\\1", grep("^_atom_site\\.", lines, value = TRUE))
+  atoms <- strsplit(trimws(grep("^HETATM", lines, value = TRUE)), "\\s+")
+  at <- function(column) vapply(atoms, `[`, "", match(column, columns))
+  one <- paste(at("auth_asym_id"), at("auth_seq_id"))[at("type_symbol") != "H"]
+  name <- at("auth_comp_id")[at("type_symbol") != "H"]
+  vapply(split(one, name), function(x) max(table(x)), 0L)
+}
 read_one <- function(id) {
   tryCatch({
     m <- suppressMessages(superpose(map_protein(read_structure(file.path(files, paste0(id, ".cif.gz"))), kras),
       onto, on = core))
+    m$atoms <- ligand_atoms(m$structure$text)
     m$structure$text <- "" # the file itself is not needed again, and is large
     m
   }, error = function(e) {
@@ -51,12 +62,12 @@ read_one <- function(id) {
 # V8 hangs in a forked worker, so the readers are a socket cluster
 cl <- parallel::makeCluster(max(1, min(6, parallel::detectCores() - 2)))
 on.exit(parallel::stopCluster(cl))
-invisible(parallel::clusterCall(cl, function(wd, kras, onto, core) {
+invisible(parallel::clusterCall(cl, function(wd, kras, onto, core, ligand_atoms) {
   setwd(wd)
   devtools::load_all(quiet = TRUE)
-  for (n in c("kras", "onto", "core")) assign(n, get(n), globalenv())
+  for (n in c("kras", "onto", "core", "ligand_atoms")) assign(n, get(n), globalenv())
   NULL
-}, getwd(), kras, onto, core))
+}, getwd(), kras, onto, core, ligand_atoms))
 parallel::clusterExport(cl, "files", environment())
 fits <- parallel::parLapplyLB(cl, hits, read_one)
 names(fits) <- hits
@@ -88,7 +99,10 @@ INCIDENTAL <- c(GTP_LIKE, "GDP", "MG", "EDO", "GOL", "CL", "CA", "NA", "CO", "AC
 held <- do.call(rbind, lapply(names(fits), function(id) {
   r <- placed(fits[[id]])
   ligands <- r[!r$polymer, ]
-  drug <- ligands[!ligands$residue_name %in% INCIDENTAL, ]
+  # a drug has 20 atoms or more, which leaves out fragments and the
+  # cryoprotectants the list above misses
+  large <- names(which(fits[[id]]$atoms >= 20))
+  drug <- ligands[ligands$residue_name %in% setdiff(large, INCIDENTAL), ]
   pocket <- r[match(c(95, 96, 99), r$protein_pos), ] # the face of helix a3 under switch II
   data.frame(id = id,
     state = if (any(GTP_LIKE %in% ligands$residue_name)) "GTP state" else
@@ -108,66 +122,113 @@ message(sprintf("%d read, %d compared; %s", length(fits), sum(compared),
   paste(names(table(held$group[compared])), table(held$group[compared]), collapse = ", ")))
 
 # --- does the shape of the switches alone tell the state? -------------------
-apart <- as.matrix(dist(shape[compared, ]))
+# RMS distance over the switches' CA atoms, in angstroms
+apart <- as.matrix(dist(shape[compared, ])) / sqrt(length(switches))
 diag(apart) <- Inf
 state <- held$state[compared]
-nearest <- state[apart.min <- apply(apart, 1, which.min)]
+agrees <- function(d) mean(state[apply(d, 1, which.min)] == state)
 message(sprintf("the nearest other structure has the same nucleotide in %.0f%% of them; always guessing %s: %.0f%%",
-  100 * mean(nearest == state), names(which.max(table(state))), 100 * max(prop.table(table(state)))))
+  100 * agrees(apart), names(which.max(table(state))), 100 * max(prop.table(table(state)))))
 
-with_drug <- held$drug[compared] != ""
-to_each <- function(rows) apply(apart[, rows, drop = FALSE], 1, min)
-both_ways <- data.frame(state = state, drug = with_drug,
-  to_gdp_drug = to_each(state == "GDP state" & with_drug),
-  to_gtp_plain = to_each(state == "GTP state" & !with_drug))
-gtp_drug <- both_ways[both_ways$state == "GTP state" & both_ways$drug, ]
-message(sprintf("of the %d GTP-state structures holding a pocket drug, %d sit nearer a drug-bound GDP structure than any plain GTP one",
-  nrow(gtp_drug), sum(gtp_drug$to_gdp_drug < gtp_drug$to_gtp_plain)))
+# the same with near-duplicates out of the running: no structure may match one
+# from its own paper, or one in the same crystal form (space group, and a cell
+# within 5% on every side)
+asked <- sprintf(paste0("{entries(entry_ids:[%s]){rcsb_id rcsb_primary_citation{title} ",
+  "symmetry{space_group_name_H_M} cell{length_a length_b length_c}}}"),
+  paste0('"', held$id[compared], '"', collapse = ","))
+h <- curl::new_handle()
+curl::handle_setheaders(h, "Content-Type" = "application/json")
+curl::handle_setopt(h, postfields = as.character(jsonlite::toJSON(list(query = asked), auto_unbox = TRUE)))
+got <- curl::curl_fetch_memory("https://data.rcsb.org/graphql", h)
+if (got$status_code >= 400) stop("RCSB answered ", got$status_code)
+entries <- jsonlite::fromJSON(rawToChar(got$content), flatten = TRUE)$data$entries
+entries <- entries[match(held$id[compared], entries$rcsb_id), ]
+same <- function(x) {
+  s <- outer(x, x, "==")
+  !is.na(s) & s
+}
+close_to <- function(x) {
+  s <- abs(outer(x, x, "-")) < 0.05 * outer(x, x, pmax)
+  !is.na(s) & s
+}
+form <- same(entries$symmetry.space_group_name_H_M) & close_to(entries$cell.length_a) &
+  close_to(entries$cell.length_b) & close_to(entries$cell.length_c)
+apart_strict <- apart
+apart_strict[form | same(entries$rcsb_primary_citation.title)] <- Inf
+stopifnot(all(is.finite(apply(apart_strict, 1, min))))
+message(sprintf("with its own paper and crystal form left out: %.0f%%", 100 * agrees(apart_strict)))
+
+# --- does a pocket drug bring the two states together? ----------------------
+group <- held$group[compared]
+between <- function(a, b) {
+  d <- apart[group == a, group == b]
+  stats::median(d[is.finite(d)])
+}
+with_drug <- function(s) paste(s, "a switch II pocket drug")
+message(sprintf("median distance between a GDP and a GTP structure's switches: %.1f A without a drug, %.1f A with one",
+  between("GDP state", "GTP state"), between(with_drug("GDP state"), with_drug("GTP state"))))
+for (one in list(25:40, 57:75)) { # switch I, switch II
+  these <- rep(switches %in% one, each = 3)
+  d <- as.matrix(dist(shape[compared, these])) / sqrt(length(one))
+  message(sprintf("  over residues %d-%d alone: %.1f A without a drug, %.1f A with one", one[1], one[length(one)],
+    stats::median(d[group == "GDP state", group == "GTP state"]),
+    stats::median(d[group == with_drug("GDP state"), group == with_drug("GTP state")])))
+}
+message(sprintf("and within a group: GDP %.1f A, GTP %.1f A, GDP with a drug %.1f A, GTP with a drug %.1f A",
+  between("GDP state", "GDP state"), between("GTP state", "GTP state"),
+  between(with_drug("GDP state"), with_drug("GDP state")), between(with_drug("GTP state"), with_drug("GTP state"))))
+gtp_drug <- group == with_drug("GTP state")
+nearest_in <- function(g) apply(apart[gtp_drug, group == g], 1, min)
+message(sprintf("of the %d GTP-state structures holding a pocket drug, from %d papers, %d sit nearer a drug-bound GDP structure than any plain GTP one",
+  sum(gtp_drug), length(unique(entries$rcsb_primary_citation.title[gtp_drug])),
+  sum(nearest_in(with_drug("GDP state")) < nearest_in("GTP state"))))
 
 axes <- prcomp(shape[compared, ])
 message("PC1 and PC2 hold ", paste(round(100 * summary(axes)$importance[2, 1:2]), collapse = "% and "), "%")
 at <- data.frame(held[compared, ], axes$x[, 1:2])
 # the structure nearest the middle of each group, to draw
 middle <- do.call(rbind, lapply(split(at, at$group), function(g) {
-  g[which.min(rowSums((cbind(g$PC1, g$PC2) - rep(apply(cbind(g$PC1, g$PC2), 2, median), each = nrow(g)))^2)), ]
+  g[which.min((g$PC1 - median(g$PC1))^2 + (g$PC2 - median(g$PC2))^2), ]
 }))
 print(middle[c("id", "group", "PC1", "PC2")], row.names = FALSE)
-saveRDS(list(at = at, middle = middle), file.path(out, "kras.rds"))
 
 # --- the figure -------------------------------------------------------------
-colours <- setNames(c("#2c7fb8", "#7fbf7b", "#c0143c", "#e66100"),
-  c("GDP state", "GDP state a switch II pocket drug", "GTP state", "GTP state a switch II pocket drug"))
-labels <- setNames(c("GDP", "GDP + pocket drug", "GTP analogue", "GTP analogue + pocket drug"), names(colours))
-small <- theme_minimal(base_size = 9) + theme(panel.grid.minor = element_blank())
+groups <- c("GDP state", "GTP state", with_drug("GDP state"), with_drug("GTP state"))
+colours <- setNames(c("#2c7fb8", "#c0143c", "#4dac26", "#e66100"), groups)
+labels <- setNames(c("GDP", "GTP or analogue", "GDP + pocket drug", "GTP or analogue + pocket drug"), groups)
 cloud <- ggplot(at, aes(PC1, PC2, colour = group)) +
-  geom_point(size = 1, alpha = 0.75) +
-  geom_point(data = middle, size = 3.4, shape = 21, fill = NA, stroke = 0.8) +
-  ggrepel::geom_text_repel(aes(label = id), data = middle, size = 2.6, show.legend = FALSE,
-    seed = 1, box.padding = 1.4, point.padding = 8, force = 30, min.segment.length = 0,
-    segment.size = 0.25) +
-  scale_colour_manual(values = colours, labels = labels, name = NULL) +
+  geom_point(size = 0.9, alpha = 0.6) +
+  geom_point(aes(fill = group), data = middle, size = 3, shape = 21, colour = "black", stroke = 0.6) +
+  ggrepel::geom_label_repel(aes(label = id), data = middle, size = 2.5, show.legend = FALSE, seed = 1,
+    box.padding = 0.9, min.segment.length = 0, segment.colour = "black", segment.size = 0.3, label.size = 0.2) +
+  scale_colour_manual(values = colours, breaks = groups, labels = labels, name = NULL,
+    aesthetics = c("colour", "fill")) +
   coord_equal() + labs(x = "PC1 of the switches' shape", y = "PC2") +
-  small + theme(legend.position = "bottom") + guides(colour = guide_legend(nrow = 2, override.aes = list(size = 2)))
-drawn <- fits[middle$id]
-names(drawn) <- middle$group
-parts <- function(d) {
-  d <- d[d$chain %in% vapply(drawn, `[[`, "", "chain") & d$polymer, ]
-  d$part <- ifelse(d$protein_pos %in% 25:40, "switch I", ifelse(d$protein_pos %in% 57:75, "switch II", "core"))
-  d
+  theme_minimal(base_size = 9) + theme(panel.grid.minor = element_blank(), legend.position = "bottom") +
+  guides(colour = guide_legend(nrow = 2, override.aes = list(size = 2, alpha = 1)), fill = "none")
+
+# two structures' switches over one grey core, so that a panel shows only
+# what the nucleotide changes
+pair <- function(which, title) {
+  drawn <- fits[middle$id[match(which, middle$group)]]
+  names(drawn) <- which
+  chain <- setNames(vapply(drawn, `[[`, "", "chain"), which)
+  parts <- function(d) {
+    d$structure <- as.character(d$structure)
+    d <- d[d$chain == chain[d$structure] & d$polymer & !is.na(d$protein_pos), ]
+    d$core <- !d$protein_pos %in% c(25:40, 57:75)
+    d$shown <- ifelse(d$core, "core", d$structure)
+    d
+  }
+  nucleotide <- ~ subset(.x, structure == which[1] & chain == chain[[1]] & residue_name == "GDP")
+  ggprotein(drawn, view = protein_view(turn = 0, tilt = 25, chains = chain[[1]])) +
+    geom_backbone(aes(colour = shown), data = ~ subset(parts(.x), !core | structure == which[1])) +
+    scale_colour_manual(values = c(colours, core = "#dfe2e7"), guide = "none") +
+    geom_residue(data = nucleotide, fill = "grey25", size = 2.5) +
+    geom_residue_label(aes(label = "GDP"), data = nucleotide, nudge_x = 5, nudge_y = -20) +
+    labs(title = title) + theme(plot.title = element_text(size = 9, hjust = 0.5))
 }
-structures <- ggprotein(drawn, view = protein_view(turn = 190, tilt = 25, chains = onto$chain)) +
-  geom_backbone(aes(colour = structure, alpha = part == "core"),
-    data = ~ subset(parts(.x), part != "core" | structure == names(drawn)[1])) +
-  scale_colour_manual(values = setNames(unname(colours[middle$group]), middle$group), labels = labels,
-    breaks = middle$group, name = NULL, guide = "none") +
-  scale_alpha_manual(values = c(`TRUE` = 0.25, `FALSE` = 1), guide = "none") +
-  geom_residue(data = ~ subset(.x, structure == names(drawn)[1] & residue_name %in% c("GDP", GTP_LIKE)),
-    fill = "grey35", size = 2.5, mark = "stick") +
-  geom_residue_label(aes(label = "nucleotide"),
-    data = ~ subset(.x, structure == names(drawn)[1] & residue_name %in% c("GDP", GTP_LIKE))[1, ],
-    nudge_x = 1, nudge_y = -14) +
-  annotate("text", x = Inf, y = -Inf, hjust = 1.05, vjust = -1, size = 2.8, colour = "grey30",
-    label = "the middle structure of each group,\nits switches drawn over one core")
-fig <- (cloud | structures) + plot_layout(widths = c(1, 1.1)) +
+fig <- (cloud | (pair(groups[1:2], "no drug") /
+  pair(groups[3:4], "a drug in the switch II pocket"))) + plot_layout(widths = c(1.15, 1)) +
   plot_annotation(tag_levels = "A") & theme(plot.tag = element_text(face = "bold", size = 11))
-ggsave(file.path(out, "kras.png"), fig, width = 8.4, height = 4.4, dpi = 200, bg = "white")
+ggsave(file.path(out, "kras.png"), fig, width = 8.4, height = 5.4, dpi = 200, bg = "white")

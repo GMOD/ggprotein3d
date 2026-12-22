@@ -286,6 +286,32 @@ protein_to_genome <- function(transcript, protein_pos) {
   )
 }
 
+#' The residues each coding exon encodes
+#'
+#' @param transcript A [transcript_map()].
+#' @return A data frame with a row per coding exon, in transcription order:
+#'   `exon`, counted from the first coding exon, so an exon that is all
+#'   untranslated has no number; `chrom`, `start`, `end` (1-based closed,
+#'   coding bases only) and `strand`; and `protein_start` and `protein_end`,
+#'   the first and last residue with a base in the exon. A codon split by an
+#'   intron belongs to both its exons, and the stop codon counts as a residue
+#'   when the CDS includes it.
+#' @export
+#' @examples
+#' tp53 <- read.csv(system.file("extdata", "NM_000546.6.cds.csv", package = "ggprotein3d"))
+#' coding_exons(transcript_map(tp53))
+coding_exons <- function(transcript) {
+  cod <- transcript$codons
+  cod <- cod[order(cod$pos, decreasing = transcript$strand == "-"), ]
+  exon <- cumsum(c(TRUE, abs(diff(cod$pos)) != 1))
+  each <- function(x, f) as.vector(tapply(x, exon, f))
+  data.frame(
+    exon = unique(exon), chrom = transcript$chrom,
+    start = each(cod$pos, min), end = each(cod$pos, max), strand = transcript$strand,
+    protein_start = each(cod$protein_pos, min), protein_end = each(cod$protein_pos, max)
+  )
+}
+
 # Chromosome names as one style writes them: "17" for "chr17", "M" for "MT",
 # and a human chromosome for its RefSeq accession, NC_000017.11
 plain_chrom <- function(chrom) {

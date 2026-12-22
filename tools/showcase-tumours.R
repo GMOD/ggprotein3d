@@ -1,7 +1,7 @@
 # Draws docs/showcase.md's tumour figure: for each of 25 cancer genes, whether
 # the missense mutations MSK-IMPACT found gather on the structure more tightly
-# than anywhere in the sequence, and FBXW7's own hotspots around the degron it
-# grips. Needs patchwork and ggrepel.
+# than their clustering in the sequence explains, and FBXW7's own hotspots
+# around the degron it grips. Needs patchwork and ggrepel.
 #   Rscript tools/showcase-tumours.R <out dir>
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
@@ -46,8 +46,10 @@ mutations <- mutations[!duplicated(mutations[c("patientId", "gene", "proteinPosS
 # --- how tightly each gene's mutations gather -------------------------------
 # A ball of 10 A around the busiest residue, against the busiest window of the
 # same number of residues in the sequence. Both count only residues the model
-# places with pLDDT 50 or more. The null: the same counts dealt again over
-# those residues, 1,000 times
+# places with pLDDT 50 or more. Two nulls: the same counts dealt again over
+# those residues, 1,000 times, which any run of neighbouring hotspots beats;
+# and the counts slid along the sequence to every other start, which keeps
+# those runs and asks only what the fold adds
 gather <- function(gene) {
   # seeded from the gene's own name, so the deal does not depend on which
   # worker takes it or how many there are
@@ -64,19 +66,24 @@ gather <- function(gene) {
   centre <- which.max(in_ball)
   size <- sum(near[centre, ])
   run <- cumsum(c(0, counted))
-  dealt <- replicate(1000, {
-    again <- numeric(nrow(r))
-    again[modelled] <- sample(counted[modelled])
-    max(near %*% again)
-  })
+  # each column one arrangement of the counts, all taken in one product
+  own <- counted[modelled]
+  busiest_ball <- function(arrangements) apply(near[modelled, modelled] %*% arrangements, 2, max)
+  dealt <- busiest_ball(replicate(1000, sample(own)))
+  slid <- busiest_ball(vapply(seq_along(own) - 1, function(by) {
+    own[(seq_along(own) - 1 + by) %% length(own) + 1]
+  }, numeric(length(own))))
   data.frame(gene = gene, residues = nrow(r), tumours = sum(per_residue),
     placed = total / sum(per_residue), centre = paste0(r$aa[centre], centre), size = size,
     ball = in_ball[centre] / total,
     window = max(run[(size + 1):(nrow(r) + 1)] - run[1:(nrow(r) - size + 1)]) / total,
-    dealt = mean(dealt) / total, p = (1 + sum(dealt >= in_ball[centre])) / 1001)
+    dealt = mean(dealt) / total, p_dealt = (1 + sum(dealt >= in_ball[centre])) / 1001,
+    p = mean(slid >= in_ball[centre]))
 }
 # V8 hangs in a forked worker, so the readers are a socket cluster
-cl <- parallel::makeCluster(max(1, min(5, parallel::detectCores() - 2)))
+# one thread each for the matrix library, or the workers fight over the cores
+cl <- parallel::makeCluster(max(1, min(5, parallel::detectCores() - 2)),
+  rscript_envs = c(OPENBLAS_NUM_THREADS = "1", OMP_NUM_THREADS = "1"))
 on.exit(parallel::stopCluster(cl))
 invisible(parallel::clusterCall(cl, function(wd, mutations, GENES) {
   setwd(wd)
@@ -86,15 +93,17 @@ invisible(parallel::clusterCall(cl, function(wd, mutations, GENES) {
   NULL
 }, getwd(), mutations, GENES))
 spread <- do.call(rbind, parallel::parLapplyLB(cl, names(GENES), gather))
-spread$q <- p.adjust(spread$p, "BH")
 # a gene whose mutations fall mostly on residues the model leaves disordered
 # cannot be placed, and is left out
 enough <- spread$placed >= 0.7
 message(sum(!enough), " genes left out, too little of them modelled: ",
   paste(sprintf("%s (%.0f%%)", spread$gene[!enough], 100 * spread$placed[!enough]), collapse = ", "))
 shown <- spread[enough, ]
-message(sum(shown$q < 0.05), " of ", nrow(shown), " gather more tightly than chance (q < 0.05)")
-print(shown[order(-shown$ball), c("gene", "tumours", "centre", "size", "ball", "window", "dealt", "q")],
+shown$q_dealt <- p.adjust(shown$p_dealt, "BH")
+shown$q <- p.adjust(shown$p, "BH")
+message(sprintf("of %d genes, %d gather more tightly than scattered mutations would (q < 0.05), and %d more than their clustering in the sequence explains",
+  nrow(shown), sum(shown$q_dealt < 0.05), sum(shown$q < 0.05)))
+print(shown[order(shown$p), c("gene", "tumours", "centre", "size", "ball", "window", "q_dealt", "p", "q")],
   row.names = FALSE, digits = 2)
 
 # --- FBXW7, whose hotspots are far apart in the sequence --------------------
@@ -117,16 +126,24 @@ print(top, row.names = FALSE, digits = 2)
 busiest <- head(top, 3)
 message(sprintf("the three busiest span %d residues of sequence, hold %d of the %d tumours, and all lie within %.1f A of the degron",
   diff(range(busiest$protein_pos)), sum(busiest$tumours), sum(sites$tumours), max(busiest$to_degron)))
+propeller <- r[r$chain == "B" & !is.na(r$protein_pos), ]
+reach <- apply(outer(propeller$x, degron$x, "-")^2 + outer(propeller$y, degron$y, "-")^2 +
+  outer(propeller$z, degron$z, "-")^2, 1, min) < 100
+message(sprintf("%d of FBXW7's %d residues lie within 10 A of it: three taken at random all would with p = %.1g",
+  sum(reach), length(reach), choose(sum(reach), 3) / choose(length(reach), 3)))
 
 # --- the figure -------------------------------------------------------------
 small <- theme_minimal(base_size = 9) + theme(panel.grid.minor = element_blank())
 sweep <- ggplot(shown, aes(window, ball)) +
   geom_abline(colour = "grey65", linewidth = 0.3) +
   geom_point(aes(size = tumours, fill = q < 0.05), shape = 21, colour = "grey25", stroke = 0.3) +
-  ggrepel::geom_text_repel(aes(label = gene), size = 2.5, seed = 1, max.overlaps = 20,
-    segment.colour = "grey70", segment.size = 0.2) +
+  ggrepel::geom_text_repel(aes(label = gene), size = 2.4, seed = 1, max.overlaps = Inf,
+    box.padding = 0.3, max.time = 3, max.iter = 1e5, min.segment.length = 0,
+    segment.colour = "grey60", segment.size = 0.2) +
   scale_fill_manual(values = c(`TRUE` = "#c0143c", `FALSE` = "white"),
-    labels = c(`TRUE` = "tighter than chance\n(q < 0.05)", `FALSE` = "not"), name = NULL) +
+    labels = c(`TRUE` = "yes (q < 0.05)", `FALSE` = "no"), breaks = c("TRUE", "FALSE"),
+    name = "tighter than the\nsequence explains",
+    guide = guide_legend(override.aes = list(size = 3))) +
   scale_size_area(max_size = 5, name = "tumours") +
   scale_x_continuous(limits = c(0, 1)) + scale_y_continuous(limits = c(0, 1)) +
   labs(x = "share within one window of the sequence",
@@ -135,8 +152,8 @@ sweep <- ggplot(shown, aes(window, ball)) +
 along <- ggplot(sites, aes(protein_pos, tumours)) +
   geom_segment(aes(xend = protein_pos, yend = 0, colour = to_degron < 10), linewidth = 0.5) +
   geom_point(aes(colour = to_degron < 10), size = 1.1) +
-  ggrepel::geom_text_repel(aes(label = paste0("R", protein_pos)), data = top[top$tumours >= 25, ],
-    size = 2.5, seed = 1, nudge_y = 12, min.segment.length = Inf) +
+  geom_text(aes(label = paste0("R", protein_pos)), data = busiest, size = 2.5, angle = 90, hjust = 0, nudge_y = 3) +
+  scale_y_continuous(limits = c(0, 78), breaks = c(0, 20, 40, 60)) +
   scale_colour_manual(values = c(`TRUE` = "#c0143c", `FALSE` = "grey70"), guide = "none") +
   labs(x = "FBXW7 residue (the modelled part of 2OVR)", y = "tumours") + small
 pieces <- function(d) {

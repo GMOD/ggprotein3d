@@ -26,8 +26,8 @@ x <- matrix(match(letters_at, charToRaw(AA), nomatch = 21L), nrow(letters_at)) #
 x <- x[, colMeans(x == 21L) < 0.2]
 x <- x[, !duplicated(t(x))]
 found <- ncol(x)
-# the weights take time as the square of the number of sequences, and 8,000
-# of the 30,000 give the same pairs
+# the weights take time as the square of the number of sequences, so 8,000 of
+# the 30,000 are used; another 8,000 moves a pair or two in or out of the top
 set.seed(1)
 x <- x[, sort(sample(found, min(found, 8000)))]
 len <- nrow(x)
@@ -80,6 +80,11 @@ message(sprintf("%d sequences, %d used; top %d pairs: %d within 10 A, %d within 
   found, ncol(x), nrow(top), sum(top$apart < 10), sum(top$apart < 8),
   100 * mean(pairs$apart < 10), 100 * mean(pairs$apart < 8)))
 print(table(top$kind))
+# every way to pair the six cysteines, not only the three that are bonded
+cysteines <- c(5, 14, 30, 38, 51, 55)
+pairs$rank <- seq_len(nrow(pairs))
+print(pairs[pairs$a %in% cysteines & pairs$b %in% cysteines, c("a", "b", "rank", "apart")],
+  row.names = FALSE, digits = 2)
 
 # --- the figure -------------------------------------------------------------
 kinds <- setNames(c("#e6a100", "#1b7f79", "#c0143c"), c("disulfide", "within 10 \u00c5", "farther"))

@@ -1,6 +1,7 @@
 # Draws docs/showcase.md's PTEN figure: two mutation scans, one of how much
-# protein a variant leaves and one of how well it works, and the activity the
-# first does not explain, which falls on the active site. Needs patchwork.
+# protein a variant leaves and one of how well it works. The catalytic loops
+# lose activity and keep their protein, so the activity that abundance does
+# not explain is lowest around the active site. Needs patchwork.
 #   Rscript tools/showcase-pten.R <out dir>
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
@@ -45,6 +46,27 @@ for (by in c("unexplained", "score_activity", "score_abundance")) {
     by, sum(top & in_loops), fisher.test(table(top, in_loops))$p.value,
     median(per_residue$to_c124[top]), median(per_residue$to_c124[!top])))
 }
+
+message(sprintf("abundance explains %.0f%% of the variance in activity",
+  100 * (1 - sum(both$unexplained^2) / sum((both$score_activity - mean(both$score_activity))^2))))
+# over every residue rather than the lowest 20: the chance that a loop
+# residue scores below one outside the loops, 0.5 for a score that cannot tell
+below <- function(x, inside) (mean(rank(-x)[inside]) - (sum(inside) + 1) / 2) / sum(!inside)
+for (by in c("unexplained", "score_activity", "score_abundance")) {
+  message(sprintf("a loop residue is lower by %-15s with probability %.2f (Wilcoxon p = %.1g)", by,
+    below(per_residue[[by]], in_loops),
+    wilcox.test(per_residue[[by]][in_loops], per_residue[[by]][!in_loops])$p.value))
+}
+set.seed(1)
+gain <- replicate(4000, {
+  i <- sample(nrow(per_residue), replace = TRUE)
+  below(per_residue$unexplained[i], in_loops[i]) - below(per_residue$score_activity[i], in_loops[i])
+})
+message(sprintf("the residual's gain over activity alone: 95%% interval %.2f to %.2f",
+  quantile(gain, 0.025), quantile(gain, 0.975)))
+lowest <- rank(per_residue$unexplained, ties.method = "first") <= 20
+message("the 20 lowest outside the loops, and their distance from C124: ",
+  paste(sprintf("%d (%.0f A)", per_residue$residue, per_residue$to_c124)[lowest & !in_loops], collapse = ", "))
 
 # --- the figure: one scale for the variants, the residues and the structure -
 unexplained_scale <- function(aesthetics, ...) {

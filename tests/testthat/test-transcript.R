@@ -151,3 +151,20 @@ test_that("a CDS table with GFF3's dot for a phase maps", {
   cds <- data.frame(chrom = "c", start = 1, end = 6, strand = "+", phase = ".")
   expect_equal(max(transcript_map(cds)$codons$protein_pos), 2)
 })
+
+test_that("coding_exons gives each coding exon's residues, a split codon in both", {
+  e <- coding_exons(tp53_tx())
+  expect_equal(nrow(e), 10)
+  expect_equal(e$exon, 1:10)
+  expect_true(all(diff(e$start) < 0)) # minus strand, so transcription runs down
+  expect_equal(range(e$protein_start, e$protein_end), c(1, 394)) # the stop codon is 394
+  # each exon starts on the residue after the last, or shares a split codon
+  expect_true(all(e$protein_start[-1] - e$protein_end[-10] %in% 0:1))
+
+  # exon 1 holds codon 1 and a base of codon 2, exon 2 the other two
+  plus <- coding_exons(transcript_map(data.frame(chrom = "c", start = c(1, 8), end = c(4, 12), strand = "+")))
+  expect_equal(plus$start, c(1, 8))
+  expect_equal(plus$end, c(4, 12))
+  expect_equal(plus$protein_start, c(1, 2))
+  expect_equal(plus$protein_end, c(2, 3))
+})

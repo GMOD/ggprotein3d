@@ -40,7 +40,7 @@ from this file and note the change in NEWS.md.
 - **PyMOL figures drawn with the old fog.** `pymol_save()` now takes the plot's
   own fog, 0.55 by default, where it drew 0.35, and the PyMOL figures in
   `man/figures/` predate that. Redraw them with `tools/gallery.R`,
-  `tools/demo-gapdh.R`, `tools/demo-met.R` and `tools/specs.R`.
+  `tools/demo-met.R` and `tools/specs.R`.
 - **A plot whose backbone draws no residues.** `pymol_script()` warns about
   `min()` and `max()` of nothing and writes a `set_view` of `NaN` and `Inf`.
   It should stop and say that the backbone's data is empty.

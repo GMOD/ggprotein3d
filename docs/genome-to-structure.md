@@ -1,170 +1,138 @@
-# From genome to structure: the exon that holds GAPDH together
+# From genome to structure: the exon PKM swaps
 
-GAPDH works as a tetramer. This walkthrough follows its gene from chr12 to the
-1U8F crystal structure and asks which exons encode the parts of each subunit
-that touch the others. Each step uses a different tool:
+Pyruvate kinase M comes in two forms, and a cell makes one or the other by
+splicing in exon 9 (M1) or exon 10 (M2). The two exons are the same length and
+encode the same stretch of the protein, so the forms differ there and nowhere
+else. They behave differently: M1 is always active, and M2 is activated by
+fructose 1,6-bisphosphate ([Morgan et al.
+2013](https://doi.org/10.1073/pnas.1217157110)). This walkthrough goes from the
+exons on chr15 to the residues they encode, and asks where those lie on the
+enzyme. Each step uses a different tool:
 
-- [ggjbrowse](https://github.com/GMOD/ggjbrowse) reads the genome: the GENCODE
-  gene models, the phyloP bigWig and the hg38 sequence, through JBrowse's own
-  data engine
-- g2p_mapper (`transcript_map()`) gives every codon of the MANE transcript its
-  three genome positions, so each residue knows the exon that encodes it, and
-  the transcript translates from the genome itself (`translate_transcript()`)
-- p2s_mapper (`map_protein()`) finds that protein in PDB 1U8F's four chains and
-  numbers each residue as the crystal does
+- [ggjbrowse](https://github.com/GMOD/ggjbrowse) reads the genome: the hg38
+  sequence and GTEx's RNA-seq coverage, through JBrowse's own data engine
+- g2p_mapper (`transcript_map()`) gives every codon its three genome positions,
+  so each exon knows its residues (`coding_exons()`)
+- p2s_mapper (`map_protein()`) finds the protein in PDB 3SRD's four chains
 
-The whole script is [tools/demo-gapdh.R](../tools/demo-gapdh.R). It runs on
-data installed with ggjbrowse, apart from 1U8F, which it fetches from RCSB.
+The whole script is [tools/demo-pkm.R](../tools/demo-pkm.R). It reads its data
+from UCSC and RCSB.
 
-<p align="center"><img src="../man/figures/gapdh-linked.webp" width="80%" alt="A linked figure in five lettered panels: A, GAPDH-201's gene model on chr12 with its eight coding exons numbered, exon 7 orange and the rest blue; B, phyloP across it, high over every coding exon; C, ribbons joining each coding exon's genome span to the residues it encodes, exon 7's orange ribbon covering residues 176 to 313; D, lanes along chain P marking the exon that encodes each residue and the residues that touch chains O, Q and R, most of them in the orange stretch, with the S-loop tip beside chain Q's NAD; E, the GAPDH tetramer with chain P blue and orange, chains O, Q and R green, lavender and pink, NAD as dark spheres and chain P's S-loop tip as orange spheres against chain Q's NAD"></p>
+<p align="center"><img src="../man/figures/pkm-linked.webp" width="80%" alt="A linked figure in six lettered panels: A, PKM's exons 8 to 11 on chr15, exon 9 purple and exon 10 orange; B, RNA-seq coverage in skeletal muscle, high over exons 8, 9 and 11 and almost none over exon 10; C, the same in cultured fibroblasts, with exon 10 covered and exon 9 almost bare; D, 54 GTEx tissues placed by exon 9's share of the two, fibroblasts and lung low, heart in between, brain cortex and muscle high; E, lanes along the protein marking where M1 and M2 differ and which residues touch chain B, chain C and the activator, the shaded exon 10 stretch holding all the differences and most of chain B's contacts; F, the PKM2 tetramer with chain A blue and its exon 10 stretch orange against green chain B, chains C and D pale blue and pink, K433 an orange sphere beside the dark activator"></p>
 
-One pair of colours runs through the figure: orange for exon 7 and the residues
-it encodes, blue for the other seven coding exons. On the structure, chain P
-carries that pair and chains O, Q and R each have their own colour, which
-panel D's contact lanes reuse.
+Orange is exon 10 and the residues it encodes, in every panel.
 
-## 1. Read the genome with ggjbrowse
+## 1. The two transcripts
+
+`transcript_map()` takes a transcript's CDS parts. UCSC's RefSeq table has both:
+
+```r
+library(ggprotein3d)
+refseq <- jsonlite::fromJSON(paste0("https://api.genome.ucsc.edu/getData/track?genome=hg38;",
+  "track=ncbiRefSeqCurated;chrom=chr15;start=72195000;end=72235000"))$ncbiRefSeqCurated
+ends <- function(x) as.integer(strsplit(x, ",")[[1]])
+transcript <- function(name) {
+  t <- refseq[startsWith(refseq$name, name), ]
+  start <- pmax(ends(t$exonStarts) + 1, t$cdsStart + 1)
+  end <- pmin(ends(t$exonEnds), t$cdsEnd)
+  coding <- start <= end
+  transcript_map(data.frame(chrom = "chr15", start = start[coding], end = end[coding], strand = t$strand))
+}
+tx1 <- transcript("NM_182470")  # M1
+tx2 <- transcript("NM_002654")  # M2
+```
+
+`coding_exons()` gives the residues each exon encodes. One exon in each
+transcript is missing from the other, and both encode residues 381-436:
+
+```r
+exons1 <- coding_exons(tx1)
+exons2 <- coding_exons(tx2)
+exons1[!exons1$start %in% exons2$start, ]
+#>   exon chrom    start      end strand protein_start protein_end
+#> 8    8 chr15 72203022 72203188      -           381         436
+exons2[!exons2$start %in% exons1$start, ]
+#>   exon chrom    start      end strand protein_start protein_end
+#> 8    8 chr15 72202454 72202620      -           381         436
+```
+
+It counts from the first coding exon. PKM's exon 1 is untranslated, so row 8
+is the exon the literature calls 9 in M1 and 10 in M2.
+
+## 2. Which exon a tissue uses
 
 ```r
 library(ggjbrowse)
-e <- function(f) system.file("extdata", f, package = "ggjbrowse")
-region <- "chr12:6,534,201-6,538,700"
-
-genes <- jbrowse_features(e("gapdh_gencode.gff3.gz"), region)
-conservation <- jbrowse_wiggle(e("gapdh_phylop100way.bw"), region, width = 4500)  # a bin per base
-dna <- jbrowse_sequence(e("gapdh_hg38.fa.gz"), region)
+muscle <- jbrowse_wiggle(paste0("https://hgdownload.soe.ucsc.edu/gbdb/hg38/gtex/cov/",
+  "GTEX-NFK9-0626-SM-2HMIV.Muscle_Skeletal.RNAseq.bw"), "chr15:72200154-72206988", width = 1600)
+ggplot(muscle) + geom_jbrowse_wiggle()
 ```
 
-## 2. Codons and exons, by g2p_mapper
+Skeletal muscle covers exon 9 and almost none of exon 10; cultured fibroblasts
+do the reverse (panels B and C). The script measures both exons in all 54 of
+GTEx's coverage tracks. Exon 9's share runs from 4% in the esophagus lining to
+96% in muscle and 97% in the substantia nigra, with many tissues in between
+(panel D). Each track is one donor's sample, and a tissue is a mixture of
+cells, so a share in the middle need not mean that any one cell makes both.
 
-`transcript_map()` reads the MANE Select transcript's CDS parts from the
-GFF3, phase included, by its id:
+## 3. Where the two proteins differ
+
+`translate_transcript()` reads each protein off the genome:
 
 ```r
-tx <- transcript_map(e("gapdh_gencode.gff3.gz"), "ENST00000229239")
-tx
-#> <transcript_map> chr12 +, 336 codons, 6,534,833-6,538,170
+dna <- jbrowse_sequence("https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.2bit",
+  "chr15:72,199,001-72,219,200")
+m1 <- sub("\\*$", "", translate_transcript(tx1, dna, start = 72199001))
+m2 <- sub("\\*$", "", translate_transcript(tx2, dna, start = 72199001))
+a <- strsplit(m1, "")[[1]]
+b <- strsplit(m2, "")[[1]]
+differ <- which(a != b)
+paste0(b[differ], differ, a[differ])
+#>  [1] "I389M" "Y390F" "L392R" "Q393K" "R399V" "L401A" "A402S" "P403S" "I404H"
+#> [10] "T405S" "S406T" "P408L" "T409M" "T412M" "V414M" "A416S" "F421Y" "C424L"
+#> [19] "S425A" "G426A" "I428L" "K433E"
 ```
 
-`tx$codons` has a row per coding base: its protein position, its place in the
-codon, and its genome position. `translate_transcript()` reads those bases off
-the genome and translates them. The result matches UniProt P04406 letter for
-letter:
+## 4. The stretch on the structure
 
 ```r
-start <- conservation$regions$start  # the region's 0-based start
-protein <- sub("\\*$", "", translate_transcript(tx, dna, start = start + 1))
-```
-
-The same rows give each residue its exon. A codon split across a junction goes
-to the exon that holds its first base:
-
-```r
-cds <- read_cds(e("gapdh_gencode.gff3.gz"), "ENST00000229239")
-first <- tx$codons[tx$codons$codon_base == 1 & tx$codons$protein_pos <= nchar(protein), ]
-residues <- data.frame(protein_pos = first$protein_pos, exon = findInterval(first$pos, cds$start))
-aggregate(protein_pos ~ exon, residues, range)
-#>   exon protein_pos.1 protein_pos.2
-#> 1    1             1            10
-#> 2    2            11            43
-#> 3    3            44            79
-#> 4    4            80           109
-#> 5    5           110           148
-#> 6    6           149           175
-#> 7    7           176           313
-#> 8    8           314           335
-```
-
-Exon 7 is GAPDH's largest coding exon, 413 bases, and encodes residues 176-313,
-most of the catalytic domain. Exons 1-5 encode the NAD-binding domain, exon 6
-the stretch with the catalytic C152, and exon 8 the C-terminal helix that packs
-back against the NAD.
-
-## 3. The structure, by p2s_mapper
-
-```r
-gapdh <- pdb_structure("1U8F")
-m <- map_protein(gapdh, protein)
+pkm2 <- pdb_structure("3SRD")  # human M2 with fructose 1,6-bisphosphate
+m <- map_protein(pkm2, m2)
 m
-#> <protein_mapping> entity 1 (chains O,P,Q,R): 100% identity over 335 of 335 structure residues
-protein_to_residue(m, c(1, 2, 3, 152), chain = "P")
-#>   protein_pos chain residue ins_code label_seq_id
-#> 1           1     P      NA     <NA>            1
-#> 2           2     P      NA     <NA>            2
-#> 3           3     P       3                     3
-#> 4         152     P     152                   152
+#> <protein_mapping> entity 1 (chains A,B,C,D): 100% identity over 531 of 551 structure residues
+#>   protein residues 1-531 of 531
 ```
 
-The crystal doesn't resolve M1 or G2, so those positions map to no residue.
-`protein_pos` joins the per-residue table to the structure. The script colours
-chain P by exon and gives each other chain its own colour:
+`protein_pos` in the plot's data joins the exon to the structure:
 
 ```r
-residues$part <- ifelse(residues$exon == 7, "exon 7", "exons 1-6, 8")
 by_part <- function(d) {
-  d <- merge(d, residues, all.x = TRUE)
-  d$colour_by <- ifelse(d$chain == "P", d$part, paste("chain", d$chain))
+  d <- d[d$polymer, ]
+  d$part <- ifelse(d$chain == "A" & d$protein_pos %in% 381:436, "exon 10", d$chain)
   d
 }
-structure_plot <- ggprotein(m, view = protein_view(turn = 60, tilt = -60)) +
-  geom_backbone(aes(colour = colour_by), data = by_part) +
-  scale_colour_manual(values = c("exons 1-6, 8" = "#3466a8", "exon 7" = "#e8702a",
-    "chain O" = "#7cbf8a", "chain Q" = "#ad94d6", "chain R" = "#e996b8"), name = NULL) +
-  geom_residue(data = ~ subset(.x, residue_name == "NAD"), fill = "grey15", size = 3) +
-  geom_residue(data = data.frame(chain = "P", residue = 188:191), fill = "#e8702a", size = 3.2)
+structure_plot <- ggprotein(m) +
+  geom_backbone(aes(colour = part), data = by_part) +
+  scale_colour_manual(values = c(A = "#3466a8", B = "#7cbf8a", C = "#a9cbe8", D = "#e3b7cb",
+    "exon 10" = "#e8702a"), name = NULL) +
+  geom_residue(data = ~ subset(.x, residue_name == "FBP"), fill = "grey15", size = 2.6) +
+  geom_residue(data = data.frame(chain = "A", residue = 433), fill = "#e8702a", size = 3)
 
-pymol_save(structure_plot, "gapdh.png")
+pymol_save(structure_plot, "pkm.png")
 ```
 
-<p align="center"><img src="../man/figures/gapdh-pymol.webp" width="70%" alt="The tetramer ray-traced by PyMOL: chain P blue with its exon-7 domain orange, chains O, Q and R green, lavender and pink, the three NAD as dark spheres and chain P's S-loop tip as orange spheres reaching chain Q's NAD"></p>
+<p align="center"><img src="../man/figures/pkm-pymol.webp" width="70%" alt="The PKM2 tetramer ray-traced by PyMOL: chain A blue with its exon 10 stretch orange, two of its helices against green chain B, chains C and D pale blue and pink, the activator in dark ball and stick and K433 an orange sphere beside it"></p>
 
-## 4. What exon 7 holds
+The swapped stretch lies where the tetramer's two halves meet. Chain A has 30
+residues with an atom within 4.5 Å of chain B, and 22 of them are in the 56
+exon 10 encodes; a stretch of that length holds three on average. At 12 of the
+22, M1 has a different residue. Chain A's other neighbour, chain C, it touches
+mostly elsewhere: 9 of 62.
 
-The residue table has each residue's coordinates beside its exon, so the
-contacts between chains take a few lines. A residue of chain P touches another
-chain when its CA lies within 8 Å of one of that chain's:
+One of the differences is at the activator. Of the 17 residues within 4 Å of
+fructose 1,6-bisphosphate, only K433 changes, to a glutamate in M1, so M1 has a
+negative charge where M2 has a positive one beside the activator's phosphates.
 
-```r
-r <- structure_residues(gapdh, m)
-p <- r[r$chain == "P" & r$polymer, ]
-near <- function(a, b, cutoff) {
-  d <- sqrt(outer(a$x, b$x, "-")^2 + outer(a$y, b$y, "-")^2 + outer(a$z, b$z, "-")^2)
-  apply(d, 1, min) < cutoff
-}
-others <- r[r$chain != "P" & r$polymer, ]
-interface <- p$protein_pos[near(p, others, 8)]
-length(interface)
-#> [1] 63
-table(residues$exon[residues$protein_pos %in% interface] == 7)
-#> FALSE  TRUE
-#>    14    49
-```
-
-Exon 7 encodes 138 of the 335 residues, 41% of the chain, but 49 of the 63
-that touch another subunit. Most of chain P's contacts with chain O, and the
-S-loop's with chain Q, come from exon 7. The S-loop's tip comes closest to
-chain Q's NAD:
-
-```r
-nad_q <- r[r$chain == "Q" & r$residue_name == "NAD", ]
-p$protein_pos[near(p, nad_q, 12)]
-#> [1] 188 189 190 191
-```
-
-Residues 188-191 (VDGP) come within 4.5 Å of the ribose and phosphate of the
-adenosine half of the NAD that chain Q binds, and chain Q's S-loop does the
-same for chain P's. Each subunit's
-cofactor site is completed by a neighbour, and the stretch that reaches across
-is encoded by exon 7.
-
-Conservation alone wouldn't point to exon 7. phyloP is high over all eight
-coding exons (panel B), and exon 7's median per base, 5.3, sits within the
-5.0-7.0 of exons 2-8.
-
-## 5. The ribbons
-
-The ribbons between the genome and the protein come from the codon table too:
-each CDS part's genome span, joined to the lowest and highest protein position
-among its codons. The protein axis is drawn across the same width as the
-genome, so patchwork can stack the gene model, the tracks, the ribbons, the
-per-residue lanes and the structure in one figure, lettered A to E.
+The structure shows where the two forms differ, at the contact between the
+halves and at the activator's site. It does not show which of the 22 changes
+frees M1 from the activator.

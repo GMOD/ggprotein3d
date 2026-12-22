@@ -49,6 +49,11 @@ path <- data.frame(moved = step / sqrt(n),
 best <- which.min(path$rmsd)
 message(sprintf("overlap %.2f; RMSD to closed %.2f A at the start, %.2f A after an RMS move of %.1f A",
   abs(overlap[1]), path$rmsd[1], path$rmsd[best], path$moved[best]))
+# whether the answer hangs on the 15 A cutoff
+for (cutoff in c(10, 20)) {
+  soft <- eigen(hessian(from, cutoff), symmetric = TRUE)$vectors[, 3 * n - 6]
+  message(sprintf("with springs to %d A: overlap %.2f", cutoff, abs(sum(soft * as.vector(t(seen)))) / sqrt(sum(seen^2))))
+}
 # what a direction of no meaning reaches, for scale
 set.seed(1)
 chance <- replicate(2000, {
@@ -100,6 +105,10 @@ overlap_panel <- ggplot(data.frame(mode = 1:10, overlap = abs(overlap)), aes(mod
 each <- data.frame(residue = seq_len(n), seen = sqrt(rowSums(seen^2)),
   mode = step[best] * sqrt(rowSums(mode1^2)))
 message("per-residue correlation: ", round(cor(each$seen, each$mode), 2))
+for (d in names(colours)) {
+  message(sprintf("%s: the crystals move it %.1f A on average, mode 1 %.1f A", d,
+    mean(each$seen[domain(each$residue) == d]), mean(each$mode[domain(each$residue) == d])))
+}
 residue_panel <- ggplot(each, aes(residue)) +
   annotate("rect", xmin = c(30, 122), xmax = c(59, 159), ymin = -Inf, ymax = Inf,
     fill = colours[c("NMP-binding", "LID")], alpha = 0.15) +

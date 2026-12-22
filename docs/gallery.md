@@ -4,13 +4,13 @@ Each figure carries a finding you can check in the figure, from public data:
 UCSC's ClinVar track, RCSB, UniProt and AlphaFold DB. Where a figure has two
 images, the left is the plot as ggplot2 draws it and the right is the same
 plot ray-traced by `pymol_save()`. The code for all of them is
-[tools/gallery.R](../tools/gallery.R), apart from the GAPDH and MET figures,
+[tools/gallery.R](../tools/gallery.R), apart from the PKM and MET figures,
 which have their own scripts.
 
 [showcase.md](showcase.md) has the figures whose finding is a calculation over
-the coordinates, run in R: a mode of motion, coevolving contacts, an active
-site from two mutation scans, every KRAS structure at once, and tumour
-mutations that gather on the fold.
+the coordinates, run in R: a mode of motion, coevolving contacts, two mutation
+scans of one enzyme, every KRAS structure at once, and tumour hotspots around a
+binding site.
 
 ## ClinVar's TP53 variants in one panel per significance
 
@@ -178,27 +178,25 @@ lacks; APP751's own model folds it as the complex does (0.41 Å over 53 Cα, by
 <td width="50%"><img src="../man/figures/gallery/kunitz-pymol.webp" alt="The same plot ray-traced by PyMOL: the orange Kunitz domain's red contact residues against the tan protease, APP's E1 above and E2's long helices below in pale blue"></td></tr>
 </table>
 
-## The exon that holds GAPDH together, with ggjbrowse
+## The exon PKM swaps, with ggjbrowse
 
 [ggjbrowse](https://github.com/GMOD/ggjbrowse) reads genome tracks as JBrowse
-draws them. This example combines it with both mappers to ask what one exon
-adds to how GAPDH assembles. g2p_mapper's codons give each residue the exon
-that encodes it, and translate the transcript from the genome, matching UniProt
-letter for letter. p2s_mapper places the residues on 1U8F, the GAPDH tetramer.
-The walkthrough is in [genome-to-structure.md](genome-to-structure.md).
+draws them. This example combines it with both mappers to follow a splicing
+choice onto the enzyme it changes. `coding_exons()` gives the residues exons 9
+and 10 encode, and `map_protein()` places them on 3SRD, the PKM2 tetramer. The
+walkthrough is in [genome-to-structure.md](genome-to-structure.md).
 
 <table>
 <tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
-<tr><td><img src="../man/figures/gapdh-linked.webp" alt="A linked figure in five lettered panels: A, GAPDH-201's gene model on chr12 with its eight coding exons numbered, exon 7 orange and the rest blue; B, phyloP across it, high over every coding exon; C, ribbons joining each coding exon's genome span to the residues it encodes, exon 7's orange ribbon covering residues 176 to 313; D, lanes along chain P marking the exon that encodes each residue and the residues that touch chains O, Q and R, most of them in the orange stretch, with the S-loop tip beside chain Q's NAD; E, the GAPDH tetramer with chain P blue and orange, chains O, Q and R green, lavender and pink, NAD as dark spheres and chain P's S-loop tip as orange spheres against chain Q's NAD"></td>
-<td><img src="../man/figures/gapdh-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain P blue with its exon-7 domain orange, chains O, Q and R green, lavender and pink, the NAD as dark spheres and chain P's S-loop tip as orange spheres reaching chain Q's NAD, labelled as in the ggplot2 panel"></td></tr>
-<tr><td colspan="2">GAPDH works as a tetramer. Exon 7, its largest coding exon at 413 bases,
-encodes residues 176-313, most of the catalytic domain (orange). It encodes
-41% of the chain but 49 of the 63 residues where chain P comes within 8 Å of
-another chain (panel D). Among them is the S-loop, whose tip, residues 188-191,
-reaches across to the NAD bound by chain Q: each subunit's cofactor site is
-finished by a neighbour, and exon 7 encodes that reach. Conservation (B)
-doesn't single out exon 7; its median phyloP is no higher than the other
-coding exons'.</td></tr>
+<tr><td><img src="../man/figures/pkm-linked.webp" alt="A linked figure in six lettered panels: A, PKM's exons 8 to 11 on chr15, exon 9 purple and exon 10 orange; B, RNA-seq coverage in skeletal muscle, high over exons 8, 9 and 11 and almost none over exon 10; C, the same in cultured fibroblasts, with exon 10 covered and exon 9 almost bare; D, 54 GTEx tissues placed by exon 9's share of the two, fibroblasts and lung low, heart in between, brain cortex and muscle high; E, lanes along the protein marking where M1 and M2 differ and which residues touch chain B, chain C and the activator, the shaded exon 10 stretch holding all the differences and most of chain B's contacts; F, the PKM2 tetramer with chain A blue and its exon 10 stretch orange against green chain B, chains C and D pale blue and pink, K433 an orange sphere beside the dark activator"></td>
+<td><img src="../man/figures/pkm-pymol.webp" alt="The structure panel ray-traced by PyMOL: chain A blue with its exon 10 stretch orange, two of its helices against green chain B, chains C and D pale blue and pink, the activator in dark ball and stick and K433 an orange sphere beside it"></td></tr>
+<tr><td colspan="2">Pyruvate kinase M1 is always active, and M2 is activated by fructose
+1,6-bisphosphate. The two differ only in the 56 residues exon 9 or exon 10
+encodes. Skeletal muscle uses exon 9 and cultured fibroblasts exon 10 (B, C).
+On the tetramer the stretch holds 22 of the 30 residues where chain A touches
+chain B, 12 of them different in M1, and K433, the one residue touching the
+activator that M1 changes (E, F). The figure shows where the forms differ, not
+which difference frees M1 from the activator.</td></tr>
 </table>
 
 ## An exon skipped, from reads to structure

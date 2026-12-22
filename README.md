@@ -22,12 +22,12 @@ Each title links to the figure's finding and code, in
 
 <table>
 <tr>
-<td width="50%"><a href="docs/showcase.md#how-adenylate-kinase-closes-from-one-crystal"><img src="man/figures/showcase/mode-anim.webp" alt="Adenylate kinase closing and opening again along the softest mode of a spring network built from its open crystal: the orange LID and blue NMP-binding domains swing in toward the core and out again, over thin lines showing where the closed crystal holds them, while a point on the curve beside it slides from 7.1 to 4.3 angstroms and back"></a><br>How adenylate kinase closes, from one crystal</td>
+<td width="50%"><a href="docs/showcase.md#open-adenylate-kinase-bends-most-easily-toward-closed"><img src="man/figures/showcase/mode-anim.webp" alt="Adenylate kinase closing and opening again along the softest mode of a spring network built from its open crystal: the orange LID and blue NMP-binding domains swing in toward the core and out again, over thin lines showing where the closed crystal holds them, while a point on the curve beside it slides from 7.1 to 4.3 angstroms and back"></a><br>Open adenylate kinase bends most easily toward closed</td>
 <td width="50%"><a href="docs/gallery.md#pathogenic-tp53-variants-are-buried-benign-ones-on-the-surface"><img src="man/figures/gallery/clinvar-ggplot.webp" alt="1TUP drawn by ggplot2: p53 chains A, B and C in pale green, grey and lavender on an orange DNA duplex, chain B covered in red spheres for pathogenic missense variants and blue for benign ones; beside it, a box plot of each site's Cα neighbours within 10 Å, the pathogenic sites higher than the benign"></a><br>Pathogenic TP53 variants are buried, benign ones on the surface</td>
 </tr>
 <tr>
 <td width="50%"><a href="docs/gallery.md#what-moves-when-kras-switches-on"><img src="man/figures/gallery/switch-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey, its two switch loops red where the GTP state has moved and their GDP-state positions in blue beside them, yellow spheres on G12, G13 and Q61, Q61 on the red switch II"></a><br>What moves when KRAS switches on</td>
-<td width="50%"><a href="docs/genome-to-structure.md"><img src="man/figures/gapdh-linked.webp" alt="A linked figure in five lettered panels: A, GAPDH-201's gene model on chr12 with its eight coding exons numbered, exon 7 orange and the rest blue; B, phyloP across it, high over every coding exon; C, ribbons joining each coding exon's genome span to the residues it encodes, exon 7's orange ribbon covering residues 176 to 313; D, lanes along chain P marking the exon that encodes each residue and the residues that touch chains O, Q and R, most of them in the orange stretch, with the S-loop tip beside chain Q's NAD; E, the GAPDH tetramer with chain P blue and orange, chains O, Q and R green, lavender and pink, NAD as dark spheres and chain P's S-loop tip as orange spheres against chain Q's NAD"></a><br>The exon that holds GAPDH together, from genome to tetramer</td>
+<td width="50%"><a href="docs/genome-to-structure.md"><img src="man/figures/pkm-linked.webp" alt="A linked figure in six lettered panels: A, PKM's exons 8 to 11 on chr15, exon 9 purple and exon 10 orange; B, RNA-seq coverage in skeletal muscle, high over exons 8, 9 and 11 and almost none over exon 10; C, the same in cultured fibroblasts, with exon 10 covered and exon 9 almost bare; D, 54 GTEx tissues placed by exon 9's share of the two, fibroblasts and lung low, heart in between, brain cortex and muscle high; E, lanes along the protein marking where M1 and M2 differ and which residues touch chain B, chain C and the activator, the shaded exon 10 stretch holding all the differences and most of chain B's contacts; F, the PKM2 tetramer with chain A blue and its exon 10 stretch orange against green chain B, chains C and D pale blue and pink, K433 an orange sphere beside the dark activator"></a><br>The exon PKM swaps, from RNA to tetramer</td>
 </tr>
 </table>
 
@@ -62,11 +62,8 @@ protein3d(p)               # Mol*, interactive
 
 - [docs/gallery.md](docs/gallery.md): every figure, with the finding it shows
   and its code
-- [docs/showcase.md](docs/showcase.md): five findings that are calculations
-  over coordinates, run in R and drawn as layers: a mode of motion from one
-  crystal, contacts from sequences alone, an active site from two mutation
-  scans, every KRAS structure in the PDB at once, and tumour mutations that
-  gather on the fold
+- [docs/showcase.md](docs/showcase.md): five calculations over coordinates,
+  run in R and drawn as layers, each with what it does not show
 - [docs/mapping.md](docs/mapping.md): genome positions to residues, residues
   to chains, and superposing one structure on another
 - [docs/rendering.md](docs/rendering.md): PyMOL and Mol\* images, and what
@@ -75,7 +72,7 @@ protein3d(p)               # Mol*, interactive
   hides surfaces as a ray tracer does and stays vector graphics, with its
   sources
 - [docs/genome-to-structure.md](docs/genome-to-structure.md): a walkthrough
-  with ggjbrowse, from GAPDH's gene to its tetramer
+  with ggjbrowse, from a splicing choice in PKM to the tetramer it changes
 
 ## Academic use
 

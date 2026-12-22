@@ -1,3 +1,8 @@
+# ggprotein3d (development version)
+
+- `coding_exons()` gives the residues each coding exon of a `transcript_map()`
+  encodes.
+
 # ggprotein3d 0.1.0
 
 First release.
