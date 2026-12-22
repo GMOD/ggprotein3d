@@ -490,6 +490,8 @@ residue_marks <- function(data, layer, built) {
 MAX_MARK_SIZE <- 3
 
 label_marks <- function(data, layer) {
+  # the plot leaves out a label whose nudge is missing
+  data <- data[!is.na(data$nudge_x) & !is.na(data$nudge_y), , drop = FALSE]
   if (!nrow(data)) return(list())
   text <- if (!is.null(data$label) && !all(is.na(data$label))) {
     ifelse(is.na(data$label), data$label_default, as.character(data$label))
@@ -500,7 +502,7 @@ label_marks <- function(data, layer) {
     on_structure(list(
       site = data$site[i], mark = "text",
       encoding = list(text = list(value = text[i]), color = list(value = hex(data$colour[i]))),
-      .offset = c(layer$geom_params$nudge_x %||% 0, layer$geom_params$nudge_y %||% 0),
+      .offset = c(data$nudge_x[i], data$nudge_y[i]),
       .depth = data$depth[i] %||% 0
     ), data$structure_index[i])
   })

@@ -22,11 +22,6 @@ from this file and note the change in NEWS.md.
   where PyMOL and Mol\* hide a sphere behind a nearer helix. The spheres
   would have to join the backbone's scene for `visible_order()` to sort them
   with its polygons.
-- **Cartoon proportions against PyMOL's.** In the gallery the ggplot2
-  strands are wider than PyMOL's beside them and the tubes thicker:
-  `ribbon_width` is 2.8 angstroms and `tube_radius` 0.3, against PyMOL's
-  `cartoon_rect_length` of 1.4 and `cartoon_loop_radius` of 0.2. Measure
-  PyMOL's strand across before changing the defaults.
 - **The size of a vector file.** A cartoon is tens of thousands of polygons,
   and the PDF of a domain of 200 residues is about half a megabyte.
   Neighbouring strips of one tube that are lit alike could be painted as one
@@ -37,9 +32,6 @@ from this file and note the change in NEWS.md.
 
 ## 3D renders
 
-- **A plot whose backbone draws no residues.** `pymol_script()` warns about
-  `min()` and `max()` of nothing and writes a `set_view` of `NaN` and `Inf`.
-  It should stop and say that the backbone's data is empty.
 - **Residue filters the plugin cannot express.** When a plot's backbones leave
   residues out, the plugin's spec gets a `residue` filter only where one stretch
   or one set of numbers fits every chain (`residue_filter()`); otherwise it

@@ -175,6 +175,14 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   page_to_model <- function(v) as.vector(v %*% meta$view$rotation)
   angstrom_per_px <- 2 * pymol_half(fit, width / height) / height
   mm_to_angstrom <- function(mm) mm / 25.4 * dpi * angstrom_per_px
+  # A mark's color, on the mark alone: `color` on a residue's CA would color
+  # its cartoon too. A ligand has no cartoon, and `ligand` of its atoms take
+  # the color. A stick is set over the whole residue, since a bond takes
+  # stick_color only where both its atoms have it
+  paint <- function(mark, sel, col, ligand = sel) {
+    c(sprintf("set %s_color, %s, %s and polymer", mark, col, sel),
+      sprintf("color %s, %s and not polymer", col, ligand))
+  }
   # marks: spheres, sticks and labels on their sites
   for (i in seq_along(spec$marks)) {
     m <- spec$marks[[i]]
@@ -194,7 +202,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
         ))), collapse = ", "), atom)
       )
     } else if (identical(m$mark, "stick")) {
-      lines <- c(lines, sprintf("show sticks, %s", sel), sprintf("color %s, %s and elem C", col, sel))
+      lines <- c(lines, sprintf("show sticks, %s", sel), paint("stick", sel, col, ligand = sprintf("%s and elem C", sel)))
     } else {
       # a residue as one sphere on its CA, as large on the image as the
       # plot draws it on its page; a ligand whole
@@ -202,7 +210,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
       size <- m$encoding$size$value %||% 1
       radius <- mm_to_angstrom(size * GeomResidue$default_aes$size * 0.55)
       lines <- c(lines,
-        sprintf("show spheres, %s", anchor), sprintf("color %s, %s", col, anchor),
+        sprintf("show spheres, %s", anchor), paint("sphere", anchor, col),
         sprintf("set sphere_scale, %.3g, %s and polymer", radius / CARBON_VDW, anchor),
         sprintf("set sphere_scale, %g, %s and not polymer", 0.45 * size, anchor)
       )
@@ -335,6 +343,10 @@ backbone_residues <- function(plot, built = ggplot2::ggplot_build(plot)) {
   })
   out <- do.call(rbind, out)
   if (is.null(out)) return(NULL)
+  if (!nrow(out)) {
+    stop("the plot's geom_backbone() draws no residues: its data is empty, or no residue has a colour",
+      call. = FALSE)
+  }
   out[!duplicated(residue_key(out), fromLast = TRUE), ]
 }
 

@@ -143,10 +143,10 @@ test_that("the least of a cartoon still draws", {
   pieces$alpha <- NA
   flat <- cartoon_polygons(pieces, 2, outline = NA)
   expect_gt(length(flat$len), 0)
-  expect_equal(max(abs(flat$y)), 1.5 * 1.4)
+  expect_equal(max(abs(flat$y)), 1.5 * 1)
   # a tube of no width, and a ribbon of none
   expect_silent(drawn(ggprotein(tup()) + geom_backbone(linewidth = 0)))
-  expect_silent(drawn(ggprotein(tup()) + geom_backbone(tube_radius = 0, ribbon_width = 0)))
+  expect_silent(drawn(ggprotein(tup()) + geom_backbone(tube_radius = 0, ribbon_width = 0, strand_width = 0)))
   # an image of one pixel
   expect_gt(length(cartoon_polygons(b, 1, sampling = 500)$len), 0)
 })

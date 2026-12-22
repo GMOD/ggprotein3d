@@ -36,8 +36,10 @@
 #'
 #' @inheritParams ggplot2::geom_path
 #' @param cartoon `FALSE` to draw helices and strands as tube too.
-#' @param ribbon_width Width of a helix's or strand's ribbon, in angstroms;
-#'   a strand's arrowhead is half as wide again.
+#' @param ribbon_width Width of a helix's ribbon, in angstroms.
+#' @param strand_width Width of a strand's ribbon, in angstroms; its arrowhead
+#'   is half as wide again. This, `ribbon_width` and `tube_radius` are by
+#'   default the sizes PyMOL draws.
 #' @param ribbon_thickness Thickness of a helix's or strand's ribbon, in
 #'   angstroms, whose side shows where it turns edge-on; 0 for a flat ribbon.
 #' @param tube_radius Radius of the tube, in angstroms, for a piece whose
@@ -68,7 +70,8 @@
 #'   width in mm, in place of `tube_radius`.
 #' @export
 geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
-                          ribbon_width = 2.8, ribbon_thickness = 0.5, tube_radius = 0.3,
+                          ribbon_width = 2.7, strand_width = 2,
+                          ribbon_thickness = 0.5, tube_radius = 0.2,
                           rungs = TRUE, shade = 0.5, smooth = 10,
                           outline = "grey15", outline_width = 0.2, crease_width = 0.1,
                           fog = 0.55, background = "white", taper = 0, sampling = 0.1,
@@ -78,7 +81,7 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
     stat = StatBackbone, geom = GeomBackbone, data = data, mapping = mapping,
     position = "identity", show.legend = NA, inherit.aes = inherit.aes,
     params = list(
-      cartoon = cartoon, ribbon_width = ribbon_width,
+      cartoon = cartoon, ribbon_width = ribbon_width, strand_width = strand_width,
       ribbon_thickness = ribbon_thickness, tube_radius = tube_radius, rungs = rungs,
       shade = shade, smooth = smooth, outline = outline %||% NA, outline_width = outline_width,
       crease_width = crease_width, fog = fog, background = background, taper = taper,
@@ -88,8 +91,8 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
 }
 
 # The arguments of geom_backbone() its drawing takes, and their defaults
-LOOK <- c("ribbon_width", "ribbon_thickness", "tube_radius", "shade", "smooth", "outline",
-  "outline_width", "crease_width", "fog", "background", "taper", "sampling")
+LOOK <- c("ribbon_width", "strand_width", "ribbon_thickness", "tube_radius", "shade", "smooth",
+  "outline", "outline_width", "crease_width", "fog", "background", "taper", "sampling")
 cartoon_look <- function(...) {
   utils::modifyList(as.list(formals(geom_backbone))[LOOK], list(...))
 }
@@ -158,8 +161,8 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
   required_aes = c("x", "y", "depth", "chain"),
   optional_aes = c("seq", "ss", "guide_x", "guide_y", "guide_depth", "nucleotide"),
   dropped_aes = c("chain", "seq", "ss", "guide_x", "guide_y", "guide_depth", "nucleotide"),
-  compute_panel = function(data, scales, smooth = 10, cartoon = TRUE, ribbon_width = 2.8,
-                           rungs = TRUE) {
+  compute_panel = function(data, scales, smooth = 10, cartoon = TRUE, ribbon_width = 2.7,
+                           strand_width = 2, rungs = TRUE) {
     if (is.null(data$seq)) stop("geom_backbone() needs the seq aesthetic, which ggprotein() maps", call. = FALSE)
     data <- data[!is.na(data$seq), , drop = FALSE]
     if (!nrow(data)) return(data.frame())
@@ -209,7 +212,7 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     }
     # as far as a piece reaches on the page, for the panel to make room: a
     # ribbon's half-width either side of its curve
-    reach <- pmax(out$wa, out$wb) * ribbon_width / 2
+    reach <- pmax(out$wa, out$wb) * ifelse(out$kind == "E", strand_width, ribbon_width) / 2
     out$xmin <- pmin(out$x, out$xend) - reach
     out$xmax <- pmax(out$x, out$xend) + reach
     out$ymin <- pmin(out$y, out$yend) - reach
@@ -341,7 +344,8 @@ cartoon_polygons <- function(d, mm, ...) {
   thin <- if (is.finite(wide) && wide > 0) min(1, OUTLINE_SHARE * wide / look$outline_width) else 1
   scene <- cartoon_scene(d, look$ribbon_width / 2, look$ribbon_thickness / 2,
     outline = if (lines) thin * look$outline_width / mm else 0,
-    crease = if (lines) thin * look$crease_width / mm else 0, strips = strips)
+    crease = if (lines) thin * look$crease_width / mm else 0, strips = strips,
+    strand_half_width = look$strand_width / 2)
   if (!length(scene$len)) {
     return(list(len = integer(), x = numeric(), y = numeric(), fill = character(), stroke = character()))
   }
@@ -464,7 +468,11 @@ residue_join <- function(data) {
     # a row whose key is missing, such as a variant outside the CDS, names
     # no residue; merge() would match it to every residue missing that key
     rows <- data[stats::complete.cases(data[keys]), , drop = FALSE]
+    # in the table's own order, which merge() does not promise, so a vector
+    # given for an aesthetic, one value a row, goes to the rows it was meant for
+    rows$.table_order <- seq_len(nrow(rows))
     out <- merge(rows, d, by = keys, sort = FALSE)
+    out <- out[order(out$.table_order), setdiff(names(out), ".table_order"), drop = FALSE]
     if (!nrow(out)) warning("no residue of the data is in the structure", call. = FALSE)
     out
   }
@@ -587,17 +595,23 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
 #' @inheritParams ggplot2::geom_label
 #' @inheritParams geom_residue
 #' @param nudge_x,nudge_y How far to set the label from its residue, in
-#'   angstroms on the page. [pymol_save()] sets its labels as far off.
+#'   angstroms on the page: one number, one for each label drawn, or an
+#'   aesthetic mapped from the data, which a table with rows of no residue
+#'   needs. [pymol_save()] sets its labels as far off.
 #' @param leader Draw a line from the residue to its label.
 #' @export
 geom_residue_label <- function(mapping = NULL, data = NULL, ..., nudge_x = 0,
                                nudge_y = 3, leader = TRUE, na.rm = FALSE,
                                show.legend = FALSE, inherit.aes = TRUE) {
+  # a value given for an aesthetic stands over its mapping, the plot's or the
+  # layer's, so only what the caller gives is passed on; the defaults are the
+  # geom's own
+  nudge <- list(nudge_x = nudge_x, nudge_y = nudge_y)[c(!missing(nudge_x), !missing(nudge_y))]
   ggplot2::layer(
     stat = "identity", geom = GeomResidueLabel, data = residue_join(data),
     mapping = with_site(mapping), position = "identity",
     show.legend = show.legend, inherit.aes = inherit.aes,
-    params = list(nudge_x = nudge_x, nudge_y = nudge_y, leader = leader, na.rm = na.rm, ...)
+    params = c(nudge, list(leader = leader, na.rm = na.rm, ...))
   )
 }
 
@@ -611,38 +625,41 @@ LABEL_SIZE <- 11 / ggplot2::.pt
 GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
   required_aes = c("x", "y"),
   optional_aes = c("site", "label_default", "structure_index", "depth", "cue"),
+  # a label with no place to go is left out, with ggplot2's warning
+  non_missing_aes = c(ggplot2::GeomLabel$non_missing_aes, "nudge_x", "nudge_y"),
   default_aes = utils::modifyList(
     ggplot2::GeomLabel$default_aes,
-    ggplot2::aes(fill = "white", colour = "grey10", size = LABEL_SIZE, label = NA, alpha = NA)
+    ggplot2::aes(fill = "white", colour = "grey10", size = LABEL_SIZE, label = NA, alpha = NA,
+      nudge_x = 0, nudge_y = 3)
   ),
   # draw_panel() hands the rest to GeomLabel's, so names its own on top
   parameters = function(self, extra = FALSE) {
-    c(ggplot2::GeomLabel$parameters(extra), "nudge_x", "nudge_y", "leader")
+    c(ggplot2::GeomLabel$parameters(extra), "leader")
   },
-  draw_panel = function(self, data, panel_params, coord, nudge_x = 0, nudge_y = 3,
-                        leader = TRUE, ...) {
+  draw_panel = function(self, data, panel_params, coord, leader = TRUE, ...) {
     if (!"label" %in% names(data) || all(is.na(data$label))) {
       data$label <- data$label_default
     } else {
       data$label[is.na(data$label)] <- data$label_default[is.na(data$label)]
     }
     at <- data
-    data$x <- data$x + nudge_x
-    data$y <- data$y + nudge_y
+    data$x <- data$x + data$nudge_x
+    data$y <- data$y + data$nudge_y
     label <- ggplot2::ggproto_parent(ggplot2::GeomLabel, self)$draw_panel(data, panel_params, coord, ...)
-    if (!leader || !nrow(data) || (nudge_x == 0 && nudge_y == 0)) return(label)
+    off <- which(data$nudge_x != 0 | data$nudge_y != 0)
+    if (!leader || !length(off)) return(label)
     # from just off the residue's sphere to the label's middle, under the
     # label's ground
-    from <- coord$transform(at, panel_params)
-    to <- coord$transform(data, panel_params)
+    from <- coord$transform(at[off, ], panel_params)
+    to <- coord$transform(data[off, ], panel_params)
     gap <- grid::unit(GeomResidue$default_aes$size * 0.6, "mm")
     # the page's angle, which the panel's own coordinates have only where it
     # is square
-    angle <- atan2(nudge_y, nudge_x)
+    angle <- atan2(data$nudge_y[off], data$nudge_x[off])
     line <- grid::segmentsGrob(
       grid::unit(from$x, "native") + gap * cos(angle), grid::unit(from$y, "native") + gap * sin(angle),
       grid::unit(to$x, "native"), grid::unit(to$y, "native"),
-      gp = grid::gpar(col = grDevices::adjustcolor(data$colour, 0.7), lwd = 0.8)
+      gp = grid::gpar(col = grDevices::adjustcolor(data$colour[off], 0.7), lwd = 0.8)
     )
     grid::grobTree(line, label)
   }

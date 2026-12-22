@@ -19,7 +19,8 @@ d <- layer_data(plot, 1)
 d <- d[order(d$piece), ]
 
 # The scene as a figure 2 mm to the angstrom would build it, and the image
-# that figure's 0.1 mm pixels make of it
+# that figure's 0.1 mm pixels make of it. The strands and tube are wider than
+# geom_backbone()'s defaults, so that the two strands cross inside the window
 mm <- 2
 sampling <- 0.1
 d$ra <- d$rb <- 0.3

@@ -67,7 +67,9 @@ lists which parameters it can accept.
 }}
 
 \item{nudge_x, nudge_y}{How far to set the label from its residue, in
-angstroms on the page. \code{\link[=pymol_save]{pymol_save()}} sets its labels as far off.}
+angstroms on the page: one number, one for each label drawn, or an
+aesthetic mapped from the data, which a table with rows of no residue
+needs. \code{\link[=pymol_save]{pymol_save()}} sets its labels as far off.}
 
 \item{leader}{Draw a line from the residue to its label.}
 

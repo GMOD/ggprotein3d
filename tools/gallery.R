@@ -63,9 +63,7 @@ save("plddt", ggprotein(af, view = protein_view(turn = 20)) +
   ) +
   geom_residue(data = data.frame(residue = c(175, 248, 273)), fill = "#d1007a", size = 4) +
   # set apart, as the three sit within a few angstroms of one another
-  geom_residue_label(data = data.frame(residue = 175), nudge_x = 6, nudge_y = 5) +
-  geom_residue_label(data = data.frame(residue = 248), nudge_x = -9, nudge_y = 4) +
-  geom_residue_label(data = data.frame(residue = 273), nudge_x = -6, nudge_y = -6) +
+  geom_residue_label(data = data.frame(residue = c(175, 248, 273)), nudge_x = c(6, -9, -6), nudge_y = c(5, 4, -6)) +
   legend_inside)
 
 # 2. ClinVar's TP53 missense variants, from the genome onto the crystal:

@@ -54,7 +54,7 @@ test_that("the trace's own shape gives its helices and strands", {
 })
 
 test_that("a helix or strand draws as ribbon as wide as asked, coil as tube", {
-  b <- layer_data(ggprotein(af()) + geom_backbone(ribbon_width = 3))
+  b <- layer_data(ggprotein(af()) + geom_backbone(ribbon_width = 2, strand_width = 3))
   # ribbon where the residues' ss says, and nowhere else
   expect_setequal(unique(b$kind), c("C", "H", "E"))
   expect_true(all(b$ss[b$kind != "C"] == b$kind[b$kind != "C"]))
@@ -77,7 +77,7 @@ test_that("a helix or strand draws as ribbon as wide as asked, coil as tube", {
   expect_true(all(b$kind[b$seq <= 10] == "C"))
   # and on the page no polygon lies farther from the curve than the
   # arrowhead reaches, with its thickness
-  p <- cartoon_polygons(b, 2, ribbon_width = 3, outline = NA)
+  p <- cartoon_polygons(b, 2, ribbon_width = 2, strand_width = 3, outline = NA)
   reach <- sqrt((1.5 * 3 / 2)^2 + 0.25^2)
   expect_gte(min(p$x), min(b$x) - reach)
   expect_lte(max(p$x), max(b$x) + reach)
@@ -210,6 +210,37 @@ test_that("geom_residue_label writes the residue as cited by default", {
   grob <- layer_grob(p + geom_residue_label(data = data.frame(residue = 248), nudge_x = 4), 2)[[1]]
   expect_true(any(vapply(grob$children, inherits, NA, "segments")))
   expect_equal(layer_data(p, 1)$y, layer_data(ggprotein(tup()) + geom_residue(data = data.frame(residue = 248)), 1)$y)
+})
+
+test_that("each label takes a nudge of its own", {
+  # out of the structure's order, and one not set off
+  own <- data.frame(residue = c(273, 175, 248), dx = c(1, 0, -3), dy = c(2, 0, 4))
+  p <- ggprotein(af()) + geom_backbone()
+  given <- p + geom_residue_label(data = own, nudge_x = own$dx, nudge_y = own$dy)
+  mapped <- p + geom_residue_label(aes(nudge_x = dx, nudge_y = dy), data = own)
+  for (q in list(given, mapped)) {
+    d <- layer_data(q, 2)
+    expect_equal(d$label_default, c("R273", "R175", "R248"))
+    expect_equal(d$nudge_x, own$dx)
+    expect_equal(d$nudge_y, own$dy)
+    # a leader to each label but the one that is not set off
+    expect_length(layer_grob(q, 2)[[1]]$children[[1]]$x0, 2)
+    offsets <- lapply(Filter(function(m) m$mark == "text", plot_view(q)$marks), `[[`, ".offset")
+    expect_equal(offsets, list(c(1, 2), c(0, 0), c(-3, 4)))
+  }
+})
+
+test_that("a nudge is the caller's, then the mapping's, then the default", {
+  own <- data.frame(residue = c(273, 9999, 175), dx = c(1, 2, NA), .row = c("a", "b", "c"))
+  p <- ggprotein(af()) + geom_backbone()
+  d <- layer_data(p + aes(nudge_x = 5) + geom_residue_label(aes(label = .row), data = own), 2)
+  expect_equal(d$nudge_x, c(5, 5))
+  expect_equal(d$nudge_y, c(3, 3))
+  expect_equal(d$label, c("a", "c"))
+  # one that is missing leaves its label out of the plot and of the 3D views
+  q <- p + geom_residue_label(aes(nudge_x = dx), data = own)
+  expect_warning(ggplotGrob(q), "Removed 1 row")
+  expect_length(plot_view(q)$marks, 1)
 })
 
 test_that("geom_distance measures between CA atoms", {

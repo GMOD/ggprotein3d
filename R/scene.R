@@ -180,6 +180,7 @@ edge_outward <- function(a, b, inner) {
 #'   its `kind`, and `wa` and `wb`, how far it has swollen from tube to
 #'   ribbon at each end; and `ra`, `rb`, the tube's radius there.
 #' @param half_width,half_thick Half a ribbon's width and thickness.
+#' @param strand_half_width Half a strand's width, where it is not a helix's.
 #' @param outline,crease Width of an outline's line and of a crease's; 0 for
 #'   none.
 #' @param strips Strips a tube's visible half is cut into.
@@ -188,13 +189,15 @@ edge_outward <- function(a, b, inner) {
 #'   `ink` (0 a surface, 1 an outline, 2 a crease), and the pairs `first`,
 #'   `then` to paint in that order.
 #' @noRd
-cartoon_scene <- function(d, half_width, half_thick, outline = 0, crease = 0, strips = 6) {
+cartoon_scene <- function(d, half_width, half_thick, outline = 0, crease = 0, strips = 6,
+                          strand_half_width = half_width) {
   scene <- new_scene()
   n <- nrow(d)
   if (!n) return(scene$polygons())
   # a ribbon or tube of no width or thickness has no surface to light
   half_thick <- max(half_thick, THINNEST)
   half_width <- max(half_width, THINNEST)
+  strand_half_width <- max(strand_half_width, THINNEST)
   d$ra <- pmax(d$ra, THINNEST)
   d$rb <- pmax(d$rb, THINNEST)
   box <- d$kind == "E"
@@ -204,7 +207,7 @@ cartoon_scene <- function(d, half_width, half_thick, outline = 0, crease = 0, st
   nxt <- c(seq_len(n)[-1], NA)
   nxt[is.na(c(prev[-1], NA))] <- NA
   if (any(!box)) round_pieces(scene, d, which(!box), prev, nxt, half_width, half_thick, outline, strips)
-  if (any(box)) box_pieces(scene, d, which(box), prev, half_width, half_thick, outline, crease)
+  if (any(box)) box_pieces(scene, d, which(box), prev, strand_half_width, half_thick, outline, crease)
   scene$polygons()
 }
 

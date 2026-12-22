@@ -11,9 +11,10 @@ geom_backbone(
   data = NULL,
   ...,
   cartoon = TRUE,
-  ribbon_width = 2.8,
+  ribbon_width = 2.7,
+  strand_width = 2,
   ribbon_thickness = 0.5,
-  tube_radius = 0.3,
+  tube_radius = 0.2,
   rungs = TRUE,
   shade = 0.5,
   smooth = 10,
@@ -79,8 +80,11 @@ lists which parameters it can accept.
 
 \item{cartoon}{\code{FALSE} to draw helices and strands as tube too.}
 
-\item{ribbon_width}{Width of a helix's or strand's ribbon, in angstroms;
-a strand's arrowhead is half as wide again.}
+\item{ribbon_width}{Width of a helix's ribbon, in angstroms.}
+
+\item{strand_width}{Width of a strand's ribbon, in angstroms; its arrowhead
+is half as wide again. This, \code{ribbon_width} and \code{tube_radius} are by
+default the sizes PyMOL draws.}
 
 \item{ribbon_thickness}{Thickness of a helix's or strand's ribbon, in
 angstroms, whose side shows where it turns edge-on; 0 for a flat ribbon.}

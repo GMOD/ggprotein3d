@@ -19,7 +19,7 @@ p <- ggprotein(s, view = protein_view(turn = 20)) +
   scale_colour_viridis_c(name = "pLDDT") +
   geom_residue(aes(fill = kind), data = hot, size = 4) +
   scale_fill_manual(values = c(structural = "#e69f00", contact = "#d1007a"), name = NULL) +
-  geom_residue_label(data = hot)
+  geom_residue_label(data = hot, nudge_x = c(6, -9, -6), nudge_y = c(5, 4, -6))
 
 p                                  # the ggplot
 pymol_save(p, "p53.png")           # ray-traced by PyMOL

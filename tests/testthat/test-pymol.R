@@ -32,6 +32,45 @@ test_that("marks, labels and distances reach the script", {
   expect_match(script[length(script)], "^set_view \\(")
 })
 
+test_that("a mark's color stays off the cartoon under it", {
+  p <- ggprotein(tup()) + geom_backbone(colour = "blue") +
+    geom_residue(data = data.frame(site = "A:248"), fill = "red") +
+    geom_residue(data = data.frame(site = "B:100"), fill = "red", mark = "stick")
+  script <- pymol_script(p, "s.cif")
+  red <- sub("^set_color (ggp\\d+), \\[1.0000, 0.0000, 0.0000\\]", "\\1", grep("\\[1.0000, 0.0000, 0.0000\\]", script, value = TRUE))
+  expect_match(grep(paste0("^set sphere_color, ", red), script, value = TRUE), "chain A and resi 248.* and polymer$")
+  expect_match(grep(paste0("^set stick_color, ", red), script, value = TRUE), "chain B and resi 100.* and polymer$")
+  expect_match(grep(paste0("^color ", red), script, value = TRUE), " and not polymer$")
+})
+
+test_that("PyMOL draws a marked residue's side chain in the mark's color", {
+  skip_if(!nzchar(pymol_executable()), "no PyMOL")
+  skip_if_not_installed("png")
+  skip_on_cran()
+  f <- tempfile(fileext = ".png")
+  shares <- function(...) {
+    p <- ggprotein(tup(), view = protein_view(chains = "A")) +
+      geom_backbone(data = ~ subset(.x, chain == "A" & residue %in% 170:180), colour = "blue", fog = 0)
+    pymol_save(p + list(...), f, width = 300, height = 240, outline = FALSE)
+    rgb <- png::readPNG(f)
+    hue <- function(hi, lo) sum(rgb[, , hi] > 0.4 & rgb[, , lo] < 0.2)
+    c(red = hue(1, 3), blue = hue(3, 1))
+  }
+  plain <- shares()
+  marked <- shares(geom_residue(data = data.frame(site = "A:175"), fill = "red", mark = "stick"))
+  expect_equal(plain[["red"]], 0)
+  # an arginine's long side chain, and no more blue than the cartoon had
+  expect_gt(marked[["red"]], 100)
+  expect_lte(marked[["blue"]], plain[["blue"]])
+  expect_gt(marked[["blue"]], 0.7 * plain[["blue"]])
+})
+
+test_that("a backbone of no residues is an error in 3D", {
+  p <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "Z"))
+  expect_error(pymol_script(p, "s.cif"), "draws no residues")
+  expect_error(protein3d_spec(p), "draws no residues")
+})
+
 test_that("PyMOL sets labels, spheres and distances as the plot draws them", {
   p <- ggprotein(tup()) + geom_backbone() +
     geom_residue(data = data.frame(site = "A:248")) +

@@ -2,6 +2,18 @@
 
 - `coding_exons()` gives the residues each coding exon of a `transcript_map()`
   encodes.
+- `geom_backbone()` draws at the sizes PyMOL does: a strand 2 angstroms wide,
+  set by the new `strand_width`, a helix 2.7 (`ribbon_width`, which no longer
+  sets a strand's) and a tube 0.2 in radius. All ribbons were 2.8 wide and
+  tubes 0.3.
+- `geom_residue_label()` takes a `nudge_x` and `nudge_y` for each label, as a
+  vector or as aesthetics. A vector stopped the plot from drawing.
+- `pymol_save()` draws a residue's `mark = "stick"` in the mark's colour
+  throughout; its nitrogens and oxygens took the cartoon's.
+- `pymol_save()` no longer colours the cartoon under a `geom_residue()` in the
+  mark's colour.
+- `pymol_save()` and `protein3d()` stop with a message where a plot's
+  backbones draw no residues, rather than aim the camera at nothing.
 
 # ggprotein3d 0.1.0
 

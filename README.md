@@ -46,7 +46,7 @@ p <- ggprotein(s, view = protein_view(turn = 20)) +
     values = c(25, 60, 80, 95) / 100,  # each colour at the middle of its band
     breaks = c(50, 70, 90), limits = c(0, 100), name = "pLDDT") +
   geom_residue(data = hot, fill = "#d1007a", size = 4) +
-  geom_residue_label(data = hot)
+  geom_residue_label(data = hot, nudge_x = c(6, -9, -6), nudge_y = c(5, 4, -6))
 
 p                          # ggplot2
 pymol_save(p, "p53.png")   # PyMOL
