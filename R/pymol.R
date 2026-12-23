@@ -202,7 +202,10 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
         ))), collapse = ", "), atom)
       )
     } else if (identical(m$mark, "stick")) {
-      lines <- c(lines, sprintf("show sticks, %s", sel), paint("stick", sel, col, ligand = sprintf("%s and elem C", sel)))
+      radius <- m$.radius %||% STICK_RADIUS
+      lines <- c(lines, sprintf("show sticks, %s", sel),
+        if (radius != STICK_RADIUS) sprintf("set_bond stick_radius, %g, %s", radius, sel),
+        paint("stick", sel, col, ligand = sprintf("%s and elem C", sel)))
     } else {
       # a residue as one sphere on its CA, as large on the image as the
       # plot draws it on its page; a ligand whole

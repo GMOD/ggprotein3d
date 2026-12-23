@@ -3,7 +3,7 @@
 \name{geom_residue}
 \alias{geom_residue}
 \alias{GeomResidue}
-\title{Residues drawn as spheres}
+\title{Residues drawn as spheres or sticks}
 \usage{
 geom_residue(
   mapping = NULL,
@@ -11,6 +11,7 @@ geom_residue(
   ...,
   mark = c("sphere", "stick"),
   shine = 0.6,
+  stick_radius = 0.25,
   on_top = FALSE,
   na.rm = FALSE,
   show.legend = NA,
@@ -66,11 +67,15 @@ lists which parameters it can accept.
 \link[ggplot2:draw_key]{key glyphs}, to change the display of the layer in the legend.
 }}
 
-\item{mark}{The mark \code{\link[=protein3d]{protein3d()}} draws: \code{"sphere"} or \code{"stick"}.}
+\item{mark}{\code{"sphere"} or \code{"stick"}, here and in \code{\link[=protein3d]{protein3d()}} and
+\code{\link[=pymol_save]{pymol_save()}}.}
 
 \item{shine}{Strength of the sphere's highlight, 0 for flat discs.}
 
-\item{on_top}{\code{TRUE} to draw the spheres over the whole cartoon, so that none
+\item{stick_radius}{Radius of a stick, in angstroms; by default PyMOL's.
+\code{\link[=pymol_save]{pymol_save()}} draws it too, and \code{\link[=protein3d]{protein3d()}} its own.}
+
+\item{on_top}{\code{TRUE} to draw the marks over the whole cartoon, so that none
 is hidden. \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} hide them all the same.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
@@ -90,7 +95,8 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-Marks residues as shaded spheres, the nearer larger. \code{data} picks which:
+Marks residues as shaded spheres, the nearer larger, or with
+\code{mark = "stick"} as sticks, a tube to each bond. \code{data} picks which:
 \itemize{
 \item a data frame of residues to mark, joined to the structure's residues by
 whichever of \code{chain}, \code{residue} (author number) and \code{protein_pos} it has;
@@ -109,6 +115,17 @@ the cartoon is nearer the viewer, as in PyMOL and Mol*: a sphere on a helix
 stands out of its ribbon, and one at the back of the structure is hidden by
 what is in front of it. \code{on_top = TRUE} draws every sphere whole over the
 cartoon.
+
+\code{mark = "stick"} draws a residue's bonds, but for those of the backbone where
+the plot's cartoon draws the residue: a side chain then starts at its CA, as
+PyMOL draws one. A bond between two residues of the layer, such as a
+disulfide, is drawn too. A side chain takes its \code{fill}
+throughout, and of a ligand the carbons do, its other atoms their element's
+color: nitrogen blue, oxygen red, phosphorus orange, sulfur yellow. \code{size} is
+for a residue with no bonds to draw, an ion or a glycine, which is a sphere.
+An ion's bonds to what holds it are not drawn.
+Bonds are read off the distances between atoms, hydrogens left out.
+A double bond is one stick, where \code{\link[=pymol_save]{pymol_save()}} draws two.
 
 In \code{\link[=protein3d]{protein3d()}} each residue becomes a sphere mark (or a stick mark with
 \code{mark = "stick"}) in its color, named in the view's key by its discrete

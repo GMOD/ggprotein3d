@@ -13,7 +13,7 @@ import {
 } from 'p2s_mapper'
 import { genomeToTranscriptSeqMapping } from 'g2p_mapper'
 
-import { readStructure } from './structure.js'
+import { readAtoms, readStructure } from './structure.js'
 
 function json(fn) {
   return (...args) => JSON.stringify(fn(...args.map(a => JSON.parse(a))))
@@ -44,7 +44,13 @@ function described(selection, index) {
 }
 
 globalThis.ggprotein3d = {
-  readStructure: json(({ text }) => readStructure(text)),
+  readStructure: json(({ text }) => {
+    const { members, ...structure } = readStructure(text)
+    return structure
+  }),
+
+  // every atom, and the bonds between them, which only sticks need
+  readAtoms: json(({ text }) => readAtoms(text)),
 
   // the polymer entity of a structure the protein is, by p2s_mapper's rules
   chooseEntity: json(({ protein, entities, algorithm }) => {

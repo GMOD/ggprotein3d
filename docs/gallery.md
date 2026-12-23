@@ -96,7 +96,7 @@ that moves when KRAS turns on (the KRAS switch row below).
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
-<tr><td width="50%"><img src="../man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey with its P-loop purple, switch I pale blue, switch II teal and helix α3 green, pocket residues as small dark spheres around an orange sphere for sotorasib, C12 in magenta and GDP labelled"></td>
+<tr><td width="50%"><img src="../man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey with its P-loop purple, switch I pale blue, switch II teal and helix α3 green, sotorasib as orange sticks between switch II and α3, the side chains of its pocket as dark sticks, C12 as a magenta sphere and GDP as grey sticks above"></td>
 <td width="50%"><img src="../man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks between teal switch II and green helix α3, pocket residues as dark sticks, C12 as a magenta sphere, GDP in grey sticks above"></td></tr>
 </table>
 
@@ -138,7 +138,7 @@ compares.
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
-<tr><td width="50%"><img src="../man/figures/gallery/switch-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey, its two switch loops red where the GTP state has moved and their GDP-state positions in blue beside them, yellow spheres on G12, G13 and Q61, Q61 on the red switch II"></td>
+<tr><td width="50%"><img src="../man/figures/gallery/switch-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey, its two switch loops red where the GTP state has moved and their GDP-state positions in blue beside them, the nucleotide as dark sticks, yellow spheres on G12, G13 and Q61, Q61 on the red switch II"></td>
 <td width="50%"><img src="../man/figures/gallery/switch-pymol.webp" alt="The same plot ray-traced by PyMOL: a grey KRAS with its nucleotide in sticks, red and blue copies of the two switches diverging at the left, and three yellow spheres, Q61 on the red loop"></td></tr>
 </table>
 
@@ -197,7 +197,7 @@ and reads its BAM files by URL.
 
 <table>
 <tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
-<tr><td><img src="../man/figures/met-linked.webp" alt="Four panels, top to bottom: NCI-H596 RNA-seq coverage over MET exons 13 to 15 with an arc of 339 reads joining exon 13 to exon 15 and almost no coverage on exon 14; EBC-1 RNA-seq with arcs of 462 and 475 reads into and out of exon 14; NCI-H596 DNA reads sorted on the first base of the intron after exon 14, every read carrying a red T; and CBL's TKB domain in pale grey holding the short orange MET peptide, phosphotyrosine 1003 as a magenta sphere"></td>
+<tr><td><img src="../man/figures/met-linked.webp" alt="Four panels, top to bottom: NCI-H596 RNA-seq coverage over MET exons 13 to 15 with an arc of 339 reads joining exon 13 to exon 15 and almost no coverage on exon 14; EBC-1 RNA-seq with arcs of 462 and 475 reads into and out of exon 14; NCI-H596 DNA reads sorted on the first base of the intron after exon 14, every read carrying a red T; and CBL's TKB domain in pale grey holding the short orange MET peptide, phosphotyrosine 1003 as magenta sticks and the CBL side chains round it as teal ones"></td>
 <td><img src="../man/figures/met-pymol.webp" alt="The structure panel ray-traced by PyMOL: CBL's TKB domain in pale blue, the orange MET peptide in its groove, pY1003 in magenta sticks against teal CBL residues"></td></tr>
 <tr><td colspan="2">NCI-H596 joins exon 13 straight to exon 15 in 339 reads and enters exon
 14 in 8, and all 15 of its DNA reads at the first base of the next intron

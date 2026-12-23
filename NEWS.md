@@ -9,6 +9,10 @@
 - `geom_residue()`'s spheres are hidden by the parts of the cartoon in front of
   them, and stand out of the ribbon they sit in, as in PyMOL and Mol\*. They
   were all drawn over the cartoon; `on_top = TRUE` draws them so.
+- `geom_residue(mark = "stick")` draws a ligand's bonds and a residue's side
+  chain as sticks, as PyMOL and Mol\* do, a ligand's nitrogen, oxygen and other
+  atoms in their element's color. It drew a sphere, and still does for an ion or
+  a glycine. `stick_radius` sets their width, in `pymol_save()` too.
 - Several `geom_backbone()` layers in one plot are sorted by depth. Each was
   drawn over the whole of the one before; one that draws the same residues
   again still is.

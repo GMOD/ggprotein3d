@@ -241,8 +241,26 @@ mix_colour <- function(col, toward, amount) {
   grDevices::rgb(m[1, ], m[2, ], m[3, ], a[4, ], maxColorValue = 255)
 }
 
-# The tube's width in a legend key, mm, where no linewidth sets it
+# The tube's width in a legend key, mm, where no linewidth sets it, and a
+# stick's
 KEY_LINEWIDTH <- 1.6
+STICK_KEY_LINEWIDTH <- 1.2
+
+# A panel's cartoons, or a layer's sticks, and `spheres` with them. Their
+# polygons are built when the plot is drawn, because an outline's width and the
+# pixels that decide what shows are in mm of the page. Until then the grob holds
+# the pieces, in angstroms, and where the panel puts an angstrom: its place for
+# the origin and for an angstrom along x and along y, which a flipped coord puts
+# up the page and across it.
+scene_grob <- function(cartoons, panel_params, coord, spheres = NULL) {
+  at <- coord$transform(data.frame(x = c(0, 1, 0), y = c(0, 0, 1)), panel_params)
+  grid::gTree(
+    cartoons = cartoons, spheres = spheres, origin = c(at$x[1], at$y[1]),
+    along_x = c(at$x[2] - at$x[1], at$y[2] - at$y[1]),
+    along_y = c(at$x[3] - at$x[1], at$y[3] - at$y[1]),
+    cl = "backbone_cartoon"
+  )
+}
 
 #' @rdname geom_backbone
 #' @format NULL
@@ -271,19 +289,7 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
   },
   draw_panel = function(data, panel_params, coord, ...) {
     if (!nrow(data)) return(grid::nullGrob())
-    # The cartoon's polygons are built when the plot is drawn, because the
-    # outline's width and the pixels that decide what shows are in mm of the
-    # page. Until then the grob holds the pieces, in angstroms, and where the
-    # panel puts an angstrom.
-    # The panel's place for the origin and for an angstrom along x and along
-    # y, which a flipped coord puts up the page and across it.
-    at <- coord$transform(data.frame(x = c(0, 1, 0), y = c(0, 0, 1)), panel_params)
-    grid::gTree(
-      cartoons = list(list(pieces = data, look = cartoon_look(...))), origin = c(at$x[1], at$y[1]),
-      along_x = c(at$x[2] - at$x[1], at$y[2] - at$y[1]),
-      along_y = c(at$x[3] - at$x[1], at$y[3] - at$y[1]),
-      cl = "backbone_cartoon"
-    )
+    scene_grob(list(list(pieces = data, look = cartoon_look(...))), panel_params, coord)
   }
 )
 
@@ -382,11 +388,15 @@ scene_polygons <- function(cartoons, mm, spheres = NULL) {
 # sorted, NULL where they draw nothing: the polygons and surfaces of each
 # numbered after the last one's
 panel_scene <- function(cartoons, mm, spheres = NULL) {
+  # sticks and spheres lie on the last backbone
+  backbone <- !vapply(cartoons, function(l) isTRUE(l$stick), NA)
+  last <- max(sum(backbone) - 1, 0) * LAYER_ABOVE
+  above <- ifelse(backbone, (cumsum(backbone) - 1) * LAYER_ABOVE, last)
   parts <- lapply(seq_along(cartoons), function(k) {
-    cartoon_surfaces(cartoons[[k]]$pieces, mm, cartoons[[k]]$look, (k - 1) * LAYER_ABOVE)
+    cartoon_surfaces(cartoons[[k]]$pieces, mm, cartoons[[k]]$look, above[k])
   })
   if (NROW(spheres)) {
-    parts <- c(parts, list(sphere_surfaces(spheres, mm, (length(cartoons) - 1) * LAYER_ABOVE)))
+    parts <- c(parts, list(sphere_surfaces(spheres, mm, last)))
   }
   parts <- parts[lengths(lapply(parts, `[[`, "len")) > 0]
   if (!length(parts)) return(NULL)
@@ -476,22 +486,36 @@ share_scene <- function(layout) {
 # `layers` holds a list for each layer of its grob in each panel
 join_scenes <- function(layers) {
   for (panel in seq_along(layers[[1]])) {
-    of <- function(class) which(vapply(layers, function(l) inherits(l[[panel]], class), NA))
-    cartoons <- of("backbone_cartoon")
-    spheres <- of("residue_spheres")
-    if (!length(cartoons)) next
-    scene <- layers[[cartoons[1]]][[panel]]
-    scene$cartoons <- unlist(lapply(cartoons, function(i) layers[[i]][[panel]]$cartoons), recursive = FALSE)
-    scene$spheres <- do.call(rbind, lapply(spheres, function(i) layers[[i]][[panel]]$spheres))
-    for (i in c(cartoons, spheres)) layers[[i]][[panel]] <- ggplot2::zeroGrob()
-    layers[[cartoons[1]]][[panel]] <- scene
+    grobs <- lapply(layers, `[[`, panel)
+    of <- function(class) which(vapply(grobs, inherits, NA, class))
+    scenes <- of("backbone_cartoon")
+    if (!length(scenes)) next
+    sticks <- scenes[!vapply(grobs[scenes], function(g) is.null(g$sticks), NA)]
+    backbones <- unlist(lapply(grobs[setdiff(scenes, sticks)], `[[`, "cartoons"), recursive = FALSE)
+    for (i in sticks) {
+      settled <- settle_sticks(grobs[[i]]$sticks, backbones)
+      grobs[[i]]$cartoons <- list(settled$cartoon)
+      grobs[[i]]["spheres"] <- list(settled$spheres)
+    }
+    # those drawn on top stay the grobs of their own layers
+    joined <- scenes[!vapply(grobs[scenes], function(g) isTRUE(g$on_top), NA)]
+    if (length(joined)) {
+      parts <- c(joined, of("residue_spheres"))
+      scene <- grobs[[joined[1]]]
+      scene$cartoons <- unlist(lapply(grobs[joined], `[[`, "cartoons"), recursive = FALSE)
+      scene["spheres"] <- list(do.call(rbind, lapply(grobs[parts], `[[`, "spheres")))
+      grobs[parts] <- list(ggplot2::zeroGrob())
+      grobs[[joined[1]]] <- scene
+    }
+    for (i in seq_along(layers)) layers[[i]][[panel]] <- grobs[[i]]
   }
   layers
 }
 
-#' Residues drawn as spheres
+#' Residues drawn as spheres or sticks
 #'
-#' Marks residues as shaded spheres, the nearer larger. `data` picks which:
+#' Marks residues as shaded spheres, the nearer larger, or with
+#' `mark = "stick"` as sticks, a tube to each bond. `data` picks which:
 #' - a data frame of residues to mark, joined to the structure's residues by
 #'   whichever of `chain`, `residue` (author number) and `protein_pos` it has;
 #'   without `chain`, the mapped chain. Its other columns can map aesthetics
@@ -508,6 +532,17 @@ join_scenes <- function(layers) {
 #' what is in front of it. `on_top = TRUE` draws every sphere whole over the
 #' cartoon.
 #'
+#' `mark = "stick"` draws a residue's bonds, but for those of the backbone where
+#' the plot's cartoon draws the residue: a side chain then starts at its CA, as
+#' PyMOL draws one. A bond between two residues of the layer, such as a
+#' disulfide, is drawn too. A side chain takes its `fill`
+#' throughout, and of a ligand the carbons do, its other atoms their element's
+#' color: nitrogen blue, oxygen red, phosphorus orange, sulfur yellow. `size` is
+#' for a residue with no bonds to draw, an ion or a glycine, which is a sphere.
+#' An ion's bonds to what holds it are not drawn.
+#' Bonds are read off the distances between atoms, hydrogens left out.
+#' A double bond is one stick, where [pymol_save()] draws two.
+#'
 #' In [protein3d()] each residue becomes a sphere mark (or a stick mark with
 #' `mark = "stick"`) in its color, named in the view's key by its discrete
 #' fill value. In a plot of several structures, a residue of a later one,
@@ -515,29 +550,48 @@ join_scenes <- function(layers) {
 #' structure in [protein3d()] and [pymol_save()], its ligand drawn too.
 #'
 #' @inheritParams ggplot2::geom_point
-#' @param mark The mark [protein3d()] draws: `"sphere"` or `"stick"`.
+#' @param mark `"sphere"` or `"stick"`, here and in [protein3d()] and
+#'   [pymol_save()].
 #' @param shine Strength of the sphere's highlight, 0 for flat discs.
-#' @param on_top `TRUE` to draw the spheres over the whole cartoon, so that none
+#' @param stick_radius Radius of a stick, in angstroms; by default PyMOL's.
+#'   [pymol_save()] draws it too, and [protein3d()] its own.
+#' @param on_top `TRUE` to draw the marks over the whole cartoon, so that none
 #'   is hidden. [protein3d()] and [pymol_save()] hide them all the same.
 #' @export
 geom_residue <- function(mapping = NULL, data = NULL, ..., mark = c("sphere", "stick"),
-                         shine = 0.6, on_top = FALSE, na.rm = FALSE, show.legend = NA,
+                         shine = 0.6, stick_radius = 0.25, on_top = FALSE, na.rm = FALSE, show.legend = NA,
                          inherit.aes = TRUE) {
   mark <- match.arg(mark)
   ggplot2::layer(
-    stat = "identity", geom = GeomResidue, data = residue_join(data),
-    mapping = with_site(mapping), position = "identity",
+    stat = "identity", geom = GeomResidue,
+    data = if (mark == "stick") with_sticks(residue_join(data)) else residue_join(data),
+    mapping = with_site(mapping, sticks = mark == "stick"), position = "identity",
     show.legend = show.legend, inherit.aes = inherit.aes,
-    params = list(mark = mark, shine = shine, on_top = on_top, na.rm = na.rm, ...)
+    params = list(mark = mark, shine = shine, stick_radius = stick_radius, on_top = on_top,
+      na.rm = na.rm, ...)
   )
 }
 
-with_site <- function(mapping) {
+with_site <- function(mapping, sticks = FALSE) {
   site <- ggplot2::aes(site = .data$.site, label_default = .data$.label,
     structure_index = .data$.structure, x = .data$.px, y = .data$.py,
     depth = .data$.depth, cue = .data$.cue)
+  if (sticks) site$sticks <- ggplot2::aes(sticks = .data$.sticks)$sticks
   if (is.null(mapping)) return(site)
   utils::modifyList(site, mapping)
+}
+
+# A layer data function that gives each residue `join` keeps its sticks
+with_sticks <- function(join) {
+  function(d) {
+    meta <- attr(d, "protein3d")
+    if (is.null(meta)) stop("geom_residue(mark = \"stick\") needs a ggprotein() plot", call. = FALSE)
+    line <- cue_line(d)
+    d$.key <- stick_key(d)
+    out <- join(d)
+    out$.sticks <- residue_sticks(out, meta, line)
+    out
+  }
 }
 
 # Turns a table of residues into a layer data function joining it to the
@@ -678,10 +732,24 @@ sphere_grob <- function(x, y, r, fill, edge, shine) {
 #' @export
 GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
   required_aes = c("x", "y"),
-  optional_aes = c("site", "label_default", "structure_index"),
+  optional_aes = c("site", "label_default", "structure_index", "sticks"),
   non_missing_aes = c("size", "fill"),
   default_aes = ggplot2::aes(fill = "#d1007a", size = 3, alpha = NA, depth = 0, cue = 1),
+  # as far as a residue's sticks reach on the page, for the panel to make room
+  setup_data = function(data, params) {
+    if (is.null(data$sticks)) return(data)
+    reach <- function(f, column, at) {
+      vapply(seq_along(at), function(i) f(at[i], data$sticks[[i]][, column]), 0)
+    }
+    data$xmin <- reach(min, "x", data$x)
+    data$xmax <- reach(max, "x", data$x)
+    data$ymin <- reach(min, "y", data$y)
+    data$ymax <- reach(max, "y", data$y)
+    data
+  },
   draw_key = function(data, params, size) {
+    if (identical(params$mark, "stick")) return(GeomBackbone$draw_key(
+      data.frame(colour = data$fill, alpha = data$alpha, linewidth = STICK_KEY_LINEWIDTH), list(), size))
     # the radius draw_panel() gives a residue half way back, so a size key
     # reads as the panel's spheres do
     r <- grid::unit((data$size %||% 3) * 0.45, "mm")
@@ -692,14 +760,26 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
     share_scene(layout)
     ggplot2::ggproto_parent(ggplot2::Geom, self)$draw_layer(data, params, layout, coord)
   },
-  draw_panel = function(data, panel_params, coord, mark = "sphere", shine = 0.6, on_top = FALSE) {
+  draw_panel = function(data, panel_params, coord, mark = "sphere", shine = 0.6,
+                        stick_radius = STICK_RADIUS, on_top = FALSE) {
     if (!nrow(data)) return(grid::nullGrob())
-    data <- data[order(data$depth), ]
+    sticks <- if (mark == "stick") stick_pieces(data)
+    if (is.null(sticks)) data <- data[order(data$depth), ]
     s <- data.frame(
       x = data$x, y = data$y, depth = data$depth, r = data$size * (0.75 + 0.35 * data$cue) / 2,
       fill = ggplot2::alpha(data$fill, data$alpha), edge = mix_colour(data$fill, "black", 0.55),
-      opaque = is.na(data$alpha) | data$alpha >= 1, shine = shine
+      opaque = is.na(data$alpha) | data$alpha >= 1, shine = rep(shine, nrow(data))
     )
+    if (!is.null(sticks)) {
+      # a scene of its own, until join_scenes() finds it the cartoon's
+      s$residue <- if (is.null(data$chain) || is.null(data$seq)) NA else panel_residue(data)
+      own <- list(pieces = sticks, marks = s, look = cartoon_look(tube_radius = stick_radius), stick = TRUE)
+      alone <- settle_sticks(own)
+      scene <- scene_grob(list(alone$cartoon), panel_params, coord, alone$spheres)
+      scene$sticks <- own
+      scene$on_top <- on_top
+      return(scene)
+    }
     at <- coord$transform(data, panel_params)
     # drawn as it is where the panel has no cartoon, and else by the
     # cartoon's grob, which takes `spheres` (join_scenes())

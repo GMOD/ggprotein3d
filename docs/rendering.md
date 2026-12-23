@@ -73,7 +73,7 @@ later do for a Chrome outside a package, set
 | `geom_backbone(aes(colour = plddt))`, `chain`, `b_factor`, `residue_name` | `encoding.color` on the plugin's own field, every chain                                                |
 | `geom_backbone(aes(colour = <your column>))`         | a `transform` lookup keyed by protein position, then `encoding.color` on it: the mapped protein's chains. PyMOL colours every residue the column covers |
 | continuous, binned, discrete colour scale            | `linear` (or `log`) ramp sampled from the scale, `threshold` at its breaks, `ordinal` with its labels    |
-| `geom_residue()`                                     | a sphere or stick mark per residue, with its fill, size and key name                                    |
+| `geom_residue()`                                     | a sphere or stick mark per residue, with its fill, size and key name; sticks in the ggplot too          |
 | `geom_residue_label()`                               | a text mark                                                                                             |
 | `geom_distance()`                                    | a distance measurement                                                                                  |
 | `protein_view()`                                     | the camera                                                                                              |

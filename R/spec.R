@@ -99,7 +99,7 @@ protein3d_spec <- function(plot, surface = FALSE, silhouettes = TRUE,
 }
 
 # protein3d_spec()'s view of a plot and its `built` form, with what PyMOL draws and the plugin's schema has
-# no field for: a label's offset (.offset) and its residue's depth toward the
+# no field for: a label's offset (.offset), a stick's radius (.radius) and its residue's depth toward the
 # viewer (.depth), and whether a distance is written (.label), and the
 # drawing's `alpha` (.alpha). pymol_script() reads them; protein3d_spec() drops
 # them. pymol_script() colours residue by residue, and leaves out the view's
@@ -483,7 +483,8 @@ residue_marks <- function(data, layer, built) {
     color <- drop_null(list(value = hex(data$fill[i]), name = if (!is.na(names[i])) names[i]))
     enc <- list(color = color)
     if (!isTRUE(all.equal(size[i], 1))) enc$size <- list(value = size[i])
-    on_structure(list(site = data$site[i], mark = mark, encoding = enc), data$structure_index[i])
+    on_structure(drop_null(list(site = data$site[i], mark = mark, encoding = enc,
+      .radius = if (mark == "stick") layer$geom_params$stick_radius)), data$structure_index[i])
   })
 }
 

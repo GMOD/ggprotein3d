@@ -17,11 +17,6 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **Ligands and side chains as sticks.** `geom_residue(mark = "stick")` draws
-  one sphere a residue in ggplot2, where PyMOL and Mol\* draw its bonds. The
-  residue table would need every atom, and the bonds. A stick is a round tube,
-  which `cartoon_scene()` builds already, and `join_scenes()` puts a layer's
-  shapes in the cartoon's scene.
 - **Two spheres that touch.** Each is painted whole, the nearer over the
   farther, where PyMOL and Mol\* show them meeting on a curve.
 - **The size of a vector file.** A cartoon is tens of thousands of polygons,

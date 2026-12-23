@@ -98,7 +98,9 @@ its figure.
 `geom_residue()`'s spheres join the cartoon's scene. Each layer's grob holds
 its shapes in angstroms, and `share_scene()` in `geoms.R` wraps the `render()` of
 the plot's ggplot2 `Layout`, which is handed every layer's grobs, to put them
-in one. `spheres.R` cuts the polygons that pass through a sphere. `render()` is
+in one. `sticks.R` makes the pieces of `mark = "stick"`, whose atoms and bonds
+`readAtoms()` in `tools/structure.js` reads from the structure's text when such a
+plot is built. `spheres.R` cuts the polygons that pass through a sphere. `render()` is
 internal to ggplot2: were it renamed, the spheres would draw over the cartoon,
 and `test-spheres.R` would fail.
 

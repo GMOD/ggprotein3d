@@ -115,6 +115,12 @@ own. A flat polygon that passes through it meets it in a circle, and
 straight cuts within 0.02 Å of the circle. The part inside the sphere is left
 out, and the part outside is painted before the sphere or after it.
 
+## Sticks
+
+`geom_residue(mark = "stick")` draws a tube to each bond, built by
+`cartoon_scene()` as the backbone's tube is, so steps 2 to 5 sort it with the
+rest. A tube is two pieces, half in each atom's color.
+
 ## Pieces drawn with alpha
 
 A polygon whose `alpha` is below 1 hides nothing. At each pixel the nearest

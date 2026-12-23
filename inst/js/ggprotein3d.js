@@ -821,7 +821,9 @@
       r.atoms.push(a);
     }
     const out = residueTable();
+    const members = [];
     for (const r of byKey.values()) {
+      members.push(r.atoms);
       const named = (name) => r.atoms.find((a) => a.atom === name);
       const nucleic = r.polymer && isNucleotide(r.compId, (name) => named(name) !== void 0);
       const anchor = r.polymer ? named(nucleic ? "C4'" : "CA") : void 0;
@@ -848,7 +850,7 @@
       out.nucleotide.push(nucleic);
       out.ss.push("C");
     }
-    return out;
+    return { residues: out, members };
   }
   function markRanges(residues, ranges, chainOf, numberOf) {
     const byChain = /* @__PURE__ */ new Map();
@@ -934,6 +936,7 @@
         insCode,
         compId,
         atom: get("label_atom_id", i) ?? get("auth_atom_id", i),
+        element: get("type_symbol", i),
         x: Number(site.Cartn_x[i]),
         y: Number(site.Cartn_y[i]),
         z: Number(site.Cartn_z[i]),
@@ -941,7 +944,7 @@
         polymer
       });
     }
-    const residues = collectResidues(atoms);
+    const { residues, members } = collectResidues(atoms);
     const hasSs = markRanges(residues, cifRanges(cats), (i) => residues.labelAsym[i], (i) => residues.labelSeqId[i]);
     const poly = cats.entity_poly ?? {};
     const polySeq = cats.entity_poly_seq ?? {};
@@ -1001,7 +1004,8 @@
       plddt: Boolean(cats.ma_qa_metric_local || cats.ma_qa_metric_global),
       hasSs,
       entities,
-      residues
+      residues,
+      members
     };
   }
   function uniProtReferences(cats) {
@@ -1071,6 +1075,16 @@
       }
     }
     return out;
+  }
+  var ELEMENTS = new Set("H D HE LI BE B C N O F NE NA MG AL SI P S CL AR K CA SC TI V CR MN FE CO NI CU ZN GA GE AS SE BR KR RB SR Y ZR NB MO TC RU RH PD AG CD IN SN SB TE I XE CS BA LA CE PR ND SM EU GD TB DY HO ER TM YB LU HF TA W RE OS IR PT AU HG TL PB BI TH U".split(" "));
+  var PLAIN_NAMES = /* @__PURE__ */ new Set(["CL", "BR", "SE", "FE", "MG", "ZN", "MN", "CU"]);
+  function pdbElement(column, name, compId) {
+    if (ELEMENTS.has(column)) {
+      return column;
+    }
+    const letters = name.replace(/^\d+/, "");
+    const two = /^[A-Z]{2}/.exec(letters)?.[0];
+    return two && (PLAIN_NAMES.has(two) || compId === two && ELEMENTS.has(two)) ? two : letters[0] ?? "";
   }
   function readPdb(text) {
     const atoms = [];
@@ -1153,6 +1167,7 @@
         compId,
         hetatm: record === "HETATM",
         atom: line.slice(12, 16).trim(),
+        element: pdbElement(line.slice(76, 78).trim().toUpperCase(), line.slice(12, 16).trim().toUpperCase(), compId),
         x: Number(line.slice(30, 38)),
         y: Number(line.slice(38, 46)),
         z: Number(line.slice(46, 54)),
@@ -1195,7 +1210,7 @@
     for (const a of atoms) {
       a.polymer = byRes.get(a.key).polymer;
     }
-    const residues = collectResidues(atoms);
+    const { residues, members } = collectResidues(atoms);
     const keys = [...byRes.keys()];
     const hasSs = markRanges(residues, ranges, (i) => residues.chain[i], (i) => residues.authSeqId[i]);
     const linear = seqres.size > 0 || residues.insCode.some((c) => c !== "");
@@ -1244,12 +1259,83 @@
       plddt: false,
       hasSs,
       entities,
-      residues
+      residues,
+      members
     };
   }
   function readStructure(text) {
     const body = text.replace(/^\ufeff/, "");
     return /^\s*(#[^\n]*\n\s*)*(data_|loop_|_)/i.test(body) ? readCif(body) : readPdb(body);
+  }
+  var RADIUS = {
+    B: 0.84,
+    C: 0.76,
+    N: 0.71,
+    O: 0.66,
+    F: 0.57,
+    SI: 1.11,
+    P: 1.07,
+    S: 1.05,
+    CL: 1.02,
+    SE: 1.2,
+    BR: 1.2,
+    I: 1.39,
+    MG: 1.41,
+    CA: 1.76,
+    MN: 1.39,
+    FE: 1.32,
+    CO: 1.26,
+    NI: 1.24,
+    CU: 1.32,
+    ZN: 1.22
+  };
+  var OTHER_RADIUS = 1.4;
+  var BOND_SLACK = 0.4;
+  var LONGEST_BOND = 2.7;
+  function readAtoms(text) {
+    const { members } = readStructure(text);
+    const out = { residue: [], atom: [], element: [], x: [], y: [], z: [] };
+    members.forEach((atoms, i) => {
+      for (const a of atoms) {
+        const element = (missing(a.element) ? a.atom.replace(/\d/g, "")[0] ?? "" : a.element).toUpperCase();
+        if (element !== "H" && element !== "D") {
+          out.residue.push(i);
+          out.atom.push(a.atom);
+          out.element.push(element);
+          out.x.push(a.x);
+          out.y.push(a.y);
+          out.z.push(a.z);
+        }
+      }
+    });
+    const cell = (v) => Math.floor(v / LONGEST_BOND);
+    const cells = /* @__PURE__ */ new Map();
+    const from = [];
+    const to = [];
+    for (let i = 0; i < out.x.length; i++) {
+      const [cx, cy, cz] = [cell(out.x[i]), cell(out.y[i]), cell(out.z[i])];
+      const radius = RADIUS[out.element[i]] ?? OTHER_RADIUS;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            for (const j of cells.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
+              const d = Math.hypot(out.x[i] - out.x[j], out.y[i] - out.y[j], out.z[i] - out.z[j]);
+              const reach = radius + (RADIUS[out.element[j]] ?? OTHER_RADIUS) + BOND_SLACK;
+              if (d > 0.4 && d < Math.min(reach, LONGEST_BOND)) {
+                from.push(j);
+                to.push(i);
+              }
+            }
+          }
+        }
+      }
+      const key = `${cx},${cy},${cz}`;
+      if (!cells.has(key)) {
+        cells.set(key, []);
+      }
+      cells.get(key).push(i);
+    }
+    return { atoms: out, bonds: { from, to } };
   }
 
   // tools/bridge.js
@@ -1280,7 +1366,12 @@
     };
   }
   globalThis.ggprotein3d = {
-    readStructure: json(({ text }) => readStructure(text)),
+    readStructure: json(({ text }) => {
+      const { members, ...structure } = readStructure(text);
+      return structure;
+    }),
+    // every atom, and the bonds between them, which only sticks need
+    readAtoms: json(({ text }) => readAtoms(text)),
     // the polymer entity of a structure the protein is, by p2s_mapper's rules
     chooseEntity: json(({ protein, entities, algorithm }) => {
       const picked = chooseMappedEntity(protein, entities, algorithm);

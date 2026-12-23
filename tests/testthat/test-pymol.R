@@ -204,6 +204,23 @@ test_that("what the plot leaves out has no surface, and no ligands", {
   expect_false(any(grepl("chain )", script, fixed = TRUE)))
 })
 
+test_that("a stick's radius reaches PyMOL where it is not PyMOL's own", {
+  sticks <- function(...) {
+    p <- ggprotein(tup()) + geom_backbone() + geom_residue(data = data.frame(site = "B:100"), mark = "stick", ...)
+    grep("stick_radius", pymol_script(p, "s.cif"), value = TRUE)
+  }
+  expect_length(sticks(), 0)
+  expect_match(sticks(stick_radius = 0.4), "^set_bond stick_radius, 0.4, .*chain B and resi 100")
+})
+
+test_that("two structures' residues of one chain and number are both drawn", {
+  copy <- tup()
+  p <- ggprotein(list(a = tup(), b = copy)) +
+    geom_backbone(aes(colour = structure), data = ~ subset(.x, chain == "A" & residue %in% 170:180))
+  shown <- grep("^show cartoon, s2? and chain", pymol_script(p, c("a.cif", "b.cif")), value = TRUE)
+  expect_equal(shown, sprintf("show cartoon, %s and chain A and resi %s and polymer", c("s", "s2"), paste(170:180, collapse = "+")))
+})
+
 test_that("a superposed structure is moved wherever it is in the plot", {
   fit <- suppressMessages(superpose(af(), tup()))
   moves <- function(script) sub("'.*", "", sub("^/cmd.transform_selection\\('", "", grep("transform", script, value = TRUE)))
