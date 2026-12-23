@@ -299,20 +299,30 @@ round_pieces <- function(scene, d, round, prev, nxt, half_width, half_thick, out
   }
   # A tube's end is rounded off, where no more tube follows it: a disc as
   # wide as the tube, at the depth of its middle, which the tube's own
-  # strips cover wherever they reach
+  # strips cover wherever they reach. What is under it shows through one that is
+  # not opaque: that has no outline's disc under its own, and bonds that meet at
+  # an atom have one disc between them
+  capped <- character()
+  clear <- (d$clear %||% logical(nrow(d))) %in% TRUE
   around <- seq(0, 2 * pi, length.out = CAP_SIDES + 1)[-1]
   is_round <- d$kind != "E"
   cap <- function(open, end, r) {
     i <- which(open)
+    see <- clear[round[i]]
+    place <- paste(end$centre[i, 1], end$centre[i, 2], end$centre[i, 3])
+    again <- see & (duplicated(place) | place %in% capped)
+    capped <<- c(capped, place[see])
+    i <- i[!again]
+    see <- see[!again]
     if (!length(i)) return()
-    disc <- function(radius, behind, ink) {
+    disc <- function(radius, behind, ink, keep = TRUE) {
       scene$add(
         end$centre[i, 1] + outer(radius, cos(around)), end$centre[i, 2] + outer(radius, sin(around)),
         matrix(end$centre[i, 3] - behind, length(i), CAP_SIDES),
-        row = round[i], bright = lighting(c(0, 0, 1))$bright, ink = ink)
+        row = round[i], bright = lighting(c(0, 0, 1))$bright, ink = ink, keep = keep)
     }
     face <- disc(r[i], FIN_BEHIND, 0L)
-    if (outline > 0) scene$order(disc(r[i] + outline, 2 * FIN_BEHIND, 1L), face)
+    if (outline > 0) scene$order(disc(r[i] + outline, 2 * FIN_BEHIND, 1L, keep = !see), face)
   }
   cap(!is_round[prev[round]] %in% TRUE, at_start, d$ra[round])
   cap(!is_round[nxt[round]] %in% TRUE, at_end, d$rb[round])

@@ -51,8 +51,8 @@ structure_atoms <- function(s) {
 # and which `end` of it; and the atom's `element`, by its place in
 # ELEMENT_COLOURS, 0 for one in the mark's color. `cue` and `mcue` are the depth
 # cues of its two ends, on the line `cue_line()` gives; and `trace`
-# is 1 for a bond of the backbone, which a cartoon stands for. NULL for a residue
-# with no bond to draw. An ion's to what holds it are none, as PyMOL draws none.
+# is 1 for a bond of the backbone, which a cartoon stands for. Its attribute `at`
+# is the residue's own place on the page. NULL for a residue with no bond to draw. An ion's to what holds it are none, as PyMOL draws none.
 residue_sticks <- function(d, meta, line) {
   out <- vector("list", nrow(d))
   parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
@@ -84,7 +84,9 @@ residue_sticks <- function(d, meta, line) {
     colnames(halves) <- c("x", "y", "z", "mx", "my", "mz", "bond", "end", "element", "cue", "mcue", "trace")
     bonds <- bonds + nrow(b)
     of <- split(seq_len(nrow(halves)), factor(a$row[c(b[, 1], b[, 2])], levels = unique(row)))
-    out[here] <- lapply(of[as.character(row)], function(i) if (length(i)) halves[i, , drop = FALSE])
+    out[here] <- Map(function(i, px, py) {
+      if (length(i)) structure(halves[i, , drop = FALSE], at = c(px, py))
+    }, of[as.character(row)], d$.px[here], d$.py[here])
   }
   out
 }
@@ -142,7 +144,7 @@ stick_pieces <- function(data) {
 }
 
 # Which residue of a panel each row of a layer's data is, by the aesthetics
-# ggprotein() maps for every layer
+# ggprotein() maps for every layer, and with_site() for sticks
 panel_residue <- function(d) paste(d$chain, d$seq)
 
 # A layer's sticks beside the panel's `backbones`: fogged, shaded and outlined as

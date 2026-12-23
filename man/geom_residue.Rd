@@ -100,7 +100,9 @@ Marks residues as shaded spheres, the nearer larger, or with
 \itemize{
 \item a data frame of residues to mark, joined to the structure's residues by
 whichever of \code{chain}, \code{residue} (author number) and \code{protein_pos} it has;
-without \code{chain}, the mapped chain. Its other columns can map aesthetics
+without \code{chain}, the mapped chain. In a plot of several structures it
+marks the first, or the one its \code{structure} column names. Its other
+columns can map aesthetics
 \item a function or formula of the residue table, such as
 \code{~ subset(.x, plddt < 50)}
 \item \code{NULL}, every residue
@@ -114,7 +116,9 @@ A sphere is centered on its residue's CA, and the cartoon hides it where
 the cartoon is nearer the viewer, as in PyMOL and Mol*: a sphere on a helix
 stands out of its ribbon, and one at the back of the structure is hidden by
 what is in front of it. \code{on_top = TRUE} draws every sphere whole over the
-cartoon.
+cartoon. The marks are drawn with the plot's first \code{geom_backbone()}, so a
+layer of another kind added after that, such as a \code{geom_point()}, lies over
+them wherever \code{geom_residue()} comes in the plot.
 
 \code{mark = "stick"} draws a residue's bonds, but for those of the backbone where
 the plot's cartoon draws the residue: a side chain then starts at its CA, as
@@ -127,8 +131,8 @@ An ion's bonds to what holds it are not drawn.
 Bonds are read off the distances between atoms, hydrogens left out.
 A double bond is one stick, where \code{\link[=pymol_save]{pymol_save()}} draws two.
 
-In \code{\link[=protein3d]{protein3d()}} each residue becomes a sphere mark (or a stick mark with
-\code{mark = "stick"}) in its color, named in the view's key by its discrete
+In \code{\link[=protein3d]{protein3d()}} each residue becomes the sphere or stick mark it is in the
+plot, in its color, named in the view's key by its discrete
 fill value. In a plot of several structures, a residue of a later one,
 such as \code{~ subset(.x, structure == "GDP" & !polymer)}, is marked on that
 structure in \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}}, its ligand drawn too.

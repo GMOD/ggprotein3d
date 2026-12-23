@@ -201,6 +201,27 @@ test_that("geom_residue joins residue tables by residue, site or protein positio
   expect_equal(nrow(layer_data(p + geom_residue(data = ~ subset(.x, chain == "Z")), 1)), 0)
 })
 
+test_that("a table's structure column names which of a plot's structures it marks", {
+  s <- tup()
+  p <- ggprotein(list(crystal = s, model = s))
+  at <- function(...) layer_data(p + geom_residue(data = data.frame(residue = 248, chain = "A", ...)), 1)$structure_index
+  expect_equal(at(), 1)
+  expect_equal(at(structure = "model"), 2)
+  expect_equal(at(structure = c("model", "crystal")), c(2, 1))
+  # a column of something else is only that
+  expect_equal(at(structure = "1TUP"), 1)
+  # and of a residue by its number alone, on each one's mapped chain
+  m <- map_protein(s, p53())
+  mapped <- ggprotein(list(crystal = m, model = s))
+  two <- layer_data(mapped + geom_residue(data = data.frame(residue = 248, structure = "model")), 1)
+  expect_equal(two$structure_index, 2)
+})
+
+test_that("an empty table of residues draws nothing, with a warning", {
+  p <- ggprotein(tup()) + geom_residue(data = data.frame(residue = integer()))
+  expect_warning(ggplot2::ggplotGrob(p), "no residue of the data")
+})
+
 test_that("geom_residue_label writes the residue as cited by default", {
   p <- ggprotein(tup()) + geom_residue_label(data = data.frame(residue = 248))
   expect_silent(ggplotGrob(p))

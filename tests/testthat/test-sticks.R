@@ -165,3 +165,72 @@ test_that("sticks join the cartoon's scene in its fog and outline, and draw with
   d <- layer_data(alone, 1)
   expect_lt(d$xmin, d$xmax)
 })
+
+test_that("a bond two layers draw is the later one's", {
+  p <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "A"))
+  sticks <- function(residue, fill, ...) geom_residue(data = data.frame(residue = residue), fill = fill, mark = "stick", ...)
+  colours <- function(p) {
+    g <- cartoon_grobs(ggplot2::ggplotGrob(p))
+    lapply(unlist(lapply(g, `[[`, "cartoons"), recursive = FALSE)[-1], function(l) table(l$pieces$colour))
+  }
+  both <- colours(p + sticks(c(248, 273), "green") + sticks(248, "red"))
+  # R273's seven bonds stay as they were
+  expect_equal(c(both[[1]]), c(green = 14))
+  expect_equal(c(both[[2]]), c(red = 14))
+  # one drawn on top is over the other as it is
+  apart <- colours(p + sticks(248, "green") + sticks(248, "red", on_top = TRUE))
+  expect_equal(c(apart[[1]]), c(green = 14))
+})
+
+test_that("a mark on top is over the cartoon wherever its layer comes", {
+  marks <- function(mark) geom_residue(data = data.frame(residue = c(175, 248)), fill = "red", mark = mark, on_top = TRUE)
+  cartoon <- geom_backbone(data = ~ subset(.x, chain == "A"))
+  names <- function(p) grid::grid.ls(drawn(p), print = FALSE)$name
+  for (mark in c("sphere", "stick")) {
+    before <- names(ggprotein(tup()) + marks(mark) + cartoon)
+    after <- names(ggprotein(tup()) + cartoon + marks(mark))
+    kind <- function(n) sub("\\..*", "", grep("circle|polygon", n, value = TRUE))
+    expect_equal(kind(before), kind(after))
+    expect_gt(length(kind(before)), 1)
+  }
+})
+
+test_that("sticks lie on a cartoon a reversed scale has turned over", {
+  p <- marked(data = data.frame(residue = 248))
+  as_is <- halves(p)
+  turned <- halves(p + ggplot2::scale_x_reverse())
+  expect_equal(turned$x, -as_is$x)
+  expect_equal(turned$mx, -as_is$mx)
+  expect_equal(turned$y, as_is$y)
+  both <- halves(p + ggplot2::scale_x_reverse() + ggplot2::scale_y_reverse())
+  expect_equal(both$my, -as_is$my)
+})
+
+test_that("a table's own columns and a layer that inherits nothing keep a residue the cartoon's", {
+  s <- tup()
+  p <- ggprotein(list(crystal = s, model = s)) + geom_backbone(data = ~ subset(.x, chain == "A"))
+  one <- data.frame(residue = 248, chain = "A")
+  n <- function(...) nrow(stick_scene(p + geom_residue(..., mark = "stick"))$pieces)
+  expect_equal(n(data = one), 14)
+  expect_equal(n(data = transform(one, structure = "1TUP")), 14)
+  expect_equal(n(data = one, inherit.aes = FALSE), 14)
+})
+
+test_that("sticks say what they need where the plot's data was replaced", {
+  p <- ggprotein(tup()) + geom_residue(mark = "stick")
+  p$data <- subset(p$data, chain == "A")
+  expect_error(ggplot2::ggplot_build(p), "filter in the layer")
+})
+
+test_that("sticks that are not opaque have one disc at an atom, and no outline's under it", {
+  p <- stick_scene(ggprotein(tup()) + geom_residue(data = data.frame(residue = 248), mark = "stick"))
+  discs <- function(alpha) {
+    pieces <- p$pieces
+    pieces$alpha <- alpha
+    s <- cartoon_surfaces(pieces, 3, p$look)
+    sum(s$len == CAP_SIDES)
+  }
+  # R248's eleven atoms and ten bonds: two discs at each end of a bond, or one an atom
+  expect_equal(discs(NA), 40)
+  expect_equal(discs(0.5), 11)
+})

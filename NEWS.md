@@ -8,16 +8,23 @@
   tubes 0.3.
 - `geom_residue()`'s spheres are hidden by the parts of the cartoon in front of
   them, and stand out of the ribbon they sit in, as in PyMOL and Mol\*. They
-  were all drawn over the cartoon; `on_top = TRUE` draws them so.
+  were all drawn over the cartoon; `on_top = TRUE` draws them so. They are
+  drawn with the plot's first `geom_backbone()`, so a layer of another kind
+  between the two, such as a `geom_point()`, now lies over them.
 - `geom_residue(mark = "stick")` draws a ligand's bonds and a residue's side
   chain as sticks, as PyMOL and Mol\* do, a ligand's nitrogen, oxygen and other
   atoms in their element's color. It drew a sphere, and still does for an ion or
-  a glycine. `stick_radius` sets their width, in `pymol_save()` too.
+  a glycine, as `pymol_save()` and `protein3d()` now do too. `stick_radius` sets
+  their width, in `pymol_save()` too.
 - Several `geom_backbone()` layers in one plot are sorted by depth. Each was
   drawn over the whole of the one before; one that draws the same residues
   again still is.
 - `geom_residue_label()` takes a `nudge_x` and `nudge_y` for each label, as a
   vector or as aesthetics. A vector stopped the plot from drawing.
+- A table of residues with a `structure` column marks the structures it names, in
+  a plot of several. It marked the first whatever the column said.
+- An empty table of residues draws nothing, with a warning. It stopped the plot.
+- A plot with a legend for `geom_backbone()`'s colour draws with ggplot2 3.5.
 - `pymol_save()` draws a residue's `mark = "stick"` in the mark's colour
   throughout; its nitrogens and oxygens took the cartoon's.
 - `pymol_save()` no longer colours the cartoon under a `geom_residue()` in the

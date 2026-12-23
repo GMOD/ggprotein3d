@@ -17,9 +17,9 @@
 #'   chain. A constant colour is a constant color. Several backbone layers
 #'   become one coloring, each residue in the last layer's color that draws
 #'   it, by chain where each chain has one color and else by protein position.
-#' - each `geom_residue()` row becomes a sphere (or stick) mark in its
-#'   resolved color and relative size, named in the key by its discrete
-#'   fill's label
+#' - each `geom_residue()` row becomes the sphere or stick mark it is in the
+#'   plot, in its resolved color and relative size, named in the key by its
+#'   discrete fill's label
 #' - each `geom_residue_label()` row becomes a text mark
 #' - each `geom_distance()` becomes a distance measurement
 #' - the [protein_view()] becomes the camera, so the 3D view opens at the
@@ -128,6 +128,7 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
   }
   marks <- list()
   distances <- list()
+  cartoon <- unlist(lapply(built$data[vapply(plot$layers, function(l) inherits(l$geom, "GeomBackbone"), NA)], panel_residue))
   for (i in seq_along(plot$layers)) {
     layer <- plot$layers[[i]]
     geom <- layer$geom
@@ -135,7 +136,7 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
     data <- built$data[[i]]
     data <- data[!duplicated(data[setdiff(names(data), c("PANEL", "group"))]), , drop = FALSE]
     if (inherits(geom, "GeomResidue")) {
-      marks <- c(marks, residue_marks(data, layer, built))
+      marks <- c(marks, residue_marks(data, layer, built, cartoon))
     } else if (inherits(geom, "GeomResidueLabel")) {
       marks <- c(marks, label_marks(data, layer))
     } else if (inherits(geom, "GeomDistance")) {
@@ -472,9 +473,16 @@ colour_names <- function(built, colours, aesthetic = "fill") {
   labels[match(hex(colours), hex(scale$map(lim)))]
 }
 
-residue_marks <- function(data, layer, built) {
+# `cartoon` is the residues the plot's backbones draw (panel_residue())
+residue_marks <- function(data, layer, built, cartoon) {
   if (!nrow(data)) return(list())
-  mark <- layer$geom_params$mark %||% "sphere"
+  mark <- rep(layer$geom_params$mark %||% "sphere", nrow(data))
+  if (!is.null(data$sticks)) {
+    # one with no bonds but those the cartoon stands for is a sphere, as
+    # settle_sticks() makes it
+    bare <- vapply(data$sticks, function(h) all(h[, "trace"] == 1), NA)
+    mark[lengths(data$sticks) == 0 | bare & panel_residue(data) %in% cartoon] <- "sphere"
+  }
   names <- if (!is.null(layer$mapping$fill)) colour_names(built, data$fill) else NA
   names <- rep_len(names, nrow(data))
   # the plugin's size is a multiple of its sphere's own, read as px past 3
@@ -483,8 +491,8 @@ residue_marks <- function(data, layer, built) {
     color <- drop_null(list(value = hex(data$fill[i]), name = if (!is.na(names[i])) names[i]))
     enc <- list(color = color)
     if (!isTRUE(all.equal(size[i], 1))) enc$size <- list(value = size[i])
-    on_structure(drop_null(list(site = data$site[i], mark = mark, encoding = enc,
-      .radius = if (mark == "stick") layer$geom_params$stick_radius)), data$structure_index[i])
+    on_structure(drop_null(list(site = data$site[i], mark = mark[i], encoding = enc,
+      .radius = if (mark[i] == "stick") layer$geom_params$stick_radius)), data$structure_index[i])
   })
 }
 

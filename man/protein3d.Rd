@@ -81,9 +81,9 @@ position, so only the mapped protein's residues take it; \code{chain},
 chain. A constant colour is a constant color. Several backbone layers
 become one coloring, each residue in the last layer's color that draws
 it, by chain where each chain has one color and else by protein position.
-\item each \code{geom_residue()} row becomes a sphere (or stick) mark in its
-resolved color and relative size, named in the key by its discrete
-fill's label
+\item each \code{geom_residue()} row becomes the sphere or stick mark it is in the
+plot, in its resolved color and relative size, named in the key by its
+discrete fill's label
 \item each \code{geom_residue_label()} row becomes a text mark
 \item each \code{geom_distance()} becomes a distance measurement
 \item the \code{\link[=protein_view]{protein_view()}} becomes the camera, so the 3D view opens at the

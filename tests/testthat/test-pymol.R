@@ -43,6 +43,19 @@ test_that("a mark's color stays off the cartoon under it", {
   expect_match(grep(paste0("^color ", red), script, value = TRUE), " and not polymer$")
 })
 
+test_that("a residue the plot draws as a sphere for want of bonds is one in the exports", {
+  marks <- function(p) vapply(protein3d_spec(p)$marks, `[[`, "", "mark")
+  # a glycine, an arginine and a zinc
+  sticks <- geom_residue(data = ~ subset(.x, chain == "A" & (residue %in% c(245, 248) | residue_name == "ZN")), mark = "stick")
+  p <- ggprotein(tup()) + geom_backbone() + sticks
+  expect_equal(marks(p), c("sphere", "stick", "sphere"))
+  script <- pymol_script(p, "s.cif")
+  expect_length(grep("^show sticks, .*chain A and resi", script), 1)
+  expect_length(grep("^show spheres, .*chain A and resi 245", script), 1)
+  # with no cartoon the glycine's backbone is drawn
+  expect_equal(marks(ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "B")) + sticks), c("stick", "stick", "sphere"))
+})
+
 test_that("PyMOL draws a marked residue's side chain in the mark's color", {
   skip_if(!nzchar(pymol_executable()), "no PyMOL")
   skip_if_not_installed("png")

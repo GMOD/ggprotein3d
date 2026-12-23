@@ -126,6 +126,7 @@ The PKM and MET figures are `tools/demo-pkm.R` and `tools/demo-met.R`, and
 docs/showcase.md's are `tools/showcase-*.R`, each run as
 `Rscript tools/<script> <dir>` and then
 `python3 tools/to-webp.py <dir> man/figures/showcase` (`man/figures` for the
-two demos). Each prints the numbers its section quotes, so update the two
+two demos). `showcase-mode.R` writes `mode-anim.webp` itself, to be copied there.
+Each prints the numbers its section quotes, so update the two
 together. The PDB, GTEx and UniProt data are fetched live, so the KRAS counts
 grow with the PDB.

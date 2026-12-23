@@ -17,7 +17,7 @@ binding site.
 ClinVar's missense variants in TP53, from UCSC's track, placed on AlphaFold's
 whole p53 chain by `genome_to_protein()`. Each sphere is a residue with at
 least one variant, sized by how many and filled by AlphaMissense's mean over
-all of that residue's substitutions. 94% of the pathogenic variants lie in the
+all of that residue's substitutions; one behind the cartoon is hidden. 94% of the pathogenic variants lie in the
 DNA-binding domain (residues 94-292), against 30% of the benign ones, which
 spread along the disordered tails. The 577 of uncertain significance fall in
 between: 56% lie in the DNA-binding domain, and 49% sit on residues whose
@@ -34,11 +34,12 @@ ggprotein(af, view = protein_view(turn = 20)) +
   geom_residue(aes(size = variants, fill = am_pathogenicity), data = by_class) +
   scale_fill_gradient2(low = "#3b6fb6", mid = "#f2f2f2", high = "#c0143c",
     midpoint = 0.5, limits = c(0, 1), name = "AlphaMissense\nmean") +
-  scale_size_area(max_size = 3.5) +
-  facet_wrap(~ class)
+  scale_size_area(max_size = 3.5, name = "ClinVar missense\nvariants") +
+  facet_wrap(~ class) +
+  theme(legend.position = "bottom")
 ```
 
-<p align="center"><img src="../man/figures/gallery/facets-ggplot.webp" alt="Three panels of the same p53 AlphaFold model in grey, titled Pathogenic (244), Uncertain (577) and Benign (160). In the pathogenic panel red spheres pack the DNA-binding domain and the tails are bare; in the benign panel small blue spheres line the long disordered loops and few sit on the domain; the uncertain panel has red spheres on the domain and blue ones along the loops"></p>
+<p align="center"><img src="../man/figures/gallery/facets-ggplot.webp" alt="Three panels of the same p53 AlphaFold model in grey, titled Pathogenic (244), Uncertain (577) and Benign (160). In the pathogenic panel red spheres pack the DNA-binding domain and the tails are bare; in the benign panel small blue spheres line the long disordered loops and few show on the domain; the uncertain panel has red spheres on the domain and blue ones along the loops"></p>
 
 ## AlphaFold confidence in AlphaFold DB's own bands
 
@@ -96,8 +97,8 @@ that moves when KRAS turns on (the KRAS switch row below).
 
 <table>
 <tr><th>ggplot2</th><th>pymol_save()</th></tr>
-<tr><td width="50%"><img src="../man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey with its P-loop purple, switch I pale blue, switch II teal and helix α3 green, sotorasib as orange sticks between switch II and α3, the side chains of its pocket as dark sticks, C12 as a magenta sphere and GDP as grey sticks above"></td>
-<td width="50%"><img src="../man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks between teal switch II and green helix α3, pocket residues as dark sticks, C12 as a magenta sphere, GDP in grey sticks above"></td></tr>
+<tr><td width="50%"><img src="../man/figures/gallery/pocket-ggplot.webp" alt="KRAS drawn by ggplot2 in pale grey with its P-loop purple, switch I pale blue, switch II teal and helix α3 green, sotorasib as orange sticks between switch II and α3, its pocket's side chains as dark sticks and glycines as small dark spheres, C12 as a magenta sphere and GDP as grey sticks above"></td>
+<td width="50%"><img src="../man/figures/gallery/pocket-pymol.webp" alt="The same plot ray-traced by PyMOL: sotorasib in orange sticks between teal switch II and green helix α3, pocket residues as dark sticks and glycines as small dark spheres, C12 as a magenta sphere, GDP in grey sticks above"></td></tr>
 </table>
 
 ## Pembrolizumab takes PD-L1's place on PD-1
@@ -197,7 +198,7 @@ and reads its BAM files by URL.
 
 <table>
 <tr><th width="55%">ggjbrowse + ggplot2, composed with patchwork</th><th width="45%">pymol_save() of the structure panel</th></tr>
-<tr><td><img src="../man/figures/met-linked.webp" alt="Four panels, top to bottom: NCI-H596 RNA-seq coverage over MET exons 13 to 15 with an arc of 339 reads joining exon 13 to exon 15 and almost no coverage on exon 14; EBC-1 RNA-seq with arcs of 462 and 475 reads into and out of exon 14; NCI-H596 DNA reads sorted on the first base of the intron after exon 14, every read carrying a red T; and CBL's TKB domain in pale grey holding the short orange MET peptide, phosphotyrosine 1003 as magenta sticks and the CBL side chains round it as teal ones"></td>
+<tr><td><img src="../man/figures/met-linked.webp" alt="Four panels, top to bottom: NCI-H596 RNA-seq coverage over MET exons 13 to 15 with an arc of 339 reads joining exon 13 to exon 15 and almost no coverage on exon 14; EBC-1 RNA-seq with arcs of 462 and 475 reads into and out of exon 14; NCI-H596 DNA reads sorted on the first base of the intron after exon 14, every read that covers that base carrying a red T; and CBL's TKB domain in pale grey holding the short orange MET peptide, phosphotyrosine 1003 as magenta sticks and the CBL side chains round it as teal ones"></td>
 <td><img src="../man/figures/met-pymol.webp" alt="The structure panel ray-traced by PyMOL: CBL's TKB domain in pale blue, the orange MET peptide in its groove, pY1003 in magenta sticks against teal CBL residues"></td></tr>
 <tr><td colspan="2">NCI-H596 joins exon 13 straight to exon 15 in 339 reads and enters exon
 14 in 8, and all 15 of its DNA reads at the first base of the next intron

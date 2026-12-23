@@ -116,7 +116,11 @@ structure_plot <- ggprotein(m) +
   scale_colour_manual(values = c(A = "#3466a8", B = "#7cbf8a", C = "#a9cbe8", D = "#e3b7cb",
     "exon 10" = "#e8702a"), name = NULL) +
   geom_residue(data = ~ subset(.x, residue_name == "FBP"), fill = "grey15", size = 2.6) +
-  geom_residue(data = data.frame(chain = "A", residue = 433), fill = "#e8702a", size = 3)
+  geom_residue(data = data.frame(chain = "A", residue = 433), fill = "#e8702a", size = 3) +
+  geom_residue_label(aes(label = "K433"), data = data.frame(chain = "A", residue = 433),
+    nudge_x = -24, nudge_y = -14) +
+  geom_residue_label(aes(label = "activator"), nudge_x = 26, nudge_y = -4,
+    data = ~ subset(.x, residue_name == "FBP" & chain == "B"))
 
 pymol_save(structure_plot, "pkm.png")
 ```

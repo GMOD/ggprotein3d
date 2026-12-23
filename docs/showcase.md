@@ -23,7 +23,7 @@ track the real ones at r = 0.88 (panel C). Moved along it as far as helps, the
 open structure comes within 4.3 Å RMSD of the closed one, from 7.1 Å where it
 starts.
 
-<p align="center"><img src="../man/figures/showcase/mode.webp" alt="Adenylate kinase in three panels. A, the open structure as a grey cartoon with its LID domain orange and its NMP-binding domain blue, arrows on both pointing inward toward the core. B, the overlap of each of the ten slowest modes with the real move: mode 1 reaches 0.80 and the rest stay under 0.31. C, how far each residue moves, the crystals' own distances in grey and mode 1's as a black line, both peaking over the shaded LID and NMP-binding spans"></p>
+<p align="center"><img src="../man/figures/showcase/mode.webp" alt="Adenylate kinase in three panels. A, the open structure as a grey cartoon with its LID domain orange and its NMP-binding domain blue, arrows on both pointing toward each other across the cleft between them. B, the overlap of each of the ten slowest modes with the real move: mode 1 reaches 0.80 and the rest stay under 0.31. C, how far each residue moves, the crystals' own distances in grey and mode 1's as a black line, both peaking over the shaded LID and NMP-binding spans"></p>
 
 The animation follows the mode, with the closed crystal's two domains drawn
 behind as thin lines, and the distance to the closed crystal below:
@@ -39,7 +39,8 @@ mode1 <- matrix(modes[, 3 * n - 6], ncol = 3, byrow = TRUE)   # after the six ri
 ggprotein(list(open = open, moved = move(open, 85 * mode1), closed = closed)) +
   geom_backbone(aes(colour = domain), data = only("open")) +
   geom_segment(aes(px, py, xend = to_x, yend = to_y), data = arrows,
-    arrow = grid::arrow(length = grid::unit(1.3, "mm"), type = "closed"))
+    arrow = grid::arrow(length = grid::unit(1.3, "mm"), type = "closed")) +
+  scale_colour_manual(values = c(LID = "#e66100", `NMP-binding` = "#2c7fb8", core = "#c9ced6"))
 ```
 
 [tools/showcase-mode.R](../tools/showcase-mode.R). The arrows are a plain
@@ -67,7 +68,7 @@ sampled), the top 26 pairs are nearly all close together in bovine BPTI: 25 of
 Pairs fewer than five residues apart in the sequence are left out of both
 counts, since they are always close.
 
-<p align="center"><img src="../man/figures/showcase/contacts.webp" alt="BPTI in three panels. A, 120 of the alignment's sequences as coloured tiles, with six orange Cys columns conserved down nearly the whole family. B, a contact map: the crystal's contacts as grey squares above the diagonal and the top 26 coupled pairs as points below it, nearly all of them inside the grey, three orange disulfides among them and one red pair farther than 10 angstroms. C, BPTI as a pale cartoon with each of the 26 pairs drawn as a line between its two residues, teal within 10 angstroms, orange for the disulfides, one red"></p>
+<p align="center"><img src="../man/figures/showcase/contacts.webp" alt="BPTI in three panels. A, 120 of the alignment's sequences as coloured tiles, with six orange Cys columns conserved down nearly the whole family. B, a contact map: the crystal's contacts as grey squares above the diagonal and the top 26 coupled pairs as large points below it and again as small ones above, where nearly all fall on the grey, three orange disulfides among them and one red pair farther than 10 angstroms. C, BPTI as a pale cartoon with each of the 26 pairs drawn as a line between its two residues, teal within 10 angstroms, orange for the disulfides, one red"></p>
 
 ```r
 score <- couplings(alignment)                 # one solve() of the covariance matrix
@@ -113,8 +114,10 @@ per_residue <- aggregate(unexplained ~ residue, both, mean)
 
 ggprotein(pten, view = protein_view(turn = -30, tilt = 20)) +
   geom_backbone(aes(colour = unexplained),
-    data = function(d) merge(d, per_residue, all.x = TRUE)) +
-  scale_colour_gradient2(low = "#b2182b", mid = "#ece9e6", high = "#4a7fb5")
+    data = function(d) merge(d[d$residue %in% 14:351, ], per_residue, all.x = TRUE)) +
+  scale_colour_gradient2(low = "#b2182b", mid = "#ece9e6", high = "#4a7fb5",
+    limits = c(-2.5, 2.5), oob = scales::squish) +
+  geom_residue(data = data.frame(residue = c(92, 124, 130)), fill = "#f2c14e", size = 3)
 ```
 
 [tools/showcase-pten.R](../tools/showcase-pten.R). One scale spans all three
@@ -162,7 +165,10 @@ axes <- prcomp(shape[compared, ])
 # the middle structures of two groups, their switches over one core
 ggprotein(drawn, view = protein_view(turn = 0, tilt = 25)) +
   geom_backbone(aes(colour = shown),
-    data = ~ subset(parts(.x), !core | structure == names(drawn)[1]))
+    data = ~ subset(parts(.x), !core | structure == names(drawn)[1])) +
+  scale_colour_manual(values = c(colours, core = "#dfe2e7")) +
+  # the nucleotide lies behind the switches from here
+  geom_residue(data = nucleotide, fill = "grey25", size = 2.5, on_top = TRUE)
 ```
 
 [tools/showcase-kras.R](../tools/showcase-kras.R). It downloads a few hundred
@@ -202,7 +208,12 @@ mean(apply(near %*% slid, 2, max) >= max(in_ball)) # how often that gathers as t
 
 ggprotein(complex, view = protein_view(turn = 120, tilt = 20)) +
   geom_backbone(aes(colour = part), data = pieces) +
-  geom_residue(aes(size = tumours, fill = to_degron < 10), data = sites)
+  # the degron is eight residues, and would be a thread beside the propeller
+  geom_backbone(aes(colour = part), data = ~ subset(pieces(.x), chain == "C"), tube_radius = 0.75) +
+  scale_colour_manual(values = c(Skp1 = "#c9ced6", FBXW7 = "#9fb9d9", `cyclin E degron` = "#1b7f79")) +
+  geom_residue(aes(size = tumours, fill = to_degron < 10), data = sites) +
+  scale_fill_manual(values = c(`TRUE` = "#c0143c", `FALSE` = "grey70")) +
+  scale_size_area(max_size = 5)
 ```
 
 [tools/showcase-tumours.R](../tools/showcase-tumours.R). The mutations come

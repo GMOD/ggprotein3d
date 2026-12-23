@@ -151,12 +151,12 @@ points on the page. At each point, the helper finds the last polygon painted
 that holds the point. It also ray-casts the scene there itself to find the
 polygon nearest the viewer, and compares the two.
 
-- On 1TUP's chain B and on the superposed pair of the figure, the two agree at
-  more than 99 points in 100.
+- At 4,000 random points they agree on 99.9% of those that fall on 1TUP's chain
+  B, and on 99.4% of those on the superposed pair of the figure.
 - Where they differ, the painted polygon lies within about 0.1 Å of the
   nearest one.
 - The test "what is painted of a structure is what a ray cast of it sees" runs
-  the comparison on 1TUP's chain B on every push.
+  the comparison on 1TUP's chain B on every push, and fails below 97%.
 - "a structure's spheres show where a ray cast of it sees them" compares the
   two at random points of 27 spheres on that chain, against the scene before
   any polygon is cut at a sphere.

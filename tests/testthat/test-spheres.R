@@ -157,3 +157,45 @@ test_that("backbone layers are sorted by depth, and one drawn again lies over th
   expect_equal(top(at(0, "blue"), at(3, "red")), red)
   expect_equal(top(at(0, "blue"), at(0, "red")), red)
 })
+
+# A scene of polygons, each a matrix of its corners' x, y and z, and one
+# sphere: how much of the sphere's disc shows what a ray cast does
+sphere_agrees <- function(corners, sphere, opaque = TRUE, first = integer(), then = integer()) {
+  len <- vapply(corners, nrow, 1L)
+  v <- do.call(rbind, corners)
+  p <- with_spheres(c(list(len = len, x = v[, 1], y = v[, 2]), polygon_planes(len, v[, 1], v[, 2], v[, 3]),
+    list(surface = seq_along(len), along = rep(0, length(len)))), sphere)
+  p$opaque[length(p$len)] <- opaque
+  p$first <- first
+  p$then <- then
+  p$id <- seq_along(p$len)
+  cut <- cut_at_spheres(p)
+  shown <- visible_order(cut[setdiff(names(cut), c("first", "then", "id"))], 0.02, cut$first, cut$then)
+  set.seed(1)
+  # short of the outline, which is a polygon's of SPHERE_SIDES
+  r <- 0.98 * sphere[4] * sqrt(runif(3000))
+  a <- runif(3000, 0, 2 * pi)
+  px <- sphere[1] + r * cos(a)
+  py <- sphere[2] + r * sin(a)
+  mean(cut$id[shown$from[shows_at(shown, px, py)]] == nearest_at(p, px, py))
+}
+
+test_that("a polygon's far end does not say which side of a sphere it is on", {
+  steep <- cbind(c(1.45, -2.3, -0.89, 0.93), c(-0.27, 1.74, -0.38, -1.91), c(-2.81, 1.32, 3.02, 2.36))
+  expect_gt(sphere_agrees(list(steep), c(-0.62, -0.3, 0.13, 0.31)), 0.98)
+})
+
+test_that("a sphere that is not opaque tints all that is inside and behind it", {
+  # two halves of one slanted sheet, the first told to be painted before the other
+  half <- function(y) cbind(c(-2, 2, 2, -2), y, c(-2, 2, 2, -2))
+  expect_gt(sphere_agrees(list(half(c(0, 0, 2, 2)), half(c(-2, -2, 0, 0))), c(0, 0, 0, 1),
+    opaque = FALSE, first = 1L, then = 2L), 0.98)
+})
+
+test_that("a polygon through many spheres is cut at each", {
+  at <- expand.grid(x = seq(1.5, by = 2.5, length.out = 4), y = seq(1.5, by = 2.5, length.out = 4))
+  p <- do.call(with_spheres, c(list(flat(11, z0 = 0.6)), lapply(seq_len(16), function(i) c(at$x[i], at$y[i], 0, 1))))
+  cut <- cut_at_spheres(p)
+  part <- is.na(cut$ball)
+  expect_equal(sum(abs(polygon_area(cut$len, cut$x, cut$y))[part]), 121 - 16 * pi * 0.8^2, tolerance = 0.005)
+})

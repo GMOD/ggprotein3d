@@ -425,7 +425,9 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
 # each hide the next, round a ring, have no order that paints them all right:
 # the pair that matters at the fewest pixels is left out of each ring, among
 # those the depth order goes against. A ring left in would put every polygon
-# that follows it out of place too.
+# that follows it out of place too. After the first RINGS_APART rings, which
+# only many marks that are not opaque make, more than one pair goes at a time
+RINGS_APART <- 100
 ring_breaks <- function(key, before, after, pixels) {
   n <- length(key)
   live <- seq_along(before)
@@ -442,9 +444,13 @@ ring_breaks <- function(key, before, after, pixels) {
     }
     if (!length(live)) return(broken)
     against <- live[key[before[live]] >= key[after[live]]]
-    least <- against[which.min(pixels[against])]
+    least <- if (length(broken) < RINGS_APART) {
+      against[which.min(pixels[against])]
+    } else {
+      utils::head(against[order(pixels[against])], length(broken) %/% (RINGS_APART / 2))
+    }
     broken <- c(broken, least)
-    live <- live[live != least]
+    live <- live[!live %in% least]
   }
 }
 

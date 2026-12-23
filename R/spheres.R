@@ -8,8 +8,8 @@
 SPHERE_SIDES <- 40
 # How far a cut may lie from the circle it follows, in angstroms
 ROUND_WITHIN <- 0.02
-# Rounds of cuts at most. Each halves what a polygon spans of the circle,
-# until a line follows the arc it is left with
+# Rounds of cuts at most for each sphere a polygon meets. Each halves what the
+# polygon spans of the circle, until a line follows the arc it is left with
 SPHERE_ROUNDS <- 12
 
 # Spheres as items of a scene, `above` nearer the viewer than their depth
@@ -154,7 +154,7 @@ cut_at_spheres <- function(p) {
     q <- c(part[c("len", "x", "y", "gx", "gy")], Map(c, part[ball], spheres))
     sphere_meets(q, k, by + n)
   }
-  for (round in seq_len(SPHERE_ROUNDS)) {
+  for (round in seq_len(SPHERE_ROUNDS * max(tabulate(k)))) {
     m <- meets(k, by)
     crosses <- which(m$near < m$radius - 1.5 * ROUND_WITHIN & m$far > m$radius + 1.5 * ROUND_WITHIN &
       m$front > ROUND_WITHIN)
@@ -202,14 +202,48 @@ cut_at_spheres <- function(p) {
     Map(c, lapply(p[fields], `[`, stay), lapply(part[fields], `[`, keep))
   )
   told <- part_pairs(out$from, n0, first, then)
-  out$first <- told$first
-  out$then <- told$then
   out$from <- NULL
   out$beside <- out$side <- rep(NA_integer_, length(out$len))
   # but for a part that is inside another sphere
   against <- against[k[against] %in% keep]
   at <- length(stay) + match(k[against], keep)
   out$beside[at] <- match(by[against], stay)
-  out$side[at] <- ifelse(m$front[against] + m$back[against] > 0, 1L, -1L)
+  out$side[at] <- ifelse(over_middle(part, k[against], p, by[against]) > 0, 1L, -1L)
+  # Two parts in front of a sphere, behind it or inside one that is not opaque
+  # share no edge with each other, and an order between them could go round a
+  # ring with the sphere
+  inner <- which(m$far < m$radius + 2 * ROUND_WITHIN & !p$opaque[by] & k %in% keep)
+  sphere <- out$beside
+  side <- out$side
+  sphere[length(stay) + match(k[inner], keep)] <- match(by[inner], stay)
+  side[length(stay) + match(k[inner], keep)] <- 0L
+  apart <- (sphere[told$first] == sphere[told$then] & side[told$first] != side[told$then]) %in% TRUE
+  out$first <- told$first[!apart]
+  out$then <- told$then[!apart]
   out
+}
+
+# How far in front of the middle of sphere `by` of a scene `p` polygon `k` of
+# `part` is, where it comes nearest to it on the page. A polygon outside a
+# sphere is all in front of it or all behind over the sphere's outline, and
+# may be either past that
+over_middle <- function(part, k, p, by) {
+  if (!length(k)) return(numeric())
+  corner <- take_polygons(part, k)
+  id <- rep.int(seq_along(k), corner$len)
+  nxt <- next_vertex(corner$len)
+  x <- corner$x - p$xm[by][id]
+  y <- corner$y - p$ym[by][id]
+  ex <- x[nxt] - x
+  ey <- y[nxt] - y
+  long <- ex^2 + ey^2
+  t <- ifelse(long > 0, pmin(pmax(-(x * ex + y * ey) / long, 0), 1), 0)
+  x <- x + t * ex
+  y <- y + t * ey
+  turn <- ex * y - ey * x
+  around <- least(turn, id) >= 0 | least(-turn, id) >= 0
+  at <- order(id, x^2 + y^2)[cumsum(c(1L, corner$len[-length(k)]))]
+  x <- p$xm[by] + ifelse(around, 0, x[at])
+  y <- p$ym[by] + ifelse(around, 0, y[at])
+  part$z0[k] + part$gx[k] * x + part$gy[k] * y - p$z0[by]
 }

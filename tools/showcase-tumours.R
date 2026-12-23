@@ -170,9 +170,9 @@ structure_panel <- ggprotein(complex, view = protein_view(turn = 120, tilt = 20)
   geom_residue(aes(size = tumours, fill = to_degron < 10), data = sites) +
   scale_fill_manual(values = c(`TRUE` = "#c0143c", `FALSE` = "grey70"), guide = "none") +
   scale_size_area(max_size = 5, guide = "none") +
-  geom_residue_label(aes(label = "R465"), data = data.frame(protein_pos = 465), nudge_x = -14, nudge_y = 8) +
+  geom_residue_label(aes(label = "R465"), data = data.frame(protein_pos = 465), nudge_x = 14, nudge_y = -7) +
   geom_residue_label(aes(label = "R479"), data = data.frame(protein_pos = 479), nudge_x = 6, nudge_y = 13) +
-  geom_residue_label(aes(label = "R505"), data = data.frame(protein_pos = 505), nudge_x = 14, nudge_y = -7) +
+  geom_residue_label(aes(label = "R505"), data = data.frame(protein_pos = 505), nudge_x = -14, nudge_y = 8) +
   theme(legend.position = "bottom")
 fig <- (sweep / along + plot_layout(heights = c(2.1, 1)) | structure_panel) + plot_layout(widths = c(1.15, 1)) +
   plot_annotation(tag_levels = "A") & theme(plot.tag = element_text(face = "bold", size = 11))
