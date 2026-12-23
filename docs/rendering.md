@@ -51,7 +51,9 @@ ray-casts the cartoon into an image with 0.1 mm pixels (`sampling`) and reads
 from it which polygons show and the order to paint them in. Two polygons that
 pass through each other are each cut along the line they meet on, so two
 superposed chains interleave as they do in PyMOL and Mol\*, and a hidden
-polygon is left out of the file. The cartoon is built again each time the plot
+polygon is left out of the file. `geom_residue()`'s spheres are sorted with
+the cartoon's polygons, so a helix hides a sphere behind it, unless the layer
+has `on_top = TRUE`. The cartoon is built again each time the plot
 is drawn, in about a second for a protein of 400 residues.
 [hidden-surfaces.md](hidden-surfaces.md) describes the method, what it is
 checked against and its limits.

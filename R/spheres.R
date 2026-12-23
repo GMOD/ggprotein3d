@@ -1,0 +1,215 @@
+# geom_residue()'s spheres in the cartoon's scene. A sphere is painted whole,
+# as the circles sphere_grob() draws, between the polygons behind it and those
+# in front. A polygon that passes through it is first cut on the circle the
+# two meet in: the part inside the sphere is hidden, and the part outside is
+# all behind the sphere or all in front.
+
+# Sides of the polygon that stands for a sphere in visible_order()'s image
+SPHERE_SIDES <- 40
+# How far a cut may lie from the circle it follows, in angstroms
+ROUND_WITHIN <- 0.02
+# Rounds of cuts at most. Each halves what a polygon spans of the circle,
+# until a line follows the arc it is left with
+SPHERE_ROUNDS <- 12
+
+# Spheres as items of a scene, `above` nearer the viewer than their depth
+sphere_surfaces <- function(s, mm, above = 0) {
+  n <- nrow(s)
+  r <- s$r / mm
+  z <- s$depth + above
+  around <- seq(0, 2 * pi, length.out = SPHERE_SIDES + 1)[-1]
+  list(
+    len = rep(SPHERE_SIDES, n), x = as.vector(t(s$x + outer(r, cos(around)))),
+    y = as.vector(t(s$y + outer(r, sin(around)))),
+    z0 = z, gx = rep(0, n), gy = rep(0, n), xm = s$x, ym = s$y, zmin = z, zmax = z + r,
+    surface = seq_len(n), along = rep(0, n), opaque = s$opaque, ball = r,
+    fill = rep(NA_character_, n), stroke = rep(NA_character_, n), sphere = seq_len(n),
+    first = integer(), then = integer()
+  )
+}
+
+# The polygons `i` and spheres `by` of a scene, pair by pair: the circle each
+# polygon's plane meets the sphere in, and how the polygon lies to it
+sphere_meets <- function(p, i, by) {
+  gx <- p$gx[i]
+  gy <- p$gy[i]
+  steep <- 1 + gx^2 + gy^2
+  # the plane's depth over the sphere's middle, and the circle's middle,
+  # straight out from there to the plane, all from the sphere's middle
+  over <- p$z0[i] + gx * p$xm[by] + gy * p$ym[by] - p$z0[by]
+  mz <- over / steep
+  mx <- p$xm[by] - gx * mz
+  my <- p$ym[by] - gy * mz
+  corner <- take_polygons(p, i)
+  id <- rep.int(seq_along(i), corner$len)
+  nxt <- next_vertex(corner$len)
+  # each corner from the circle's middle, along the plane
+  x <- corner$x - mx[id]
+  y <- corner$y - my[id]
+  z <- gx[id] * x + gy[id] * y
+  # and the nearest each edge comes to it
+  ex <- x[nxt] - x
+  ey <- y[nxt] - y
+  ez <- z[nxt] - z
+  long <- ex^2 + ey^2 + ez^2
+  t <- ifelse(long > 0, pmin(pmax(-(x * ex + y * ey + z * ez) / long, 0), 1), 0)
+  edge <- sqrt((x + t * ex)^2 + (y + t * ey)^2 + (z + t * ez)^2)
+  side <- ex * y - ey * x
+  around <- least(side, id) >= 0 | least(-side, id) >= 0
+  list(
+    corner = corner, id = id, x = x, y = y, z = z, mx = mx, my = my,
+    # its farthest and nearest corners from the viewer, from the sphere's middle
+    back = least(z, id) + mz, front = mz - least(-z, id), level = over - gx * p$xm[by] - gy * p$ym[by],
+    radius = sqrt(pmax(p$ball[by]^2 - over^2 / steep, 0)),
+    near = ifelse(around, 0, least(edge, id)), far = -least(-sqrt(x^2 + y^2 + z^2), id)
+  )
+}
+
+# The least of `v` over each polygon's vertices
+least <- function(v, id) v[order(id, v)][cumsum(c(1L, tabulate(id)[-max(id)]))]
+
+# Whether each polygon has a part farther than the sphere's middle, and one
+# nearer. Outside the sphere, the first is behind it and the second in front
+straddles <- function(m) m$back < -ROUND_WITHIN & m$front > ROUND_WITHIN
+
+# The lines, a x + b y + c = 0, to cut polygons along where they cross the
+# circles `m`, sphere_meets(). One that straddles the sphere's middle depth is
+# cut there first. Of the rest, a polygon that spans so little of its circle
+# that a line keeps to the arc is cut on that line, above 0 outside the sphere.
+# One that spans more is halved, by a line from the circle's middle through its
+# own, and its halves are cut in turn.
+sphere_cuts <- function(m, gx, gy) {
+  len <- m$corner$len
+  ux <- sum_by(m$x, len)
+  uy <- sum_by(m$y, len)
+  # any way will do from the circle's middle to a polygon's that lies on it
+  here <- ux^2 + uy^2 < 1e-12
+  ux[here] <- 1
+  uy[here] <- 0
+  uz <- gx * ux + gy * uy
+  long <- sqrt(ux^2 + uy^2 + uz^2)
+  ux <- ux / long
+  uy <- uy / long
+  uz <- uz / long
+  # the cosine of the widest angle a corner makes with that way
+  far <- sqrt(m$x^2 + m$y^2 + m$z^2)
+  span <- least(ifelse(far > 1e-9, (m$x * ux[m$id] + m$y * uy[m$id] + m$z * uz[m$id]) / far, 1), m$id)
+  halve <- m$radius * (1 - span) > 2 * ROUND_WITHIN
+  a <- ifelse(halve, -uy, ux + gx * uz)
+  b <- ifelse(halve, ux, uy + gy * uz)
+  c <- -a * m$mx - b * m$my - ifelse(halve, 0, m$radius * (1 + span) / 2)
+  level <- straddles(m)
+  list(a = ifelse(level, gx, a), b = ifelse(level, gy, b), c = ifelse(level, m$level, c))
+}
+
+# The pairs of a scene's polygons and spheres near enough on the page to
+# touch, the polygon not all behind the sphere's middle, where the sphere's
+# front hides it and no cut would show
+sphere_pairs <- function(p) {
+  ball <- which(!is.na(p$ball))
+  flat <- which(is.na(p$ball))
+  if (!length(ball) || !length(flat)) return(list(i = integer(), by = integer()))
+  id <- rep.int(seq_along(p$len), p$len)
+  reach <- sqrt(-least(-((p$x - p$xm[id])^2 + (p$y - p$ym[id])^2), id))
+  flat <- flat[order(p$xm[flat])]
+  from <- findInterval(p$xm[ball] - p$ball[ball] - max(reach[flat]), p$xm[flat]) + 1L
+  to <- findInterval(p$xm[ball] + p$ball[ball] + max(reach[flat]), p$xm[flat])
+  i <- flat[sequence(to - from + 1L, from = from)]
+  by <- rep.int(ball, to - from + 1L)
+  touch <- (p$xm[i] - p$xm[by])^2 + (p$ym[i] - p$ym[by])^2 < (reach[i] + p$ball[by])^2 &
+    p$zmax[i] > p$z0[by] & p$zmin[i] < p$zmax[by]
+  list(i = i[touch], by = by[touch])
+}
+
+#' A scene with the polygons that pass through its spheres cut at them
+#'
+#' @param p A scene, as visible_order() takes one, with its pairs `first` and
+#'   `then`; any other field of it goes with each polygon's parts.
+#' @return The scene, without the parts inside an opaque sphere. A part outside
+#'   one, against it, has the sphere's number as `beside` and 1 as `side` where it
+#'   is in front of the sphere, -1 where it is behind: the two are as deep where
+#'   they meet, which the image is too coarse to tell.
+#' @noRd
+cut_at_spheres <- function(p) {
+  n0 <- length(p$len)
+  pairs <- sphere_pairs(p)
+  if (!length(pairs$i)) return(p)
+  first <- p$first
+  then <- p$then
+  p$first <- p$then <- NULL
+  p$from <- seq_len(n0)
+  fields <- setdiff(names(p), c("len", "x", "y"))
+  # the polygons that cross a sphere are taken out to be cut, and their parts
+  # put after the rest; `part` is a scene of them, and `k` and `by` are
+  # the pairs, by the polygon's place in it
+  touched <- unique(pairs$i)
+  part <- c(take_polygons(p, touched), lapply(p[fields], `[`, touched))
+  k <- match(pairs$i, touched)
+  by <- pairs$by
+  ball <- c("ball", "xm", "ym", "z0")
+  spheres <- p[ball]
+  # a scene of the parts and, after them, the spheres' middles, by number
+  meets <- function(k, by) {
+    n <- length(part$len)
+    q <- c(part[c("len", "x", "y", "gx", "gy")], Map(c, part[ball], spheres))
+    sphere_meets(q, k, by + n)
+  }
+  for (round in seq_len(SPHERE_ROUNDS)) {
+    m <- meets(k, by)
+    crosses <- which(m$near < m$radius - 1.5 * ROUND_WITHIN & m$far > m$radius + 1.5 * ROUND_WITHIN &
+      m$front > ROUND_WITHIN)
+    # a polygon that crosses two spheres is cut by one in each round
+    crosses <- crosses[!duplicated(k[crosses])]
+    if (!length(crosses)) break
+    cut <- k[crosses]
+    line <- sphere_cuts(meets(cut, by[crosses]), part$gx[cut], part$gy[cut])
+    whole <- take_polygons(part, cut)
+    sides <- lapply(c(TRUE, FALSE), function(positive) {
+      clip_polygons(whole$len, whole$x, whole$y, line$a, line$b, line$c, positive)
+    })
+    # both sides of each go after the polygons left whole
+    n <- length(part$len)
+    stay <- setdiff(seq_len(n), cut)
+    each <- c(stay, cut, cut)
+    kept <- take_polygons(part, stay)
+    now <- lapply(part[fields], `[`, each)
+    part <- c(Map(c, kept, sides[[1]], sides[[2]])[c("len", "x", "y")], now)
+    place <- split(seq_along(each), factor(each, levels = seq_len(n)))
+    by <- rep.int(by, lengths(place)[k])
+    k <- unlist(place[k], use.names = FALSE)
+    # a side with no corners, where the line only touches the polygon
+    real <- part$len >= 3
+    if (!all(real)) {
+      ok <- which(real)
+      part <- c(take_polygons(part, ok), lapply(part[fields], `[`, ok))
+      left <- real[k]
+      by <- by[left]
+      k <- match(k[left], ok)
+    }
+    part$xm <- sum_by(part$x, part$len) / part$len
+    part$ym <- sum_by(part$y, part$len) / part$len
+  }
+  m <- meets(k, by)
+  inside <- m$far < m$radius + 2 * ROUND_WITHIN & p$opaque[by]
+  # one that still crosses it lies along its middle's depth, behind its front
+  against <- which(!inside & abs(m$near - m$radius) < 2 * ROUND_WITHIN)
+  drop <- unique(k[inside])
+  # the scene again: the polygons no sphere touches, then the parts
+  stay <- setdiff(seq_len(n0), touched)
+  keep <- setdiff(seq_along(part$len), drop)
+  out <- c(
+    Map(c, take_polygons(p, stay), take_polygons(part, keep)),
+    Map(c, lapply(p[fields], `[`, stay), lapply(part[fields], `[`, keep))
+  )
+  told <- part_pairs(out$from, n0, first, then)
+  out$first <- told$first
+  out$then <- told$then
+  out$from <- NULL
+  out$beside <- out$side <- rep(NA_integer_, length(out$len))
+  # but for a part that is inside another sphere
+  against <- against[k[against] %in% keep]
+  at <- length(stay) + match(k[against], keep)
+  out$beside[at] <- match(by[against], stay)
+  out$side[at] <- ifelse(m$front[against] + m$back[against] > 0, 1L, -1L)
+  out
+}

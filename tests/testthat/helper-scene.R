@@ -32,6 +32,9 @@ nearest_at <- function(p, px, py) {
   for (i in seq_along(p$len)) {
     k <- inside_polygon(p, start, i, px, py)
     z <- p$z0[i] + p$gx[i] * px[k] + p$gy[i] * py[k]
+    if (!is.null(p$ball) && !is.na(p$ball[i])) {
+      z <- z + sqrt(pmax(p$ball[i]^2 - (px[k] - p$xm[i])^2 - (py[k] - p$ym[i])^2, 0))
+    }
     nearer <- z > depth[k]
     best[k[nearer]] <- i
     depth[k[nearer]] <- z[nearer]
@@ -74,4 +77,16 @@ with_radius <- function(pieces, r = 0.3) {
   if (is.null(pieces$alpha)) pieces$alpha <- NA
   if (is.null(pieces$cue)) pieces$cue <- 1
   pieces
+}
+
+# The grobs of a plot's cartoons, one a panel, from its grob drawn or not
+cartoon_grobs <- function(g) {
+  found <- list()
+  walk <- function(g) {
+    if (inherits(g, "backbone_cartoon")) found[[length(found) + 1]] <<- g
+    # a gtable's grobs are its children once it is forced
+    for (k in if (length(g$children)) g$children else g$grobs) walk(k)
+  }
+  walk(g)
+  found
 }

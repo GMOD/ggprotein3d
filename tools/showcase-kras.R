@@ -224,7 +224,8 @@ pair <- function(which, title) {
   ggprotein(drawn, view = protein_view(turn = 0, tilt = 25, chains = chain[[1]])) +
     geom_backbone(aes(colour = shown), data = ~ subset(parts(.x), !core | structure == which[1])) +
     scale_colour_manual(values = c(colours, core = "#dfe2e7"), guide = "none") +
-    geom_residue(data = nucleotide, fill = "grey25", size = 2.5) +
+    # behind the switches from here
+    geom_residue(data = nucleotide, fill = "grey25", size = 2.5, on_top = TRUE) +
     geom_residue_label(aes(label = "GDP"), data = nucleotide, nudge_x = 5, nudge_y = -20) +
     labs(title = title) + theme(plot.title = element_text(size = 9, hjust = 0.5))
 }

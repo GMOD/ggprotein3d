@@ -95,6 +95,13 @@ scale. [docs/hidden-surfaces.md](docs/hidden-surfaces.md) describes the method
 and cites its sources, and `Rscript tools/hidden-surfaces.R <out dir>` draws
 its figure.
 
+`geom_residue()`'s spheres join the cartoon's scene. Each layer's grob holds
+its shapes in angstroms, and `share_scene()` in `geoms.R` wraps the `render()` of
+the plot's ggplot2 `Layout`, which is handed every layer's grobs, to put them
+in one. `spheres.R` cuts the polygons that pass through a sphere. `render()` is
+internal to ggplot2: were it renamed, the spheres would draw over the cartoon,
+and `test-spheres.R` would fail.
+
 ## Static renders
 
 `pymol_script()` in `R/pymol.R` compiles from the same `protein3d_spec()` the

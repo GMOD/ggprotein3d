@@ -48,7 +48,7 @@ ggprotein(m, view = protein_view(turn = 30, tilt = 50)) +
     labels = c(A = "p53 A", B = "p53 B", C = "p53 C", E = "DNA E", F = "DNA F"), name = NULL
   ) +
   geom_residue(data = ~ subset(.x, !polymer), fill = "grey50", size = 2.5) +  # zinc
-  geom_residue(data = v, fill = "#d1007a", size = 4) +
+  geom_residue(data = v, fill = "#d1007a", size = 4, on_top = TRUE) +  # R175 is behind a strand
   geom_residue_label(aes(label = id), data = v) +
   geom_distance("A:248", "B:248")
 ```

@@ -11,6 +11,7 @@ geom_residue(
   ...,
   mark = c("sphere", "stick"),
   shine = 0.6,
+  on_top = FALSE,
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -69,6 +70,9 @@ lists which parameters it can accept.
 
 \item{shine}{Strength of the sphere's highlight, 0 for flat discs.}
 
+\item{on_top}{\code{TRUE} to draw the spheres over the whole cartoon, so that none
+is hidden. \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} hide them all the same.}
+
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
 
@@ -99,6 +103,12 @@ without \code{chain}, the mapped chain. Its other columns can map aesthetics
 \details{
 A sphere's color is its \code{fill}, as a filled point's is, so residues take a
 scale of their own beside the backbone's \code{colour}.
+
+A sphere is centered on its residue's CA, and the cartoon hides it where
+the cartoon is nearer the viewer, as in PyMOL and Mol*: a sphere on a helix
+stands out of its ribbon, and one at the back of the structure is hidden by
+what is in front of it. \code{on_top = TRUE} draws every sphere whole over the
+cartoon.
 
 In \code{\link[=protein3d]{protein3d()}} each residue becomes a sphere mark (or a stick mark with
 \code{mark = "stick"}) in its color, named in the view's key by its discrete

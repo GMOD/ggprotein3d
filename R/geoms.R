@@ -29,6 +29,10 @@
 #' A piece whose `alpha` is below 1 hides nothing, and what is behind it
 #' shows through.
 #'
+#' Several backbone layers are sorted with one another by depth, and so are
+#' [geom_residue()]'s spheres. A layer that draws the same residues again, in
+#' another color, shows over the first.
+#'
 #' Helices and strands are the residues' `ss` (see [structure_residues()]),
 #' the file's own record of them, which [protein3d()] and [pymol_save()] draw
 #' too; without the `ss` aesthetic they are read off the shape of the trace.
@@ -261,6 +265,10 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     )
   },
   parameters = function(self, extra = FALSE) c(LOOK, if (extra) "na.rm"),
+  draw_layer = function(self, data, params, layout, coord) {
+    share_scene(layout)
+    ggplot2::ggproto_parent(ggplot2::Geom, self)$draw_layer(data, params, layout, coord)
+  },
   draw_panel = function(data, panel_params, coord, ...) {
     if (!nrow(data)) return(grid::nullGrob())
     # The cartoon's polygons are built when the plot is drawn, because the
@@ -271,10 +279,9 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
     # y, which a flipped coord puts up the page and across it.
     at <- coord$transform(data.frame(x = c(0, 1, 0), y = c(0, 0, 1)), panel_params)
     grid::gTree(
-      pieces = data, origin = c(at$x[1], at$y[1]),
+      cartoons = list(list(pieces = data, look = cartoon_look(...))), origin = c(at$x[1], at$y[1]),
       along_x = c(at$x[2] - at$x[1], at$y[2] - at$y[1]),
       along_y = c(at$x[3] - at$x[1], at$y[3] - at$y[1]),
-      look = cartoon_look(...),
       cl = "backbone_cartoon"
     )
   }
@@ -291,14 +298,27 @@ makeContent.backbone_cartoon <- function(x) {
   ey <- x$along_y * panel
   mm <- sqrt(abs(ex[1] * ey[2] - ex[2] * ey[1]))
   if (!is.finite(mm) || mm <= 0) return(grid::setChildren(x, grid::gList()))
-  p <- do.call(cartoon_polygons, c(list(x$pieces, mm), x$look))
+  p <- scene_polygons(x$cartoons, mm, x$spheres)
   if (!length(p$len)) return(grid::setChildren(x, grid::gList()))
-  grid::setChildren(x, grid::gList(grid::polygonGrob(
-    x$origin[1] + x$along_x[1] * p$x + x$along_y[1] * p$y,
-    x$origin[2] + x$along_x[2] * p$x + x$along_y[2] * p$y,
-    id.lengths = p$len, default.units = "npc",
-    gp = grid::gpar(fill = p$fill, col = p$stroke, lwd = 0.5, linejoin = "round")
-  )))
+  page_x <- function(px, py) grid::unit(x$origin[1] + x$along_x[1] * px + x$along_y[1] * py, "npc")
+  page_y <- function(px, py) grid::unit(x$origin[2] + x$along_x[2] * px + x$along_y[2] * py, "npc")
+  # a grob to each stretch of polygons, and each of spheres of one `shine`,
+  # in the order they are painted
+  shine <- if (is.null(x$spheres)) NA_real_ else x$spheres$shine[p$sphere]
+  # rle() takes each NA for a run of its own
+  stretch <- rle(rep_len(ifelse(is.na(shine), -Inf, shine), length(p$len)))
+  last <- cumsum(stretch$lengths)
+  start <- polygon_starts(p$len)
+  grobs <- Map(function(from, to, shine) {
+    if (is.finite(shine)) {
+      s <- x$spheres[p$sphere[from:to], ]
+      return(sphere_grob(page_x(s$x, s$y), page_y(s$x, s$y), grid::unit(s$r, "mm"), s$fill, s$edge, shine))
+    }
+    v <- start[from]:(start[to] + p$len[to] - 1L)
+    grid::polygonGrob(page_x(p$x[v], p$y[v]), page_y(p$x[v], p$y[v]), id.lengths = p$len[from:to],
+      gp = grid::gpar(fill = p$fill[from:to], col = p$stroke[from:to], lwd = 0.5, linejoin = "round"))
+  }, last - stretch$lengths + 1L, last, stretch$values)
+  grid::setChildren(x, do.call(grid::gList, unname(grobs)))
 }
 
 # The widest an outline is drawn, as a share of the tube's width
@@ -321,10 +341,70 @@ MAX_PIXEL <- 0.08
 #'   paint them, and each one's `fill` and `stroke`.
 #' @noRd
 cartoon_polygons <- function(d, mm, ...) {
-  look <- cartoon_look(...)
+  scene_polygons(list(list(pieces = d, look = cartoon_look(...))), mm)
+}
+
+# How far each backbone layer is drawn in front of the one before, in
+# angstroms: a layer that draws some residues again, in another color, lies on
+# the first one's surface and shows over it, and one that draws other residues
+# is sorted with them by depth
+LAYER_ABOVE <- 0.5
+
+#' The polygons a panel's cartoons and spheres are painted as
+#'
+#' @param cartoons A list of backbone layers, each its `pieces` and its `look`.
+#' @param mm Millimetres an angstrom is drawn as.
+#' @param spheres A data frame of spheres: `x`, `y` and `depth` in angstroms,
+#'   the radius `r` in mm, and whether each is `opaque`.
+#' @return As `cartoon_polygons()`, and `sphere`: the row of `spheres` to paint
+#'   in a polygon's place, NA for a polygon.
+#' @noRd
+scene_polygons <- function(cartoons, mm, spheres = NULL) {
+  p <- panel_scene(cartoons, mm, spheres)
+  if (is.null(p)) {
+    return(list(len = integer(), x = numeric(), y = numeric(), fill = character(), stroke = character(),
+      sphere = integer()))
+  }
+  if (NROW(spheres)) p <- cut_at_spheres(p)
+  own <- c("fill", "stroke", "sphere", "first", "then")
+  # the image's pixels, in angstroms, wider for a scene of more than
+  # MAX_SAMPLES
+  pixel <- min(vapply(cartoons, function(l) l$look$sampling, 0) / mm, MAX_PIXEL)
+  area <- sum(abs(polygon_area(p$len, p$x, p$y)))
+  h <- max(pixel, sqrt(area / MAX_SAMPLES))
+  shown <- visible_order(p[setdiff(names(p), own)], h, p$first, p$then,
+    reach = 3 * max(vapply(cartoons, function(l) l$look$smooth, 0)))
+  for (f in c("fill", "stroke", "sphere")) shown[[f]] <- p[[f]][shown$from]
+  shown
+}
+
+# The cartoons and spheres of scene_polygons() as one scene, none of it cut or
+# sorted, NULL where they draw nothing: the polygons and surfaces of each
+# numbered after the last one's
+panel_scene <- function(cartoons, mm, spheres = NULL) {
+  parts <- lapply(seq_along(cartoons), function(k) {
+    cartoon_surfaces(cartoons[[k]]$pieces, mm, cartoons[[k]]$look, (k - 1) * LAYER_ABOVE)
+  })
+  if (NROW(spheres)) {
+    parts <- c(parts, list(sphere_surfaces(spheres, mm, (length(cartoons) - 1) * LAYER_ABOVE)))
+  }
+  parts <- parts[lengths(lapply(parts, `[[`, "len")) > 0]
+  if (!length(parts)) return(NULL)
+  count <- cumsum(c(0, vapply(parts, function(p) length(p$len), 0L)))
+  surfaces <- cumsum(c(0, vapply(parts, function(p) max(p$surface), 0)))
+  for (k in seq_along(parts)) {
+    parts[[k]]$surface <- parts[[k]]$surface + surfaces[k]
+    parts[[k]]$first <- parts[[k]]$first + count[k]
+    parts[[k]]$then <- parts[[k]]$then + count[k]
+  }
+  lapply(stats::setNames(nm = names(parts[[1]])), function(f) unlist(lapply(parts, `[[`, f), use.names = FALSE))
+}
+
+# One backbone layer's polygons as visible_order() takes them, `above` nearer
+# the viewer, each with the `fill` and `stroke` it is painted in
+cartoon_surfaces <- function(d, mm, look, above = 0) {
   shade <- look$shade
   outline <- look$outline
-  # the image's pixels, in angstroms
   pixel <- min(look$sampling / mm, MAX_PIXEL)
   d <- d[order(d$piece), , drop = FALSE]
   # a tube as wide as its linewidth says, in mm, or as its radius does, in
@@ -346,40 +426,67 @@ cartoon_polygons <- function(d, mm, ...) {
     outline = if (lines) thin * look$outline_width / mm else 0,
     crease = if (lines) thin * look$crease_width / mm else 0, strips = strips,
     strand_half_width = look$strand_width / 2)
-  if (!length(scene$len)) {
-    return(list(len = integer(), x = numeric(), y = numeric(), fill = character(), stroke = character()))
-  }
-  plane <- polygon_planes(scene$len, scene$x, scene$y, scene$z)
+  if (!length(scene$len)) return(list(len = integer()))
   run <- cumsum(c(TRUE, diff(d$piece) != 1))
+  row <- scene$row
   # a piece drawn with an alpha below 1 shows what is behind it
   base <- ggplot2::alpha(d$colour, d$alpha)
   opacity <- grDevices::col2rgb(base, alpha = TRUE)[4, ] / 255
-  p <- c(list(len = scene$len, x = scene$x, y = scene$y), plane,
-    list(surface = run[scene$row], along = d$piece[scene$row], opaque = opacity[scene$row] >= 1))
-  # the image's pixels are wider for a scene of more than MAX_SAMPLES
-  area <- sum(abs(polygon_area(p$len, p$x, p$y)))
-  h <- max(pixel, sqrt(area / MAX_SAMPLES))
-  shown <- visible_order(p, h, scene$first, scene$then, reach = 3 * look$smooth)
-  from <- shown$from
-  row <- scene$row[from]
   # PyMOL's lighting, `shade` of the way from flat colour: a face darkens
   # as it turns from the light and whitens where it reflects it to the
   # viewer, and a helix's inner face is a little darker than its outer one
   fill <- base[row]
-  fill <- mix_colour(fill, "black", shade * (1 - scene$bright[from]) + shade * 0.25 * scene$inside[from])
-  fill <- mix_colour(fill, "white", shade * scene$spec[from])
-  ink <- scene$ink[from]
+  fill <- mix_colour(fill, "black", shade * (1 - scene$bright) + shade * 0.25 * scene$inside)
+  fill <- mix_colour(fill, "white", shade * scene$spec)
   if (lines) {
     # a crease is drawn in its own face's colour, darkened toward the outline's
-    fill[ink == 2] <- mix_colour(fill[ink == 2], outline, 0.55)
-    fill[ink == 1] <- ggplot2::alpha(outline, opacity[row][ink == 1])
+    fill[scene$ink == 2] <- mix_colour(fill[scene$ink == 2], outline, 0.55)
+    fill[scene$ink == 1] <- ggplot2::alpha(outline, opacity[row][scene$ink == 1])
   }
-  shown$fill <- mix_colour(fill, look$background, fog_at(d$cue[row], look$fog))
-  # An opaque polygon is stroked in its own color, which closes the hairline
-  # an antialiased device leaves between two polygons. On one that is not
-  # opaque the stroke would show as a line twice as dark along every edge.
-  shown$stroke <- ifelse(opacity[row] >= 1, shown$fill, NA)
-  shown
+  fill <- mix_colour(fill, look$background, fog_at(d$cue[row], look$fog))
+  c(
+    list(len = scene$len, x = scene$x, y = scene$y),
+    polygon_planes(scene$len, scene$x, scene$y, scene$z + above),
+    list(
+      surface = run[row], along = d$piece[row], opaque = opacity[row] >= 1,
+      ball = rep(NA_real_, length(row)), fill = fill,
+      # An opaque polygon is stroked in its own color, which closes the
+      # hairline an antialiased device leaves between two polygons. On one
+      # that is not opaque the stroke would show as a line twice as dark
+      # along every edge.
+      stroke = ifelse(opacity[row] >= 1, fill, NA_character_),
+      sphere = rep(NA_integer_, length(row)), first = scene$first, then = scene$then
+    )
+  )
+}
+
+# geom_backbone() and geom_residue() are layers of their own, which ggplot2
+# draws one over the other, and a sphere is hidden by the part of the cartoon
+# in front of it. Each layer's grob holds what it draws in angstroms, and once
+# every layer of a plot has drawn, a panel's cartoons and spheres are made one
+# grob, in the place of its first cartoon. `layout` is ggplot2's, made anew
+# each time a plot is built, and its render() is handed every layer's grobs.
+share_scene <- function(layout) {
+  if (isTRUE(layout$shares_scene)) return(invisible())
+  layout$shares_scene <- TRUE
+  render <- layout$render
+  layout$render <- function(panels, ...) render(join_scenes(panels), ...)
+}
+
+# `layers` holds a list for each layer of its grob in each panel
+join_scenes <- function(layers) {
+  for (panel in seq_along(layers[[1]])) {
+    of <- function(class) which(vapply(layers, function(l) inherits(l[[panel]], class), NA))
+    cartoons <- of("backbone_cartoon")
+    spheres <- of("residue_spheres")
+    if (!length(cartoons)) next
+    scene <- layers[[cartoons[1]]][[panel]]
+    scene$cartoons <- unlist(lapply(cartoons, function(i) layers[[i]][[panel]]$cartoons), recursive = FALSE)
+    scene$spheres <- do.call(rbind, lapply(spheres, function(i) layers[[i]][[panel]]$spheres))
+    for (i in c(cartoons, spheres)) layers[[i]][[panel]] <- ggplot2::zeroGrob()
+    layers[[cartoons[1]]][[panel]] <- scene
+  }
+  layers
 }
 
 #' Residues drawn as spheres
@@ -395,6 +502,12 @@ cartoon_polygons <- function(d, mm, ...) {
 #' A sphere's color is its `fill`, as a filled point's is, so residues take a
 #' scale of their own beside the backbone's `colour`.
 #'
+#' A sphere is centered on its residue's CA, and the cartoon hides it where
+#' the cartoon is nearer the viewer, as in PyMOL and Mol*: a sphere on a helix
+#' stands out of its ribbon, and one at the back of the structure is hidden by
+#' what is in front of it. `on_top = TRUE` draws every sphere whole over the
+#' cartoon.
+#'
 #' In [protein3d()] each residue becomes a sphere mark (or a stick mark with
 #' `mark = "stick"`) in its color, named in the view's key by its discrete
 #' fill value. In a plot of several structures, a residue of a later one,
@@ -404,16 +517,18 @@ cartoon_polygons <- function(d, mm, ...) {
 #' @inheritParams ggplot2::geom_point
 #' @param mark The mark [protein3d()] draws: `"sphere"` or `"stick"`.
 #' @param shine Strength of the sphere's highlight, 0 for flat discs.
+#' @param on_top `TRUE` to draw the spheres over the whole cartoon, so that none
+#'   is hidden. [protein3d()] and [pymol_save()] hide them all the same.
 #' @export
 geom_residue <- function(mapping = NULL, data = NULL, ..., mark = c("sphere", "stick"),
-                         shine = 0.6, na.rm = FALSE, show.legend = NA,
+                         shine = 0.6, on_top = FALSE, na.rm = FALSE, show.legend = NA,
                          inherit.aes = TRUE) {
   mark <- match.arg(mark)
   ggplot2::layer(
     stat = "identity", geom = GeomResidue, data = residue_join(data),
     mapping = with_site(mapping), position = "identity",
     show.legend = show.legend, inherit.aes = inherit.aes,
-    params = list(mark = mark, shine = shine, na.rm = na.rm, ...)
+    params = list(mark = mark, shine = shine, on_top = on_top, na.rm = na.rm, ...)
   )
 }
 
@@ -573,14 +688,24 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
     sphere_grob(0.5, 0.5, r, ggplot2::alpha(data$fill, data$alpha),
       mix_colour(data$fill, "black", 0.55), params$shine %||% 0.6)
   },
-  draw_panel = function(data, panel_params, coord, mark = "sphere", shine = 0.6) {
+  draw_layer = function(self, data, params, layout, coord) {
+    share_scene(layout)
+    ggplot2::ggproto_parent(ggplot2::Geom, self)$draw_layer(data, params, layout, coord)
+  },
+  draw_panel = function(data, panel_params, coord, mark = "sphere", shine = 0.6, on_top = FALSE) {
     if (!nrow(data)) return(grid::nullGrob())
-    data <- coord$transform(data, panel_params)
     data <- data[order(data$depth), ]
-    r <- grid::unit(data$size * (0.75 + 0.35 * data$cue) / 2, "mm")
-    fill <- ggplot2::alpha(data$fill, data$alpha)
-    edge <- mix_colour(data$fill, "black", 0.55)
-    sphere_grob(data$x, data$y, r, fill, edge, shine)
+    s <- data.frame(
+      x = data$x, y = data$y, depth = data$depth, r = data$size * (0.75 + 0.35 * data$cue) / 2,
+      fill = ggplot2::alpha(data$fill, data$alpha), edge = mix_colour(data$fill, "black", 0.55),
+      opaque = is.na(data$alpha) | data$alpha >= 1, shine = shine
+    )
+    at <- coord$transform(data, panel_params)
+    # drawn as it is where the panel has no cartoon, and else by the
+    # cartoon's grob, which takes `spheres` (join_scenes())
+    drawn <- sphere_grob(at$x, at$y, grid::unit(s$r, "mm"), s$fill, s$edge, shine)
+    if (on_top) return(drawn)
+    grid::gTree(children = grid::gList(drawn), spheres = s, cl = "residue_spheres")
   }
 )
 

@@ -101,6 +101,20 @@ flat on the page, just behind the edge. The fin is a polygon in the scene, so
 steps 2 to 5 sort it with the rest. A nearer surface hides it, and a farther
 one is painted under it, which draws the outline wherever depth jumps.
 
+## Spheres
+
+ggplot2 draws each layer over the one before, so `geom_residue()`'s spheres
+would cover the whole cartoon. Once every layer has drawn, `join_scenes()`
+moves a panel's spheres, and any second `geom_backbone()`, into the scene of
+its first cartoon.
+
+A sphere is painted as circles, not polygons, so it is smooth at any size. In
+the image of step 2 it is one item, whose depth at each pixel is the sphere's
+own. A flat polygon that passes through it meets it in a circle, and
+`cut_at_spheres()` cuts the polygon there before the image is made, with
+straight cuts within 0.02 Å of the circle. The part inside the sphere is left
+out, and the part outside is painted before the sphere or after it.
+
 ## Pieces drawn with alpha
 
 A polygon whose `alpha` is below 1 hides nothing. At each pixel the nearest
@@ -137,6 +151,9 @@ polygon nearest the viewer, and compares the two.
   nearest one.
 - The test "what is painted of a structure is what a ray cast of it sees" runs
   the comparison on 1TUP's chain B on every push.
+- "a structure's spheres show where a ray cast of it sees them" compares the
+  two at random points of 27 spheres on that chain, against the scene before
+  any polygon is cut at a sphere.
 
 ## Limits
 
@@ -153,8 +170,8 @@ polygon nearest the viewer, and compares the two.
 - **Time and size.** The cartoon is built again at each draw, in about a
   second for 400 residues. It is tens of thousands of polygons, and a domain
   of 200 residues is about half a megabyte as PDF.
-- **Spheres.** `geom_residue()` draws its spheres in a separate layer, over
-  the whole cartoon.
+- **Spheres that touch.** Two spheres are each painted whole, the nearer over
+  the farther, where a ray tracer shows them meeting on a curve.
 
 ## References
 

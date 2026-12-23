@@ -23,6 +23,11 @@
 # Polygons are convex and flat, and are held in long form: `len` vertices
 # each, in `x` and `y`, the page's; the depth of polygon i at a point is
 # z0[i] + gx[i] * x + gy[i] * y, toward the viewer.
+#
+# A sphere is one item among them, painted whole: its outline on the page is
+# the polygon, and `ball` its radius, NA for a flat polygon. Its depth at each
+# pixel is the sphere's own. Nothing is cut along a sphere here: cut_at_spheres()
+# has cut the polygons that pass through one already.
 
 polygon_starts <- function(len) cumsum(c(1L, len[-length(len)]))
 
@@ -80,6 +85,10 @@ polygon_planes <- function(len, x, y, z) {
   )
 }
 
+# How far from a sphere's surface a polygon known to be on one side of it is
+# kept, more than SAME_DEPTH
+BESIDE <- 1e-4
+
 # The pixels each polygon covers, in an image whose pixels are `h` wide and
 # whose pixel (0, 0) has its corner at (x0, y0): one row for every pixel
 # centre inside a polygon, with the polygon's depth there. A centre on an
@@ -131,6 +140,26 @@ raster_samples <- function(p, h, x0, y0) {
   z <- p$z0[prim] + p$gx[prim] * ((col + 0.5) * h + x0) + p$gy[prim] * ((row + 0.5) * h + y0)
   # a steep polygon's plane, read off its own middle, stays within its depths
   z <- pmin(pmax(z, p$zmin[prim]), p$zmax[prim])
+  # how far short of a sphere's outline each sample is, squared, below 0 past it
+  within <- function(k, i) {
+    p$ball[i]^2 - ((col[k] + 0.5) * h + x0 - p$xm[i])^2 - ((row[k] + 0.5) * h + y0 - p$ym[i])^2
+  }
+  if (!is.null(p$ball)) {
+    k <- which(!is.na(p$ball[prim]))
+    i <- prim[k]
+    z[k] <- p$z0[i] + sqrt(pmax(within(k, i), 0))
+  }
+  # what is known to be in front of a sphere, or behind it, is so at every
+  # pixel the two share
+  if (!is.null(p$beside)) {
+    k <- which(!is.na(p$beside[prim]))
+    i <- p$beside[prim[k]]
+    deep <- within(k, i)
+    k <- k[deep > 0]
+    i <- i[deep > 0]
+    surface <- p$z0[i] + sqrt(deep[deep > 0])
+    z[k] <- ifelse(p$side[prim[k]] > 0, pmax(z[k], surface + BESIDE), pmin(z[k], surface - BESIDE))
+  }
   list(prim = prim, col = col, row = row, z = z)
 }
 
@@ -225,6 +254,24 @@ take_polygons <- function(p, i) {
   list(len = p$len[i], x = p$x[v], y = p$y[v])
 }
 
+# The pairs `first`, `then` of `n0` polygons, between every part of each:
+# `from` is the polygon each part is of
+part_pairs <- function(from, n0, first, then) {
+  parts <- tabulate(from, n0)
+  part <- integer(n0)
+  part[from] <- seq_along(from)
+  whole <- parts[first] == 1 & parts[then] == 1
+  i <- part[first[whole]]
+  j <- part[then[whole]]
+  if (!all(whole)) {
+    by_from <- split(seq_along(from), factor(from, levels = seq_len(n0)))
+    cut <- which(!whole)
+    i <- c(i, unlist(lapply(cut, function(k) rep(by_from[[first[k]]], times = parts[then[k]]))))
+    j <- c(j, unlist(lapply(cut, function(k) rep(by_from[[then[k]]], each = parts[first[k]]))))
+  }
+  list(first = i, then = j)
+}
+
 # Two polygons that pass through each other are cut where they meet if each
 # hides the other at this many pixels or more. One pixel is within the
 # image's sampling error, and of such a pair the polygon hidden at more
@@ -243,7 +290,9 @@ SAME_SURFACE_REACH <- 30
 #' @param p Polygons in long form: `len`, `x`, `y`, and for each polygon the
 #'   plane `z0`, `gx`, `gy` with its `xm`, `ym`, `zmin`, `zmax`; `surface`,
 #'   the surface each is a piece of, and `along`, how far along it; and
-#'   optionally `opaque`, FALSE for a polygon that shows what is behind it.
+#'   optionally `opaque`, FALSE for a polygon that shows what is behind it, and
+#'   `ball`, the radius of a sphere, whose middle is `xm`, `ym`, `z0`, and
+#'   `beside` and `side`, as cut_at_spheres() gives them.
 #' @param h Width of the image's pixels, in the polygons' units.
 #' @param first,then Polygon `first[k]` is painted before `then[k]`: pairs
 #'   that share an edge without overlapping, which the image cannot order.
@@ -257,6 +306,7 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
   if (!n0) return(list(len = integer(), x = numeric(), y = numeric(), from = integer()))
   p$from <- seq_len(n0)
   if (is.null(p$opaque)) p$opaque <- rep(TRUE, n0)
+  if (is.null(p$ball)) p$ball <- rep(NA_real_, n0)
   x0 <- min(p$x) - h
   y0 <- min(p$y) - h
   s <- sort_samples(raster_samples(p, h, x0, y0))
@@ -272,7 +322,7 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
     b <- occ$after[both]
     apart <- p$surface[a] != p$surface[b] | abs(p$along[a] - p$along[b]) > reach
     score <- pmin(occ$pixels[both], occ$pixels[m[both]])
-    ok <- which(apart & score >= CUT_PIXELS)
+    ok <- which(apart & score >= CUT_PIXELS & is.na(p$ball[a]) & is.na(p$ball[b]))
     if (!length(ok)) break
     # each polygon is cut along the one it crosses over the most pixels
     ok <- ok[order(a[ok], -score[ok])]
@@ -341,18 +391,9 @@ visible_order <- function(p, h, first = integer(), then = integer(), reach = SAM
   }
   # the pairs the caller orders, between every part of each
   if (length(first)) {
-    parts <- tabulate(p$from, n0)
-    part <- integer(n0)
-    part[p$from] <- seq_len(n)
-    whole <- parts[first] == 1 & parts[then] == 1
-    i <- part[first[whole]]
-    j <- part[then[whole]]
-    if (!all(whole)) {
-      by_from <- split(seq_len(n), factor(p$from, levels = seq_len(n0)))
-      cut <- which(!whole)
-      i <- c(i, unlist(lapply(cut, function(k) rep(by_from[[first[k]]], times = parts[then[k]]))))
-      j <- c(j, unlist(lapply(cut, function(k) rep(by_from[[then[k]]], each = parts[first[k]]))))
-    }
+    pairs <- part_pairs(p$from, n0, first, then)
+    i <- pairs$first
+    j <- pairs$then
     told <- occ$shows[i] & occ$shows[j]
     i <- i[told]
     j <- j[told]

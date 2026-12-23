@@ -33,7 +33,8 @@ figures <- list(
         labels = c(A = "p53 A", B = "p53 B", C = "p53 C", E = "DNA E", F = "DNA F"), name = NULL
       ) +
       geom_residue(data = ~ subset(.x, !polymer), fill = "grey50", size = 2.5) +
-      geom_residue(data = v, fill = "#d1007a", size = 4) +
+      # R175 lies behind a strand from here
+      geom_residue(data = v, fill = "#d1007a", size = 4, on_top = TRUE) +
       geom_residue_label(aes(label = id), data = v) +
       geom_distance("A:248", "B:248")
   }

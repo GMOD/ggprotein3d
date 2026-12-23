@@ -17,11 +17,13 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **Spheres drawn over the cartoon.** `geom_residue()` is a layer above
-  `geom_backbone()`, so ggplot2 draws every sphere over the whole cartoon,
-  where PyMOL and Mol\* hide a sphere behind a nearer helix. The spheres
-  would have to join the backbone's scene for `visible_order()` to sort them
-  with its polygons.
+- **Ligands and side chains as sticks.** `geom_residue(mark = "stick")` draws
+  one sphere a residue in ggplot2, where PyMOL and Mol\* draw its bonds. The
+  residue table would need every atom, and the bonds. A stick is a round tube,
+  which `cartoon_scene()` builds already, and `join_scenes()` puts a layer's
+  shapes in the cartoon's scene.
+- **Two spheres that touch.** Each is painted whole, the nearer over the
+  farther, where PyMOL and Mol\* show them meeting on a curve.
 - **The size of a vector file.** A cartoon is tens of thousands of polygons,
   and the PDF of a domain of 200 residues is about half a megabyte.
   Neighbouring strips of one tube that are lit alike could be painted as one
