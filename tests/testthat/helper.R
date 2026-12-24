@@ -58,6 +58,9 @@ painted_otherwise <- function(p) {
   drawn <- drawn[!duplicated(drawn[c("chain", "seq")], fromLast = TRUE), ]
   r <- structure_residues(meta$structure, meta$mapping)
   r <- r[match(paste(drawn$chain, drawn$seq), paste(r$chain, r$label_seq_id)), ]
-  apart <- abs(grDevices::col2rgb(painted(spec, r, meta$mapping)) - grDevices::col2rgb(drawn$colour))
-  c(painted = sum(apply(apart, 2, max) > 10), said = said)
+  view <- grDevices::col2rgb(painted(spec, r, meta$mapping))
+  plot <- grDevices::col2rgb(drawn$colour)
+  # no value is a grey in both, and the two greys differ
+  grey <- function(m) m[1, ] == m[2, ] & m[2, ] == m[3, ] & m[1, ] > 0 & m[1, ] < 255
+  c(painted = sum(apply(abs(view - plot), 2, max) > 10 & !(grey(view) & grey(plot))), said = said)
 }

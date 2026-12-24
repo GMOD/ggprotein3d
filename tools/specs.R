@@ -61,6 +61,11 @@ checks <- list(
     geom_backbone(aes(colour = ifelse(nucleotide, "DNA", paste("p53", chain)))),
   `check-limits` = ggprotein(tup, view = turned) + geom_backbone(aes(colour = chain)) +
     scale_colour_manual(values = c(A = "red"), limits = "A", na.value = "grey30"),
+  # a colour for the DNA alone, and names and labels left blank
+  `check-dna-blank` = ggprotein(tup, view = turned) + geom_backbone(aes(colour = ifelse(nucleotide, "DNA", NA))) +
+    geom_residue(aes(fill = k), data = data.frame(site = c("A:248", "B:248"), k = c("", "contact"))) +
+    geom_residue_label(aes(label = k), data = data.frame(site = c("A:248", "B:248"), k = c("", "contact"))),
+  `check-date` = ggprotein(af) + geom_backbone(aes(colour = as.Date("2026-01-01") + residue)) + labs(colour = "solved"),
   # a data function that drops the plot's attributes, over two structures
   `check-merge` = ggprotein(list(a = af, b = superpose(tup, af))) +
     geom_backbone(aes(colour = v), data = ~ merge(subset(.x, !nucleotide), data.frame(protein_pos = 1:393, v = 1:393)))

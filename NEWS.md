@@ -10,9 +10,12 @@
   chains left out of a scale's `limits` took palette colours, `turbo` and
   off-centre gradients were sampled too coarsely, and a constant colour over
   one the plot maps was an error, in `pymol_script()` too.
+- The key of a colouring by chain lists the plot's labels in the plot's order,
+  with the value beside a chain's name where a continuous scale gives it one.
 - Plots whose spec the plugin refused open: a colour by `residue` or a column
   named `exon` or `position`, a `merge()`d column over several structures,
-  facets of a long table, and marks of one label in two colours.
+  facets of a long table, a date, a blank level or label, and marks of one
+  label in two colours.
 - In 3D a mark is named by its own level where two share a colour, each
   `geom_distance()` keeps its colour, a mark with no fill is left out as in the
   plot, and a structure of several that no backbone draws is hidden.

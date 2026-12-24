@@ -181,7 +181,11 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
       if (!length(chains)) {
         # hidden, unless a mark or distance is on it, which would hide with it
         on <- vapply(c(marks, distances), function(m) (m$structure %||% 0) == k - 1, NA)
-        if (!any(on)) view$structures[[k]]$show <- FALSE
+        if (any(on)) {
+          notes <- c(notes, paste0(meta$structures[k], " is drawn whole there, for the marks on it to show"))
+        } else {
+          view$structures[[k]]$show <- FALSE
+        }
         next
       }
       r <- parts[[k]]$residues
@@ -294,31 +298,51 @@ colour_title <- function(built) {
   scale <- built$plot$scales$get_scales("colour")
   title <- scale$name
   if (is.null(title) || inherits(title, "waiver")) title <- built$plot$labels$colour
-  if (is.function(title) || inherits(title, "waiver")) NULL else title
+  if (is.function(title) || inherits(title, "waiver")) return(NULL)
+  # plotmath as it is written
+  if (is.language(title)) title <- vapply(as.list(as.expression(title)), deparse1, "")
+  title
 }
 
-# The view's coloring: the first of the ways the plugin can say one that paints
-# every residue as the plot draws it (backbone_residues()), else the way that
-# paints the fewest otherwise, with a warning. Each way is its `color`, the
-# `transform` that reads, and `off`, whether it paints each residue another colour
+# The view's coloring: of the ways the plugin can say one, the closest to the
+# colours the plot draws its residues in (backbone_residues()), with a warning
+# of how many differ where that is not none. The closest leaves out the fewest
+# of the plot's colours, so that a highlighted stretch is not given up for its
+# few residues, and then paints the fewest residues another colour. Each way is
+# its `color`, the `transform` that reads, the colour each residue is `painted`,
+# NA for another than the plot's, and `why` any differ
 view_color <- function(plot, built, meta, residues) {
-  ways <- drop_null(list(
-    field_color(plot, built, meta, residues), constant_color(residues),
-    group_color(built, meta, residues), lookup_color(built, meta, residues)
+  groups <- if (length(meta$others)) c("structure", "chain") else "chain"
+  groups <- lapply(groups, function(by) group_color(built, meta, residues, by))
+  constant <- list(constant_color(residues))
+  # one colour a scale gives keeps its key, by chain
+  ways <- drop_null(c(
+    list(field_color(plot, built, meta, residues)),
+    if (any(residues$scaled)) c(groups, constant) else c(constant, groups),
+    list(lookup_color(built, meta, residues))
   ))
-  if (!length(ways)) {
-    stop("a backbone colour other than chain, plddt, b_factor, residue or residue_name ",
-      "reaches the 3D view by protein position, and ",
-      if (is.null(meta$mapping)) "this plot has no protein mapping" else "the plot colours no residue of its protein",
-      call. = FALSE)
+  off <- lapply(ways, function(way) apart(residues, way$painted))
+  # the colour of values outside a scale's limits is no loss
+  colours <- residues$colour[!residues$outside]
+  lost <- vapply(off, function(o) length(setdiff(colours, residues$colour[!o])), 0L)
+  off <- vapply(off, sum, 0L)
+  best <- order(lost, off)[1]
+  if (off[best] > 0) {
+    warning("the 3D view gives ", off[best], " of ", nrow(residues), " residues another colour than the plot: ",
+      ways[[best]]$why, ". pymol_save() draws each in its own", call. = FALSE)
   }
-  off <- vapply(ways, function(way) sum(way$off), 0)
-  way <- ways[[which.min(off)]]
-  if (min(off) > 0) {
-    warning("the 3D view gives ", min(off), " of ", nrow(residues), " residues another colour than the plot: ",
-      way$why, ". pymol_save() draws each in its own", call. = FALSE)
+  ways[[best]]
+}
+
+# Whether each residue is `painted` another colour than the plot's. A residue
+# with no value, in a grey in both, is the same to a reader, whichever grey
+apart <- function(residues, painted) {
+  grey <- function(colour) {
+    rgb <- grDevices::col2rgb(colour)
+    rgb[1, ] == rgb[2, ] & rgb[2, ] == rgb[3, ] & rgb[1, ] > 0 & rgb[1, ] < 255
   }
-  way
+  missing <- residues$scaled & is.na(residues$level) & is.na(residues$value)
+  is.na(painted) | painted != residues$colour & !(missing & grey(painted) & grey(residues$colour))
 }
 
 # One layer's colour by a field the plugin reads itself
@@ -334,59 +358,77 @@ field_color <- function(plot, built, meta, residues) {
   if (is.null(column) || !column %in% names(PLUGIN_FIELDS)) return(NULL)
   # the file's own values, and not a column of the user's by the same name
   parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
-  if (column == "plddt" && !any(vapply(parts, `[[`, NA, "plddt"))) return(NULL)
   file <- do.call(rbind, Map(function(s, k) {
     data.frame(key = residue_key(cbind(structure = k, s$residues)), value = s$residues[[column]])
   }, parts, seq_along(parts)))
   data <- layer[[1]]$layer_data(plot$data)
   if (!is.null(data$structure)) data$structure <- as.integer(data$structure)
   data <- data[data$polymer, ]
-  if (!identical(as.vector(data[[column]]), file$value[match(residue_key(data), file$key)])) return(NULL)
+  if (!isTRUE(all.equal(as.vector(data[[column]]), file$value[match(residue_key(data), file$key)]))) return(NULL)
   scale <- built$plot$scales$get_scales("colour")
   # ggplot2 paints a value outside a scale's limits na.value, where the
   # plugin's ramp clamps it to an end
   outside <- residues$outside
   color <- scale_spec(scale)
-  if (inherits(scale, "ScaleDiscrete") && any(outside)) {
+  painted <- residues$colour
+  if (!inherits(scale, "ScaleDiscrete")) {
+    painted[outside] <- NA
+  } else if (any(outside)) {
     color$scale$unknown <- residues$colour[outside][1]
-    outside[] <- FALSE
   }
+  if (column == "plddt") painted[!vapply(parts, `[[`, NA, "plddt")[residues$structure]] <- NO_VALUE
   list(
     color = c(list(field = unname(PLUGIN_FIELDS[column])), color, list(legend = drop_null(list(title = colour_title(built))))),
-    off = outside, why = "its ramp paints a value outside the scale's limits as the nearest end"
+    painted = painted,
+    why = if (anyNA(painted)) {
+      "its ramp paints a value outside the scale's limits as the nearest end"
+    } else {
+      "it paints a structure with no pLDDT grey"
+    }
   )
 }
 
+commonest <- function(x) names(which.max(table(factor(x, unique(x)))))
+
 constant_color <- function(residues) {
-  if (any(residues$scaled) || length(unique(residues$colour)) > 1) return(NULL)
-  list(color = list(value = residues$colour[1]), off = rep(FALSE, nrow(residues)))
+  colour <- commonest(residues$colour)
+  list(color = list(value = colour), painted = rep(colour, nrow(residues)), why = "it paints them all in one")
 }
 
-# One colour to each chain, or to each structure of several, which may both
-# have a chain A. The view keys a structure by an id it deals in the order the
-# spec lists them, so that scale takes the plot's colours in that order
-group_color <- function(built, meta, residues) {
-  several <- length(meta$others) > 0
-  group <- if (several) residues$structure else residues$chain
-  each <- residues[!duplicated(group), ]
-  at <- match(group, unique(group))
-  if (any(residues$colour != each$colour[at])) return(NULL)
-  ids <- if (several) seq_along(meta$structures) else unique(group)
-  each <- each[match(ids, unique(group)), ]
-  names <- if (several) meta$structures else ids
-  labelled <- each$scaled %in% TRUE & !is.na(each$label)
-  names[labelled] <- each$label[labelled]
-  each$colour[is.na(each$colour)] <- NO_VALUE
+# One colour to each chain, or `by` structure, its residues' commonest. Colours
+# of a ramp are no chain's, so those go over only where each chain has one. The
+# view keys a structure by an id it deals in the order the spec lists them, so
+# that scale takes the plot's colours in that order
+group_color <- function(built, meta, residues, by) {
+  group <- as.character(residues[[by]])
+  common <- vapply(split(residues$colour, factor(group, unique(group))), commonest, "")
+  painted <- unname(common[group])
+  if (any(!is.na(residues$value)) && any(apart(residues, painted))) return(NULL)
+  # a residue of each group in its colour
+  each <- residues[match(paste(names(common), common), paste(group, residues$colour)), ]
+  scale <- built$plot$scales$get_scales("colour")
+  if (by == "structure") {
+    each <- each[match(seq_along(meta$structures), names(common)), ]
+    ids <- meta$structures
+  } else {
+    # in the order of the plot's key
+    each <- each[order(if (inherits(scale, "ScaleDiscrete")) match(each$level, scale$get_limits()) else each$value), ]
+    ids <- each$chain
+  }
+  names <- ifelse(each$scaled %in% TRUE & nzchar(trimws(ifelse(is.na(each$label), "", each$label))), each$label, ids)
+  number <- !is.na(each$value)
+  names[number] <- sprintf("%s (%s)", ids[number], format(each$value[number], digits = 3, trim = TRUE))
+  colour <- ifelse(is.na(each$colour), NO_VALUE, each$colour)
   list(
     color = drop_null(list(
-      field = if (several) "structure" else "chain",
+      field = by,
       scale = drop_null(list(
-        type = "ordinal", domain = if (!several) as.list(ids), range = as.list(each$colour),
-        names = if (several || !identical(names, ids)) as.list(names)
+        type = "ordinal", domain = if (by == "chain") as.list(ids), range = as.list(colour),
+        names = if (by == "structure" || !identical(names, ids)) as.list(names)
       )),
       legend = if (any(residues$scaled)) drop_null(list(title = colour_title(built)))
     )),
-    off = rep(FALSE, nrow(residues))
+    painted = painted, why = paste0("it paints each ", by, " in one")
   )
 }
 
@@ -395,6 +437,8 @@ group_color <- function(built, meta, residues) {
 # view paints a position alike on every copy of the protein, so where copies
 # differ the mapped chain's colour stands
 lookup_color <- function(built, meta, residues) {
+  # the plugin takes no blank name
+  blank <- "(blank)"
   if (is.null(meta$mapping)) return(NULL)
   mapped <- lapply(c(list(meta$mapping), lapply(meta$others, `[[`, "mapping")), `[[`, "chains")
   on <- mapply(function(chain, k) chain %in% mapped[[k]], residues$chain, residues$structure)
@@ -412,9 +456,12 @@ lookup_color <- function(built, meta, residues) {
     # two layers may give one name two colours
     kind <- paste(at$level, at$colour)
     kinds <- at[!duplicated(kind), ]
-    kinds <- kinds[order(match(kinds$level, if (inherits(scale, "ScaleDiscrete")) scale$get_limits())), ]
+    in_order <- order(match(kinds$level, if (inherits(scale, "ScaleDiscrete")) scale$get_limits()))
+    kinds <- kinds[in_order, ]
+    kinds$level[!nzchar(trimws(kinds$level))] <- blank
+    kinds$label[!nzchar(trimws(kinds$label))] <- blank
     keys <- make.unique(kinds$level)
-    values <- keys[match(kind, paste(kinds$level, kinds$colour))]
+    values <- keys[match(kind, unique(kind)[in_order])]
     color$scale$domain <- as.list(keys)
     color$scale$range <- as.list(kinds$colour)
     if (!identical(kinds$label, keys)) color$scale$names <- as.list(kinds$label)
@@ -424,7 +471,7 @@ lookup_color <- function(built, meta, residues) {
   copy <- match(residues$protein_pos, at$protein_pos, incomparables = NA)
   # every residue the lookup gives no value takes one colour
   missed <- residues$colour[on & is.na(copy)]
-  if (length(missed)) color$scale$invalid <- names(which.max(table(missed)))
+  if (length(missed)) color$scale$invalid <- commonest(missed)
   painted <- ifelse(on, ifelse(is.na(copy), color$scale$invalid %||% NO_VALUE, at$colour[copy]), NO_VALUE)
   list(
     # a name of its own, since the plugin refuses a column named as a field of its own is
@@ -432,7 +479,7 @@ lookup_color <- function(built, meta, residues) {
       if (any(residues$scaled)) list(legend = drop_null(list(title = colour_title(built))))),
     transform = list(type = "lookup", as = "backbone",
       from = list(values = as.list(stats::setNames(values, at$protein_pos)))),
-    off = painted != residues$colour,
+    painted = painted,
     why = "it colours a residue by its protein position, so copies of the protein are painted alike and other chains grey"
   )
 }
@@ -518,8 +565,10 @@ scale_spec <- function(scale) {
       }))
     }
     return(list(scale = drop_null(list(
-      type = if (log) "log" else "linear", domainMin = ends[1], domainMax = ends[2],
-      range = as.list(ramp_colours(colours)), invalid = invalid
+      type = if (log) "log" else "linear", domainMin = as.numeric(ends[1]), domainMax = as.numeric(ends[2]),
+      range = as.list(ramp_colours(colours)),
+      # a date goes over as the number it is, and its key as it is written
+      names = if (!is.numeric(ends)) as.list(format(ends)), invalid = invalid
     ))))
   }
   lim <- scale$get_limits()
@@ -540,13 +589,16 @@ scale_spec <- function(scale) {
 fill_names <- function(data, plot, layer, built) {
   m <- layer_aes(plot, layer, "fill")
   scale <- built$plot$scales$get_scales("fill")
-  if (!rlang::is_quosure(m) || !inherits(scale, "ScaleDiscrete") || inherits(scale, "ScaleDiscreteIdentity")) {
+  if (is.null(m) || !inherits(scale, "ScaleDiscrete") || inherits(scale, "ScaleDiscreteIdentity")) {
     return(rep(NA_character_, nrow(data)))
   }
   rows <- layer$layer_data(plot$data)
-  values <- as.character(rep_len(rlang::eval_tidy(m, rows), nrow(rows)))
+  # aes(fill = "a name") holds the name itself
+  values <- as.character(rep_len(if (rlang::is_quosure(m)) rlang::eval_tidy(m, rows) else m, nrow(rows)))
   limits <- scale$get_limits()
   label <- as.character(scale$get_labels(limits))[match(values, limits, incomparables = NA)]
+  # the plugin takes no blank name
+  label[!nzchar(trimws(label))] <- NA
   label[match(paste(data$site, data$structure_index, hex(data$fill)),
     paste(rows$.site, rows$.structure, hex(scale$map(values))))]
 }
@@ -604,6 +656,9 @@ label_marks <- function(data, layer) {
   } else {
     data$label_default
   }
+  # a blank label is a mark the plugin refuses
+  data <- data[nzchar(trimws(text)), , drop = FALSE]
+  text <- text[nzchar(trimws(text))]
   lapply(seq_len(nrow(data)), function(i) {
     on_structure(list(
       site = data$site[i], mark = "text",

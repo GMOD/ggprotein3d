@@ -8,6 +8,7 @@ test_that("the 3D view paints each residue the plot's colour, or says how many i
     computed = p(aes(colour = factor(chain))),
     grouped = p(aes(colour = ifelse(chain %in% c("E", "F"), "DNA", paste("chain", chain)))),
     residue = p(aes(colour = residue)) + scale_colour_viridis_c(option = "turbo"),
+    residue_number = p(aes(colour = residue), data = function(d) transform(d, residue = as.numeric(residue))),
     pronoun = p(aes(colour = .data[["b_factor"]])) + scale_colour_gradient2(midpoint = 20),
     residue_name = p(aes(colour = residue_name)),
     nucleotide = p(aes(colour = nucleotide)),
@@ -29,9 +30,12 @@ test_that("the 3D view paints each residue the plot's colour, or says how many i
   )
   for (name in names(exact)) expect_equal(painted_otherwise(exact[[!!name]]), c(painted = 0, said = 0))
   # what differs from one copy of the protein to another, or colours the DNA
-  apart <- list(p(aes(colour = aa)), p(aes(colour = ss)),
-    p(colour = "grey80") + geom_backbone(data = ~ subset(.x, residue %in% 100:200 & chain == "A"), colour = "red"),
-    p(aes(colour = b_factor)) + scale_colour_viridis_c(limits = c(0, 40)))
+  apart <- list(p(aes(colour = residue - 100)), p(aes(colour = ss)),
+    p(colour = "blue") + geom_backbone(data = ~ subset(.x, residue %in% 100:120 & chain == "A"), colour = "red"),
+    p(aes(colour = b_factor)) + scale_colour_viridis_c(limits = c(0, 40), na.value = "red"),
+    p(aes(colour = ifelse(nucleotide, residue_name, NA))),
+    p(aes(colour = ifelse(chain == "A" & residue %in% 100:110, "stretch", chain))),
+    p(colour = "blue") + geom_backbone(aes(colour = residue), data = ~ subset(.x, nucleotide)))
   for (q in apart) {
     n <- painted_otherwise(q)
     expect_gt(n[["said"]], 0)
@@ -39,4 +43,18 @@ test_that("the 3D view paints each residue the plot's colour, or says how many i
   }
   # PyMOL draws each residue in its own colour
   expect_silent(pymol_script(apart[[1]], "s.cif"))
+})
+
+test_that("the closest coloring keeps the plot's colours, then the most residues'", {
+  field <- function(p) suppressWarnings(protein3d_spec(p))$encoding$color$field
+  p <- ggprotein(tup())
+  # a stretch in a colour of its own shows, though on every copy
+  expect_equal(field(p + geom_backbone(colour = "blue") +
+    geom_backbone(data = ~ subset(.x, residue %in% 100:120 & chain == "A"), colour = "red")), "backbone")
+  # the chains' colours are more than the stretch's one
+  expect_equal(field(p + geom_backbone(aes(colour = ifelse(chain == "A" & residue %in% 100:110, "stretch", chain)))), "chain")
+  # a score the DNA has none of is grey there in both
+  expect_silent(protein3d_spec(p + geom_backbone(aes(colour = protein_pos))))
+  expect_warning(protein3d_spec(p + geom_backbone(aes(colour = protein_pos)) + scale_colour_viridis_c(na.value = "red")),
+    "gives 42 of 627")
 })
