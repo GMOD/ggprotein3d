@@ -829,7 +829,7 @@
       const anchor = r.polymer ? named(nucleic ? "C4'" : "CA") : void 0;
       const pts = anchor ? [anchor] : r.atoms;
       const mean = (f) => pts.reduce((s, a) => s + a[f], 0) / pts.length;
-      const ca = named("CA") ?? r.atoms[0];
+      const trace = (nucleic ? named("O3'") ?? named("O3*") ?? named("P") : named("CA")) ?? r.atoms[0];
       const guide = r.polymer ? named(!nucleic ? "O" : named("N9") ? "N1" : "N3") : void 0;
       out.chain.push(r.chain);
       out.labelAsym.push(r.labelAsym);
@@ -845,7 +845,7 @@
       out.gx.push(guide ? guide.x : null);
       out.gy.push(guide ? guide.y : null);
       out.gz.push(guide ? guide.z : null);
-      out.b.push(ca.b);
+      out.b.push(trace.b);
       out.polymer.push(r.polymer);
       out.nucleotide.push(nucleic);
       out.ss.push("C");

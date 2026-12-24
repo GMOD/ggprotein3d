@@ -193,7 +193,11 @@ function collectResidues(atoms) {
     const anchor = r.polymer ? named(nucleic ? "C4'" : 'CA') : undefined
     const pts = anchor ? [anchor] : r.atoms
     const mean = f => pts.reduce((s, a) => s + a[f], 0) / pts.length
-    const ca = named('CA') ?? r.atoms[0]
+    // the atom Mol* draws a cartoon through, whose B-factor colours it there
+    const trace =
+      (nucleic
+        ? (named("O3'") ?? named('O3*') ?? named('P'))
+        : named('CA')) ?? r.atoms[0]
     // a purine is the base with an N9
     const guide = r.polymer
       ? named(!nucleic ? 'O' : named('N9') ? 'N1' : 'N3')
@@ -212,7 +216,7 @@ function collectResidues(atoms) {
     out.gx.push(guide ? guide.x : null)
     out.gy.push(guide ? guide.y : null)
     out.gz.push(guide ? guide.z : null)
-    out.b.push(ca.b)
+    out.b.push(trace.b)
     out.polymer.push(r.polymer)
     out.nucleotide.push(nucleic)
     out.ss.push('C')

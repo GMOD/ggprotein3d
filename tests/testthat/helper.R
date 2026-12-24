@@ -32,10 +32,12 @@ painted <- function(spec, r, mapping) {
   } else if (s$type == "threshold") {
     unlist(s$range)[findInterval(v, unlist(s$domain)) + 1]
   } else {
-    along <- if (s$type == "log") log else identity
+    along <- switch(s$type, log = log, symlog = function(x) sign(x) * log1p(abs(x)), identity)
     t <- (along(v) - along(s$domainMin)) / (along(s$domainMax) - along(s$domainMin))
     stops <- grDevices::col2rgb(unlist(s$range))
-    channel <- function(k) stats::approx(seq(0, 1, length.out = ncol(stops)), stops[k, ], pmin(pmax(t, 0), 1))$y
+    # read off a table of 256 colours
+    t <- round(pmin(pmax(t, 0), 1) * 255) / 255
+    channel <- function(k) stats::approx(seq(0, 1, length.out = ncol(stops)), stops[k, ], t)$y
     rgb <- vapply(1:3, channel, numeric(length(v)))
     ifelse(is.na(t), NA, grDevices::rgb(round(ifelse(is.na(rgb), 0, rgb)), maxColorValue = 255))
   }

@@ -381,8 +381,9 @@ field_color <- function(plot, built, meta, residues) {
   # ggplot2 paints a value outside a scale's limits na.value, where the
   # plugin's ramp clamps it to an end
   outside <- residues$outside
-  color <- scale_spec(scale)
-  painted <- residues$colour
+  color <- scale_spec(scale, residues)
+  painted <- ramp_follows(color$scale, residues)
+  bent <- is.na(painted)
   if (!inherits(scale, "ScaleDiscrete")) {
     painted[outside] <- NA
   } else if (any(outside)) {
@@ -392,7 +393,9 @@ field_color <- function(plot, built, meta, residues) {
   list(
     color = c(list(field = unname(PLUGIN_FIELDS[column])), color, list(legend = drop_null(list(title = colour_title(built))))),
     painted = painted,
-    why = if (anyNA(painted)) {
+    why = if (any(bent)) {
+      RAMP_BENDS
+    } else if (anyNA(painted)) {
       "its ramp paints a value outside the scale's limits as the nearest end"
     } else {
       "it paints a structure with no pLDDT grey"
@@ -470,9 +473,11 @@ lookup_color <- function(built, meta, residues, by) {
   ramp <- any(!is.na(residues$value))
   at <- at[!is.na(if (ramp) at$value else at$level), ]
   if (!nrow(at)) return(NULL)
-  color <- if (ramp) scale_spec(scale) else list(scale = list(type = "ordinal"))
+  color <- if (ramp) scale_spec(scale, at) else list(scale = list(type = "ordinal"))
+  drawn <- at$colour
   if (ramp) {
     values <- at$value
+    drawn <- ramp_follows(color$scale, at)
   } else {
     # two layers may give one name two colours
     kind <- paste(at$level, at$colour)
@@ -493,7 +498,7 @@ lookup_color <- function(built, meta, residues, by) {
   # every residue the lookup gives no value takes one colour
   missed <- residues$colour[on & is.na(copy)]
   if (length(missed)) color$scale$invalid <- commonest(missed)
-  painted <- ifelse(on, ifelse(is.na(copy), color$scale$invalid %||% NO_VALUE, at$colour[copy]), NO_VALUE)
+  painted <- ifelse(on, ifelse(is.na(copy), color$scale$invalid %||% NO_VALUE, drawn[copy]), NO_VALUE)
   list(
     # a name of its own, since the plugin refuses a column named as a field of its own is
     color = c(list(field = "backbone"), color,
@@ -504,7 +509,9 @@ lookup_color <- function(built, meta, residues, by) {
       site_lookup("backbone", at, values)
     },
     painted = painted,
-    why = if (by == "position") {
+    why = if (anyNA(drawn)) {
+      RAMP_BENDS
+    } else if (by == "position") {
       "it colours a residue by its protein position, so copies of the protein are painted alike and other chains grey"
     } else if (anyNA(residues$key)) {
       "it cannot name a residue of a chain without an id"
@@ -564,8 +571,42 @@ ramp_colours <- function(colours) {
   stops
 }
 
-# A ggplot2 colour scale as the plugin's Vega-Lite scale
-scale_spec <- function(scale) {
+# How the plugin's ramps space their colours evenly, each beside its inverse. A
+# log1p scale is the symlog one's
+RAMP_SPACES <- list(
+  linear = list(along = identity, back = identity),
+  symlog = list(along = function(x) sign(x) * log1p(abs(x)), back = function(x) sign(x) * expm1(abs(x))),
+  log = list(along = log2, back = function(x) 2^x)
+)
+
+RAMP_BENDS <- "none of its ramps bends as sharply as the scale's transformation"
+
+# The colour of each residue the plugin's ramp `scale` paints as the plot does,
+# to the eye, and NA for another's. A scale that is no ramp says each apart, and
+# a residue with no value is not the ramp's
+ramp_follows <- function(scale, residues) {
+  if (!scale$type %in% names(RAMP_SPACES)) return(residues$colour)
+  along <- RAMP_SPACES[[scale$type]]$along
+  low <- scale$domainMin
+  high <- scale$domainMax
+  value <- residues$value
+  t <- if (high > low) {
+    (along(pmin(pmax(value, low), high)) - along(low)) / (along(high) - along(low))
+  } else {
+    as.numeric(value > low)
+  }
+  stops <- grDevices::col2rgb(unlist(scale$range))
+  # the plugin reads its ramp off a table of 256 colours
+  drawn <- apply(stops, 1, function(v) {
+    stats::approx(seq(0, 1, length.out = length(v)), v, round(t * 255) / 255)$y
+  })
+  off <- abs(matrix(drawn, ncol = 3) - t(grDevices::col2rgb(residues$colour)))
+  ifelse(is.na(value) | pmax(off[, 1], off[, 2], off[, 3]) <= 10, residues$colour, NA)
+}
+
+# A ggplot2 colour scale as the plugin's Vega-Lite scale, a continuous one along
+# the ramp that paints the most of `residues` the plot's colours
+scale_spec <- function(scale, residues) {
   if (is.null(scale)) return(list())
   na <- scale$na.value
   invalid <- if (!is.null(na) && !is.na(na)) hex(na)
@@ -605,22 +646,44 @@ scale_spec <- function(scale) {
     ))))
   }
   if (inherits(scale, "ScaleContinuous")) {
-    ends <- sort(trans$inverse(scale$get_limits()))
-    log <- trans$name %in% LOG_TRANSFORMS
-    # the plugin spaces its colours evenly in the data, or in its logarithm
-    colours <- function(n) {
-      hex(scale$map(if (log) {
-        seq(trans$transform(ends[1]), trans$transform(ends[2]), length.out = n)
-      } else {
-        trans$transform(seq(ends[1], ends[2], length.out = n))
-      }))
+    lim <- scale$get_limits()
+    ends <- sort(trans$inverse(lim))
+    ramp <- function(type) {
+      space <- RAMP_SPACES[[type]]
+      colours <- function(n) {
+        at <- if (type == "linear") {
+          seq(ends[1], ends[2], length.out = n)
+        } else {
+          space$back(seq(space$along(ends[1]), space$along(ends[2]), length.out = n))
+        }
+        # an end may come back a hair outside the limits
+        hex(scale$map(pmin(pmax(trans$transform(at), min(lim)), max(lim))))
+      }
+      drop_null(list(
+        type = type, domainMin = as.numeric(ends[1]), domainMax = as.numeric(ends[2]),
+        range = as.list(ramp_colours(colours)),
+        # a date goes over as the number it is, and its key as it is written
+        names = if (!is.numeric(ends)) as.list(format(ends)), invalid = invalid
+      ))
     }
-    return(list(scale = drop_null(list(
-      type = if (log) "log" else "linear", domainMin = as.numeric(ends[1]), domainMax = as.numeric(ends[2]),
-      range = as.list(ramp_colours(colours)),
-      # a date goes over as the number it is, and its key as it is written
-      names = if (!is.numeric(ends)) as.list(format(ends)), invalid = invalid
-    ))))
+    types <- if (trans$name %in% LOG_TRANSFORMS) {
+      "log"
+    } else if (is.numeric(ends)) {
+      c("linear", "symlog", if (ends[1] > 0) "log")
+    } else {
+      "linear"
+    }
+    fewest <- Inf
+    for (type in types) {
+      found <- ramp(type)
+      off <- sum(is.na(ramp_follows(found, residues)))
+      if (off < fewest) {
+        fewest <- off
+        best <- found
+      }
+      if (off == 0) break
+    }
+    return(list(scale = best))
   }
   lim <- scale$get_limits()
   lim <- lim[!is.na(lim)]

@@ -16,6 +16,11 @@ test_that("the 3D view paints each residue the plot's colour, or says how many i
     constant = ggprotein(s, aes(colour = chain)) + geom_backbone(colour = "red"),
     constant_beside_a_scale = ggprotein(s, aes(colour = chain)) + geom_backbone(colour = "red") + geom_point(),
     log = p(aes(colour = b_factor)) + scale_colour_viridis_c(transform = "log10"),
+    # a ramp bent as the scale is, on a field of the plugin's own and a lookup
+    log1p = ggprotein(af()) + geom_backbone(aes(colour = 10^(residue / 80))) + scale_colour_viridis_c(transform = "log1p"),
+    log1p_copies = p(aes(colour = 10^(b_factor / 14) * (1 + (chain == "B")))) + scale_colour_viridis_c(transform = "log1p"),
+    pseudo_log = p(aes(colour = b_factor)) + scale_colour_viridis_c(transform = "pseudo_log"),
+    sqrt = p(aes(colour = b_factor)) + scale_colour_viridis_c(transform = "sqrt"),
     layers = p(colour = "grey80") + geom_backbone(data = ~ subset(.x, chain == "B"), colour = "red"),
     model = ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
       scale_colour_gradientn(colours = c("blue", "white", "red"), values = c(0, 0.3, 1)),
@@ -41,6 +46,18 @@ test_that("the 3D view paints each residue the plot's colour, or says how many i
   two <- p(colour = "blue") + geom_backbone(colour = "red", data = ~ subset(.x, chain == "A")) +
     geom_backbone(aes(colour = residue), data = ~ subset(.x, nucleotide))
   expect_equal(painted_otherwise(two), c(painted = 196, said = 196))
+  # a log has no value for a negative, which draws as missing; ggplot2 warns of it
+  negatives <- p(aes(colour = b_factor - 20)) + scale_colour_viridis_c(transform = "log10", na.value = "black")
+  expect_equal(suppressWarnings(painted_otherwise(negatives)), c(painted = 0, said = 0))
+  # nor does JSON carry an infinite value
+  infinite <- p(aes(colour = ifelse(residue == 200, Inf, residue))) + scale_colour_viridis_c()
+  expect_equal(painted_otherwise(infinite), c(painted = 0, said = 0))
+  # a scale that bends where no ramp of the plugin's does
+  late <- ggprotein(af()) + geom_backbone(aes(colour = residue)) + scale_colour_viridis_c(transform = scales::exp_trans(1.05))
+  counts <- painted_otherwise(late)
+  expect_gt(counts[["said"]], 0)
+  expect_equal(counts[["painted"]], counts[["said"]])
+  expect_warning(protein3d_spec(late), "none of its ramps bends as sharply")
   # PyMOL draws each residue in its own colour
   expect_silent(pymol_script(two, "s.cif"))
 })

@@ -317,10 +317,14 @@ layer_colours <- function(plot, layer, built, data) {
       outside <- is.na(at) & !is.na(values)
     }
   } else {
-    colour <- scale$map(scale$get_transformation()$transform(values))
+    along <- suppressWarnings(scale$get_transformation()$transform(values))
+    colour <- scale$map(along)
     level <- label
     value <- as.numeric(values)
-    outside <- censored_values(scale, values)
+    # which JSON cannot carry
+    value[is.infinite(value)] <- NA
+    # a value the transformation has none for, a negative's log, is outside too
+    outside <- censored_values(scale, values) | is.na(along) & !is.na(values)
     value[outside] <- NA
   }
   data.frame(colour = hex(colour), scaled = rep(scaled, n), level = level, label = label, value = value, outside = outside)

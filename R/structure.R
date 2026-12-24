@@ -182,9 +182,9 @@ print.protein_structure <- function(x, ...) {
 #'   `residue` (author number), `ins_code`, `residue_name`, `aa`, `ss`, `x`,
 #'   `y`, `z` (angstroms), `gx`, `gy`, `gz` (the guide atom a cartoon is
 #'   oriented by: an amino acid's carbonyl O, a nucleotide's N1 or N3, else
-#'   `NA`), `b_factor`, `plddt` (the B-factor of a model that
-#'   states it holds pLDDT, else `NA`), `polymer`, `nucleotide`, and
-#'   `protein_pos` with a mapping.
+#'   `NA`), `b_factor` (its CA's, a nucleotide's O3', or its first atom's),
+#'   `plddt` (the B-factor of a model that states it holds pLDDT, else `NA`),
+#'   `polymer`, `nucleotide`, and `protein_pos` with a mapping.
 #' @export
 structure_residues <- function(structure, mapping = NULL) {
   r <- structure$residues

@@ -10,7 +10,8 @@
   as `factor(chain)`, coloured every copy of the protein as the mapped chain
   and the DNA grey, a column of the user's named `b_factor` was read from the file,
   chains left out of a scale's `limits` took palette colours, `turbo` and
-  off-centre gradients were sampled too coarsely, and a constant colour over
+  off-centre gradients were sampled too coarsely, a steep transformation such as
+  `log1p` painted most residues wrong, and a constant colour over
   one the plot maps was an error, in `pymol_script()` too.
 - The key of a colouring by chain lists the plot's labels in the plot's order,
   with the value beside a chain's name where a continuous scale gives it one.
@@ -26,6 +27,8 @@
   size, or a chain's residues, otherwise than the plot.
 - `pymol_save()` draws a `geom_residue()`'s `alpha`, and marks over three times
   the default's size at their own. Its `background` is by default the plot's.
+- `b_factor` of a nucleotide is its O3' atom's, which the 3D view colours it by,
+  where it was the residue's first atom's.
 - `coding_exons()` gives the residues each coding exon of a `transcript_map()`
   encodes.
 - `geom_backbone()` draws at the sizes PyMOL does: a strand 2 angstroms wide,

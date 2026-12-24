@@ -12,6 +12,8 @@ test_that("an mmCIF file reads its entities, chains and ligands", {
   r248 <- r[r$chain == "A" & r$residue == 248, ]
   expect_equal(r248$residue_name, "ARG")
   expect_equal(r248$label_seq_id, 155)
+  # the B-factor the 3D view reads: a nucleotide's O3', not its first atom's
+  expect_equal(r$b_factor[r$chain == "E" & r$residue == 1001], 68.64)
 })
 
 test_that("an AlphaFold model's B-factor reads as pLDDT", {
