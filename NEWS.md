@@ -1,5 +1,26 @@
 # ggprotein3d (development version)
 
+- `protein3d()` draws every chain the file holds, as the plot does. The plugin
+  built the entry's first biological assembly, so a crystal's other molecules,
+  and any mark on them, were missing.
+- `protein3d()` gives each residue the plot's colour wherever the plugin can say
+  it, and otherwise warns how many differ. A computed column of the chains, such
+  as `factor(chain)`, coloured every copy of the protein as the mapped chain
+  and the DNA grey, a column of the user's named `b_factor` was read from the file,
+  chains left out of a scale's `limits` took palette colours, `turbo` and
+  off-centre gradients were sampled too coarsely, and a constant colour over
+  one the plot maps was an error, in `pymol_script()` too.
+- Plots whose spec the plugin refused open: a colour by `residue` or a column
+  named `exon` or `position`, a `merge()`d column over several structures,
+  facets of a long table, and marks of one label in two colours.
+- In 3D a mark is named by its own level where two share a colour, each
+  `geom_distance()` keeps its colour, a mark with no fill is left out as in the
+  plot, and a structure of several that no backbone draws is hidden.
+- `protein3d()` and `pymol_save()` warn where a plot's facets differ, since
+  they draw one picture, and `protein3d()` where it draws a mark's `alpha` or
+  size, or a chain's residues, otherwise than the plot.
+- `pymol_save()` draws a `geom_residue()`'s `alpha`, and marks over three times
+  the default's size at their own. Its `background` is by default the plot's.
 - `coding_exons()` gives the residues each coding exon of a `transcript_map()`
   encodes.
 - `geom_backbone()` draws at the sizes PyMOL does: a strand 2 angstroms wide,

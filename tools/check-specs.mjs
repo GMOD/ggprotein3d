@@ -1,6 +1,8 @@
 // Validates each spec tools/specs.R wrote against the protein3d plugin's
-// ProteinViewLaunch schema, and with --shots, opens each in JBrowse Web and
-// screenshots the protein view the plugin draws.
+// ProteinViewLaunch schema and with the plugin's own checks, which refuse what
+// the schema cannot say, such as a lookup column named as a field of the view
+// is, and with --shots, opens each in JBrowse Web and screenshots the protein
+// view the plugin draws.
 //   node tools/check-specs.mjs <spec dir> [--shots]
 // PROTEIN3D names the plugin checkout, ~/src/jb2plugins/jbrowse-plugin-protein3d
 // by default.
@@ -8,6 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import Ajv2020 from 'ajv/dist/2020.js'
+import { build } from 'esbuild'
 
 const [dir, flag] = process.argv.slice(2)
 const plugin =
@@ -17,13 +20,41 @@ const schema = JSON.parse(
   fs.readFileSync(path.join(plugin, 'schema/ProteinViewLaunch.schema.json'), 'utf8'),
 )
 const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema)
+// the checks a launch makes, bundled from the checkout's source
+const bundled = await build({
+  stdin: {
+    contents: `export { settingRefusals } from './src/ProteinView/color/setting'
+export { checkedFigure } from './src/ProteinView/markProblems'`,
+    resolveDir: plugin,
+  },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  write: false,
+})
+const { settingRefusals, checkedFigure } = await import(
+  `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].contents).toString('base64')}`
+)
+function refusals(view) {
+  const lines = settingRefusals(view)
+  try {
+    checkedFigure(view, view.structures)
+  } catch (e) {
+    lines.push(e.message)
+  }
+  return lines
+}
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'))
 let failed = false
 for (const f of files) {
   const spec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
-  const ok = validate(spec.views[0])
-  failed ||= !ok
-  console.log(f, ok ? 'valid' : JSON.stringify(validate.errors, null, 1))
+  const [view] = spec.views
+  const problems = [
+    ...(validate(view) ? [] : [JSON.stringify(validate.errors, null, 1)]),
+    ...refusals(view),
+  ]
+  failed ||= problems.length > 0
+  console.log(f, problems.length > 0 ? problems.join('\n') : 'valid')
 }
 if (flag === '--shots') {
   const { default: puppeteer } = await import('puppeteer')

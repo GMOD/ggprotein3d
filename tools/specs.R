@@ -1,5 +1,6 @@
 # Writes the ProteinView specs the docs figures and the spec check use, one
-# JSON file per figure, and draws each figure's ggplot2 half.
+# JSON file per figure, and draws each figure's ggplot2 half. The check-*.json
+# are no figure's: plots whose spec the plugin once refused or drew otherwise.
 #   Rscript tools/specs.R <out dir>
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
@@ -47,10 +48,29 @@ figures$superpose <- ggprotein(list(`1TUP` = tup, AlphaFold = superpose(af, tup)
   geom_backbone(aes(colour = structure),
     data = ~ subset(.x, chain == "A" & residue %in% 94:292)) +
   scale_colour_manual(values = c(`1TUP` = "#5b9bd5", AlphaFold = "#e69f00"), name = NULL)
-for (name in names(figures)) {
-  ggsave(file.path(out, paste0(name, "-ggplot.png")), figures[[name]],
-    width = 7, height = 5.2, dpi = 120, bg = "white")
-  spec <- list(views = list(protein3d_spec(figures[[name]], show_alignment = FALSE, height = 600)))
+turned <- protein_view(turn = 30, tilt = 50)
+sites <- data.frame(site = c("H:6", "B:88"))
+checks <- list(
+  # a crystal whose second molecule its first biological assembly leaves out
+  `check-assembly` = ggprotein(pdb_structure("2HBS")) + geom_backbone(aes(colour = chain)) +
+    geom_residue(data = sites) + geom_distance("H:6", "B:88"),
+  # a column named as a field of the view is
+  `check-field-name` = ggprotein(af) + geom_backbone(aes(colour = exon), data = ~ transform(.x, exon = residue %/% 50)),
+  # chains the plugin's own field does not name, and ones the scale leaves out
+  `check-chain-groups` = ggprotein(tup, view = turned) +
+    geom_backbone(aes(colour = ifelse(nucleotide, "DNA", paste("p53", chain)))),
+  `check-limits` = ggprotein(tup, view = turned) + geom_backbone(aes(colour = chain)) +
+    scale_colour_manual(values = c(A = "red"), limits = "A", na.value = "grey30"),
+  # a data function that drops the plot's attributes, over two structures
+  `check-merge` = ggprotein(list(a = af, b = superpose(tup, af))) +
+    geom_backbone(aes(colour = v), data = ~ merge(subset(.x, !nucleotide), data.frame(protein_pos = 1:393, v = 1:393)))
+)
+for (name in c(names(figures), names(checks))) {
+  figure <- c(figures, checks)[[name]]
+  if (name %in% names(figures)) {
+    ggsave(file.path(out, paste0(name, "-ggplot.png")), figure, width = 7, height = 5.2, dpi = 120, bg = "white")
+  }
+  spec <- list(views = list(protein3d_spec(figure, show_alignment = FALSE, height = 600)))
   writeLines(jsonlite::toJSON(spec, auto_unbox = TRUE, null = "null", digits = NA),
     file.path(out, paste0(name, ".json")))
 }

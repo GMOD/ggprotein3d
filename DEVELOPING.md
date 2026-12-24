@@ -55,7 +55,15 @@ mapping rule change belongs in p2s_mapper; bump the pin and rebundle.
 
 `protein3d_spec()` in `R/spec.R` builds the plot with `ggplot_build()` and reads
 each layer by its geom class. Residue layers carry a `site` aesthetic, `A:248`
-or a ligand's component id, so the built data names each mark's site. The
+or a ligand's component id, so the built data names each mark's site.
+
+`view_color()` lists the ways the plugin's one color channel can say the
+backbones' colouring (a field of its own, a constant, one color to a chain or
+structure, a lookup by protein position), counts the residues each paints
+another colour than `backbone_residues()` says the plot does, and takes the
+first of the fewest, with a warning where that is not none.
+`tests/testthat/test-paint.R` repaints each spec by the plugin's documented
+rules and compares it with the colours ggplot2 built. The
 camera comes from the `protein_view()` rotation, whose rows are the page's x, y
 and toward-the-viewer axes in structure coordinates.
 
@@ -63,12 +71,14 @@ and toward-the-viewer axes in structure coordinates.
 
 ```sh
 Rscript tools/specs.R /tmp/specs                 # docs figures: ggplot PNGs and specs
-node tools/check-specs.mjs /tmp/specs            # validate against ProteinViewLaunch.schema.json
+node tools/check-specs.mjs /tmp/specs            # the plugin's schema, and its own checks
 node tools/check-specs.mjs /tmp/specs --shots    # and screenshot each in JBrowse Web
 ```
 
-`PROTEIN3D` names the plugin checkout whose schema is read, by default
-`~/src/jb2plugins/jbrowse-plugin-protein3d`. `--shots` opens jbrowse.org's
+`PROTEIN3D` names the plugin checkout whose schema is read and whose checks are
+bundled, by default `~/src/jb2plugins/jbrowse-plugin-protein3d`; it needs its
+`pnpm install`. The `check-*.json` specs are of plots the plugin once refused or
+drew otherwise, and no figure's. `--shots` opens jbrowse.org's
 `code/jb2/main` with UCSC hg38's config, which loads the plugin from the store,
 and fails on a page error or on any notice the view shows, such as a spec member
 the launch ignored. The 3D figures in docs/rendering.md and docs/mapping.md are those screenshots.

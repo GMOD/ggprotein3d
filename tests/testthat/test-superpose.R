@@ -130,11 +130,12 @@ test_that("several structures reach the 3D view and PyMOL", {
   meta <- attr(p$data, "protein3d")
   expect_lt(max(view_fit(meta, backbone_residues(p))$half), max(view_fit(meta)$half))
 
-  # a value by protein position is the first structure's
-  by_pos <- protein3d_spec(ggprotein(list(crystal = tup(), model = fit)) +
-    geom_backbone(aes(colour = protein_pos)))
+  # a value by protein position is the first structure's mapped chain's, and
+  # its copies' where that resolves no residue; the DNA has none
+  expect_warning(by_pos <- protein3d_spec(ggprotein(list(crystal = tup(), model = fit)) +
+    geom_backbone(aes(colour = protein_pos))), "gives 42 of")
   expect_equal(by_pos$transform[[1]]$type, "lookup")
-  expect_length(by_pos$transform[[1]]$from$values, 196)
+  expect_length(by_pos$transform[[1]]$from$values, 219)
 })
 
 test_that("a mark on a later structure's residue names that structure", {

@@ -31,6 +31,9 @@ jobs:
           node-version: 24.x
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # tools/check-specs.mjs bundles the plugin's own checks from its source
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: protein3d
       # pnpm-workspace.yaml keeps puppeteer's install script from fetching it
       - run: pnpm exec puppeteer browsers install chrome
       - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0

@@ -70,13 +70,17 @@ later do for a Chrome outside a package, set
 
 | ggplot2                                              | protein3d view and PyMOL                                                                                |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `geom_backbone(aes(colour = plddt))`, `chain`, `b_factor`, `residue_name` | `encoding.color` on the plugin's own field, every chain                                                |
-| `geom_backbone(aes(colour = <your column>))`         | a `transform` lookup keyed by protein position, then `encoding.color` on it: the mapped protein's chains. PyMOL colours every residue the column covers |
+| `geom_backbone(aes(colour = plddt))`, `chain`, `b_factor`, `residue`, `residue_name` | `encoding.color` on the plugin's own field, every chain                                    |
+| any colouring of one colour to a chain, or to each of several structures | `encoding.color` on the plugin's `chain` or `structure`                                                |
+| `geom_backbone(aes(colour = <your column>))`         | a `transform` lookup keyed by protein position, then `encoding.color` on it: copies of the protein share their colours and other chains are grey, with a warning of how many residues that changes. PyMOL colours every residue the column covers |
 | continuous, binned, discrete colour scale            | `linear` (or `log`) ramp sampled from the scale, `threshold` at its breaks, `ordinal` with its labels    |
-| `geom_residue()`                                     | a sphere or stick mark per residue, with its fill, size and key name; sticks in the ggplot too          |
+| `geom_residue()`                                     | a sphere or stick mark per residue, with its fill, size and key name; sticks in the ggplot too. PyMOL draws its `alpha`; the plugin's marks are opaque and at most three times the default size |
 | `geom_residue_label()`                               | a text mark                                                                                             |
 | `geom_distance()`                                    | a distance measurement                                                                                  |
 | `protein_view()`                                     | the camera                                                                                              |
+
+Both draw every chain in the file, as the ggplot does, and a facetted plot as
+one picture of every panel's marks.
 
 Other layers draw only in the ggplot. `protein3d_spec()` returns the spec as a
 list, and `protein3d_url()` returns the link. The spec goes in the link's

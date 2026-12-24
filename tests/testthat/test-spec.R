@@ -9,7 +9,6 @@ test_that("a plugin field colours through the plugin's own field", {
   expect_equal(col$field, "plddt")
   expect_equal(col$scale$type, "linear")
   expect_equal(c(col$scale$domainMin, col$scale$domainMax), c(0, 100))
-  expect_length(col$scale$range, 9)
   expect_equal(col$scale$range[[1]], "#440154")
   expect_equal(col$legend$title, "pLDDT")
   expect_null(sp$transform)
@@ -31,12 +30,13 @@ test_that("a discrete scale becomes an ordinal scale with its colours", {
 test_that("a column of the user's goes over as a lookup by protein position", {
   m <- map_protein(tup(), p53())
   score <- data.frame(protein_pos = 1:393, score = (1:393) / 393)
-  sp <- spec_of(ggprotein(m) +
+  # the DNA, whose score is missing, takes the plugin's grey for the plot's
+  expect_warning(sp <- spec_of(ggprotein(m) +
     geom_backbone(aes(colour = score), data = function(d) merge(d, score, all.x = TRUE)) +
-    scale_colour_binned(breaks = c(0.3, 0.5, 0.7)))
+    scale_colour_binned(breaks = c(0.3, 0.5, 0.7))), "gives 42 of")
   t <- sp$transform[[1]]
   expect_equal(t$type, "lookup")
-  expect_equal(t$as, "score")
+  expect_equal(t$as, sp$encoding$color$field)
   # the residues the model resolves on the mapped chain
   pos <- as.integer(names(t$from$values))
   expect_true(all(pos >= 94 & pos <= 312))
@@ -151,7 +151,7 @@ test_that("values outside the limits go over missing, painted as na.value", {
   p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
     scale_colour_viridis_c(limits = c(50, 90), na.value = "grey80")
   sp <- spec_of(p)
-  expect_equal(sp$encoding$color$field, "plddt")
+  expect_equal(sp$encoding$color$field, "backbone")
   vals <- unlist(sp$transform[[1]]$from$values)
   expect_true(all(vals >= 50 & vals <= 90))
   expect_lt(length(vals), 393)
@@ -192,8 +192,8 @@ test_that("several backbones reach the view as one coloring", {
   domain <- ~ subset(.x, residue %in% 100:290)
   spec <- protein3d_spec(over(af(), colour = "grey80", keep = domain))
   values <- unlist(spec$transform[[1]]$from$values)
-  expect_equal(unname(values[c("50", "200")]), c("#CCCCCC", "#FF0000"))
-  expect_equal(unlist(spec$encoding$color$scale$names), c("grey80", "red"))
+  expect_equal(unname(values[c("50", "200")]), c("grey80", "red"))
+  expect_equal(unlist(spec$encoding$color$scale[c("domain", "range")], use.names = FALSE), c("grey80", "red", "#CCCCCC", "#FF0000"))
   # over a continuous scale, the residues the scale does not colour
   expect_silent(spec <- protein3d_spec(over(af(), aes(colour = plddt), keep = domain)))
   expect_equal(spec$encoding$color$scale$type, "linear")
@@ -224,7 +224,7 @@ test_that("a mark in every facet is one mark in the view", {
   p <- ggprotein(af()) + geom_backbone() +
     geom_residue(data = data.frame(residue = c(175, 248), k = c("a", "b"))) +
     geom_residue_label(data = data.frame(residue = 273)) + geom_distance("A:175", "A:248") + facet_wrap(~k)
-  spec <- protein3d_spec(p)
+  expect_warning(spec <- protein3d_spec(p), "one picture")
   expect_length(spec$marks, 3)
   expect_length(spec$distances, 1)
 })
@@ -245,4 +245,77 @@ test_that("the camera sees a superposed structure where its file has it", {
 
 test_that("a backbone's alpha is said to stay in the plot", {
   expect_warning(protein3d_spec(ggprotein(af()) + geom_backbone(alpha = 0.3)), "takes no alpha")
+})
+
+test_that("a colouring of residues off the protein that no field reads is an error", {
+  p <- ggprotein(tup()) + geom_backbone(aes(colour = x), data = ~ subset(.x, chain == "E"))
+  expect_error(protein3d_spec(p), "colours no residue of its protein")
+})
+
+test_that("each of several structures in one colour is coloured by structure", {
+  two <- ggprotein(list(a = af(), b = af()))
+  p <- two + geom_backbone(colour = "red", data = ~ subset(.x, structure == "a")) +
+    geom_backbone(colour = "blue", data = ~ subset(.x, structure == "b"))
+  expect_silent(color <- protein3d_spec(p)$encoding$color)
+  expect_equal(color$field, "structure")
+  expect_equal(unlist(color$scale$range), c("#FF0000", "#0000FF"))
+  # a data function that loses the plot's attributes, as merge() does
+  scores <- data.frame(residue = 1:393, v = 1:393)
+  expect_silent(spec <- protein3d_spec(two + geom_backbone(aes(colour = v), data = function(d) merge(d, scores))))
+  expect_equal(names(spec$transform[[1]]$from$values), as.character(1:393))
+  # one the plot draws nothing of is hidden, but for one a mark is on
+  shows <- function(p) vapply(protein3d_spec(p)$structures, function(s) s$show %||% TRUE, NA)
+  first <- two + geom_backbone(data = ~ subset(.x, structure == "a"))
+  expect_equal(shows(first), c(TRUE, FALSE))
+  expect_equal(shows(first + geom_residue(data = data.frame(structure = "b", residue = 175))), c(TRUE, TRUE))
+})
+
+test_that("the view builds every chain the plot has", {
+  sp <- protein3d_spec(ggprotein(list(a = af(), b = tup())) + geom_backbone(aes(colour = structure)))
+  expect_equal(vapply(sp$structures, `[[`, "", "assembly"), rep("deposited", 2))
+})
+
+test_that("a mark is named by its own level", {
+  marks <- function(..., fill = c("red", "blue", "red")) {
+    d <- data.frame(residue = c(175, 248, 273), k = c("a", "b", "c"))
+    protein3d_spec(ggprotein(af()) + geom_backbone() + geom_residue(aes(fill = k), data = d) +
+      scale_fill_manual(values = fill, ...))$marks
+  }
+  name <- function(marks) vapply(marks, function(m) m$encoding$color$name %||% "", "")
+  expect_equal(name(marks()), c("a", "b", "c"))
+  # the plugin's key takes one color to a name
+  expect_equal(name(marks(labels = c("x", "x", "y"))), c("x", "", "y"))
+})
+
+test_that("a residue with no fill is left out, as the plot leaves it out", {
+  d <- data.frame(residue = c(175, 248), v = c(NA, 1))
+  p <- ggprotein(af()) + geom_backbone() + geom_residue(aes(fill = v), data = d) + scale_fill_viridis_c(na.value = NA)
+  expect_equal(vapply(protein3d_spec(p)$marks, `[[`, "", "site"), "A:248")
+})
+
+test_that("each distance keeps its colour", {
+  p <- ggprotein(af()) + geom_backbone() + geom_distance(c("A:175", "A:248"), c("A:248", "A:273"), colour = c("red", "blue"))
+  expect_equal(vapply(protein3d_spec(p)$distances, function(d) d$encoding$color$value, ""), c("#FF0000", "#0000FF"))
+})
+
+test_that("what the 3D view cannot draw is said", {
+  hot <- data.frame(residue = c(175, 248), k = c("a", "b"))
+  p <- ggprotein(af()) + geom_backbone()
+  expect_warning(protein3d_spec(p + geom_residue(data = hot, alpha = 0.3)), "marks are opaque")
+  big <- p + geom_residue(data = hot, size = 12)
+  expect_warning(spec <- protein3d_spec(big), "2 mark\\(s\\) are smaller")
+  expect_equal(spec$marks[[1]]$encoding$size$value, 3)
+  facets <- p + geom_residue(data = hot) + facet_wrap(~k)
+  expect_warning(protein3d_spec(facets), "one picture")
+  expect_warning(pymol_script(facets, "s.cif"), "one picture")
+  # the same marks in every panel are the one picture
+  expect_silent(protein3d_spec(p + geom_residue(data = hot["residue"]) +
+    geom_blank(aes(x = 0, y = 0), data = hot, inherit.aes = FALSE) + facet_wrap(~k)))
+  uneven <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "B" | chain == "A" & residue < 200))
+  expect_warning(spec <- protein3d_spec(uneven), "chain A, B is drawn whole")
+  expect_null(spec$structures[[1]]$filter)
+  expect_silent(pymol_script(uneven, "s.cif"))
+  # copies that resolve different residues of one stretch share its filter
+  expect_silent(spec <- protein3d_spec(ggprotein(tup()) + geom_backbone(data = ~ subset(.x, !nucleotide & residue >= 100))))
+  expect_equal(spec$structures[[1]]$filter[[1]]$gte, 100)
 })

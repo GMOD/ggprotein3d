@@ -17,7 +17,7 @@ pymol_save(
   fog = NULL,
   surface = FALSE,
   transparent = FALSE,
-  background = "white",
+  background = NULL,
   pymol = pymol_executable()
 )
 
@@ -32,7 +32,7 @@ pymol_script(
   fog = NULL,
   surface = FALSE,
   transparent = FALSE,
-  background = "white"
+  background = NULL
 )
 
 pymol_executable()
@@ -61,7 +61,8 @@ its transparency, 0 to 1.}
 
 \item{transparent}{A transparent background.}
 
-\item{background}{The background color.}
+\item{background}{The background color; by default the plot's own, the one
+\code{\link[=geom_backbone]{geom_backbone()}}'s \code{background} fades toward.}
 
 \item{pymol}{The PyMOL executable.}
 
@@ -79,7 +80,9 @@ structure as a cartoon in the plot's own colors, residue by residue, each
 drawn as spheres) or as sticks, each \code{geom_residue_label()} as a
 label, each \code{geom_distance()} as a dashed distance, seen from the plot's
 \code{\link[=protein_view]{protein_view()}}. Ligands show as sticks and ions as spheres, as PyMOL
-shows them.
+shows them. The \code{alpha} of a backbone or residue layer is drawn. A plot's
+facets become one image, of every panel's marks, with a warning where the
+panels differ.
 }
 \details{
 \code{pymol_save()} needs PyMOL, open-source or incentive: \verb{pip install pymol-open-source} puts a \code{pymol} on the path, and \verb{pymol =} names one

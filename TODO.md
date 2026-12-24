@@ -32,7 +32,17 @@ from this file and note the change in NEWS.md.
 - **Residue filters the plugin cannot express.** When a plot's backbones leave
   residues out, the plugin's spec gets a `residue` filter only where one stretch
   or one set of numbers fits every chain (`residue_filter()`); otherwise it
-  draws those chains whole, where PyMOL draws only the plotted residues.
+  draws those chains whole, with a warning, where PyMOL draws only the plotted
+  residues.
+- **Colours that differ between copies of a protein.** A column goes over keyed
+  by protein position, so in 3D the copies share the mapped chain's colours and
+  DNA is grey, with a warning. A lookup keyed by site, `A:248`, in the plugin
+  would carry both this and the filters above.
+- **A continuous fill has no key in 3D.** `geom_residue(aes(fill = score))`
+  sends each mark its colour alone.
+- **What the 3D view drops without saying so**: `guide = "none"`, `cartoon =
+  FALSE`, a backbone's `linewidth`, a distance's `linetype`, `linewidth` and
+  `label = FALSE`, and flipped, reversed or zoomed axes.
 
 ## Gallery
 

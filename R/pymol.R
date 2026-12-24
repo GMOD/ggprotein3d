@@ -6,7 +6,9 @@
 #' drawn as spheres) or as sticks, each `geom_residue_label()` as a
 #' label, each `geom_distance()` as a dashed distance, seen from the plot's
 #' [protein_view()]. Ligands show as sticks and ions as spheres, as PyMOL
-#' shows them.
+#' shows them. The `alpha` of a backbone or residue layer is drawn. A plot's
+#' facets become one image, of every panel's marks, with a warning where the
+#' panels differ.
 #'
 #' `pymol_save()` needs PyMOL, open-source or incentive: `pip install
 #' pymol-open-source` puts a `pymol` on the path, and `pymol =` names one
@@ -26,7 +28,8 @@
 #' @param surface A translucent surface over the residues drawn: `FALSE`, or
 #'   its transparency, 0 to 1.
 #' @param transparent A transparent background.
-#' @param background The background color.
+#' @param background The background color; by default the plot's own, the one
+#'   [geom_backbone()]'s `background` fades toward.
 #' @param pymol The PyMOL executable.
 #' @return `pymol_script()`: the script's lines. `pymol_save()`: `file`,
 #'   invisibly.
@@ -42,7 +45,7 @@
 pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
                        outline = TRUE, shadows = FALSE, fog = NULL,
                        surface = FALSE, transparent = FALSE,
-                       background = "white", pymol = pymol_executable()) {
+                       background = NULL, pymol = pymol_executable()) {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("pymol_save() takes a ggprotein() plot", call. = FALSE)
   if (!nzchar(pymol)) {
@@ -86,7 +89,7 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
 pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
                          dpi = 300, outline = TRUE, shadows = FALSE, fog = NULL,
                          surface = FALSE, transparent = FALSE,
-                         background = "white") {
+                         background = NULL) {
   meta <- attr(plot$data, "protein3d")
   if (is.null(meta)) stop("pymol_script() takes a ggprotein() plot", call. = FALSE)
   built <- ggplot2::ggplot_build(plot)
@@ -205,6 +208,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
       radius <- m$.radius %||% STICK_RADIUS
       lines <- c(lines, sprintf("show sticks, %s", sel),
         if (radius != STICK_RADIUS) sprintf("set_bond stick_radius, %g, %s", radius, sel),
+        if (!is.null(m$.alpha)) sprintf("set_bond stick_transparency, %g, %s", 1 - m$.alpha, sel),
         paint("stick", sel, col, ligand = sprintf("%s and elem C", sel)))
     } else {
       # a residue as one sphere on its CA, as large on the image as the
@@ -214,6 +218,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
       radius <- mm_to_angstrom(size * GeomResidue$default_aes$size * 0.55)
       lines <- c(lines,
         sprintf("show spheres, %s", anchor), paint("sphere", anchor, col),
+        if (!is.null(m$.alpha)) sprintf("set sphere_transparency, %g, %s", 1 - m$.alpha, anchor),
         sprintf("set sphere_scale, %.3g, %s and polymer", radius / CARBON_VDW, anchor),
         sprintf("set sphere_scale, %g, %s and not polymer", 0.45 * size, anchor)
       )
@@ -245,8 +250,8 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   if (length(spec$distances)) {
     lines <- c(lines, "set dash_gap, 0.4", "set dash_radius, 0.08", "set label_distance_digits, 1")
   }
-  depth <- pymol_depth(plot, fit, fog %||% plot_fog(plot))
-  bg <- grDevices::col2rgb(background) / 255
+  depth <- pymol_depth(plot, fit, fog %||% plot_look(plot, "fog"))
+  bg <- grDevices::col2rgb(background %||% plot_look(plot, "background")) / 255
   lines <- c(palette$definitions(), lines,
     sprintf("set_color ggp_bg, [%s]", paste(format(bg[, 1], digits = 4), collapse = ", ")),
     "bg_color ggp_bg",
@@ -274,9 +279,11 @@ pymol_executable <- function() {
 }
 
 # The colour a backbone layer paints each row of its data, as ggplot2 would:
-# `colour`; `label`, what a key calls it, by a discrete scale's labels or a
-# constant's own name; and `value`, what a continuous scale read it from, NA
-# where it has none or is outside the scale's limits
+# `colour`; `scaled`, whether a scale gives it, residue by residue, and not a
+# constant or the data; `level`, the discrete value or constant it is, and
+# `label`, what a key calls that; `value`, what a continuous scale read it from;
+# and `outside`, whether it is outside the scale's limits, where `level` and
+# `value` are NA
 layer_colours <- function(plot, layer, built, data) {
   n <- nrow(data)
   m <- layer_aes(plot, layer, "colour")
@@ -289,26 +296,34 @@ layer_colours <- function(plot, layer, built, data) {
     m
   }
   literal <- inherits(values, "AsIs") || is.null(scale)
+  identity <- inherits(scale, c("ScaleDiscreteIdentity", "ScaleContinuousIdentity"))
+  scaled <- !literal && !identity && length(values) > 1
   values <- rep_len(values, n)
   label <- rep(NA_character_, n)
   value <- rep(NA_real_, n)
+  outside <- rep(FALSE, n)
   if (literal) {
     colour <- as.character(values)
-    label <- colour
+    level <- label <- colour
   } else if (inherits(scale, "ScaleDiscrete")) {
     colour <- scale$map(values)
-    if (inherits(scale, "ScaleDiscreteIdentity")) {
-      label <- as.character(colour)
+    if (identity) {
+      level <- label <- as.character(colour)
     } else {
       limits <- scale$get_limits()
-      label <- as.character(scale$get_labels(limits))[match(as.character(values), as.character(limits))]
+      at <- match(as.character(values), as.character(limits), incomparables = NA)
+      level <- as.character(limits)[at]
+      label <- as.character(scale$get_labels(limits))[at]
+      outside <- is.na(at) & !is.na(values)
     }
   } else {
     colour <- scale$map(scale$get_transformation()$transform(values))
+    level <- label
     value <- as.numeric(values)
-    value[censored_values(scale, values)] <- NA
+    outside <- censored_values(scale, values)
+    value[outside] <- NA
   }
-  data.frame(colour = hex(colour), label = label, value = value)
+  data.frame(colour = hex(colour), scaled = rep(scaled, n), level = level, label = label, value = value, outside = outside)
 }
 
 # The alpha a backbone layer draws each row of its data with, to a twentieth,
@@ -451,12 +466,10 @@ pymol_depth <- function(plot, fit, fog) {
   )
 }
 
-# The fog the plot's first backbone draws
-plot_fog <- function(plot) {
-  for (layer in plot$layers) {
-    if (inherits(layer$geom, "GeomBackbone")) return(layer$geom_params$fog %||% 0.55)
-  }
-  0.55
+# An argument of geom_backbone(), as the plot's first backbone draws it
+plot_look <- function(plot, name) {
+  backbones <- Filter(function(layer) inherits(layer$geom, "GeomBackbone"), plot$layers)
+  (if (length(backbones)) backbones[[1]]$geom_params[[name]]) %||% cartoon_look()[[name]]
 }
 
 # Half the render's height, in angstroms: the fit's, with a margin

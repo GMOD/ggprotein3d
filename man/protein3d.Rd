@@ -74,24 +74,30 @@ What carries over:
 continuous scale a \code{linear} (or \code{log}) ramp sampled from the scale's own
 colors between its limits, a binned scale a \code{threshold} scale at its
 breaks, a discrete scale an \code{ordinal} scale of its levels, colors and
-labels, and the scale's name the legend title. A column the plugin does
-not compute itself goes over as a \code{transform} lookup keyed by protein
-position, so only the mapped protein's residues take it; \code{chain},
-\code{plddt}, \code{b_factor} and \code{residue_name} are read by the plugin on every
-chain. A constant colour is a constant color. Several backbone layers
-become one coloring, each residue in the last layer's color that draws
-it, by chain where each chain has one color and else by protein position.
+labels, and the scale's name the legend title. \code{chain}, \code{plddt},
+\code{b_factor}, \code{residue} and \code{residue_name} are read by the plugin on every
+chain, and a colouring of one color to a chain, or to each of several
+structures, goes over as that. Any other goes over as a \code{transform}
+lookup keyed by protein position, which copies of the protein share and
+other chains take none of: where that gives a residue another colour than
+the plot's, a warning says how many. Several backbone layers become one
+coloring, each residue in the last layer's color that draws it.
 \item each \code{geom_residue()} row becomes the sphere or stick mark it is in the
 plot, in its resolved color and relative size, named in the key by its
 discrete fill's label
 \item each \code{geom_residue_label()} row becomes a text mark
-\item each \code{geom_distance()} becomes a distance measurement
+\item each \code{geom_distance()} becomes a distance measurement, in its color
 \item the \code{\link[=protein_view]{protein_view()}} becomes the camera, so the 3D view opens at the
 plot's angle
 }
 
-Other layers draw only in the 2D plot, and so does a backbone's \code{alpha},
-which the plugin's cartoon has no setting for; \code{\link[=pymol_save]{pymol_save()}} draws it.
+The view draws every chain the file holds, as the plot does, where the
+plugin's own default is the entry's first biological assembly.
+
+Other layers draw only in the 2D plot, and so does the \code{alpha} of a backbone
+or mark, which the plugin has no setting for; \code{\link[=pymol_save]{pymol_save()}} draws it. A mark
+is drawn at most three times the default's size. Facets become one view,
+of every panel's marks. A warning says where any of these changes the plot.
 }
 \examples{
 s <- read_structure(system.file("extdata", "AF-P04637-F1.cif.gz", package = "ggprotein3d"))

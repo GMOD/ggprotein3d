@@ -43,6 +43,23 @@ test_that("a mark's color stays off the cartoon under it", {
   expect_match(grep(paste0("^color ", red), script, value = TRUE), " and not polymer$")
 })
 
+test_that("a mark's alpha and size and the plot's background reach PyMOL", {
+  s <- ggprotein(tup())
+  site <- data.frame(site = "A:248")
+  script <- pymol_script(s + geom_backbone(background = "black") + geom_residue(data = site, alpha = 0.25, size = 12) +
+    geom_residue(data = data.frame(site = "B:100"), alpha = 0.25, mark = "stick"), "s.cif")
+  expect_true(any(grepl("^set sphere_transparency, 0.75, .*resi 248", script)))
+  expect_true(any(grepl("^set_bond stick_transparency, 0.75, .*resi 100", script)))
+  expect_true("set_color ggp_bg, [0, 0, 0]" %in% script)
+  # a mark over three times the default's size is drawn at its own
+  scale <- function(size) {
+    script <- pymol_script(s + geom_backbone() + geom_residue(data = site, size = size), "s.cif")
+    as.numeric(sub("^set sphere_scale, ([0-9.]+), .*", "\\1", grep("^set sphere_scale.*resi 248.*and polymer$", script, value = TRUE)))
+  }
+  expect_equal(scale(12) / scale(6), 2, tolerance = 0.01)
+  expect_true("set_color ggp_bg, [1, 1, 1]" %in% pymol_script(s, "s.cif", background = "white"))
+})
+
 test_that("a residue the plot draws as a sphere for want of bonds is one in the exports", {
   marks <- function(p) vapply(protein3d_spec(p)$marks, `[[`, "", "mark")
   # a glycine, an arginine and a zinc
