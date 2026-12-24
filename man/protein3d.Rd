@@ -78,10 +78,11 @@ labels, and the scale's name the legend title. \code{chain}, \code{plddt},
 \code{b_factor}, \code{residue} and \code{residue_name} are read by the plugin on every
 chain, and a colouring of one color to a chain, or to each of several
 structures, goes over as that. Any other goes over as a \code{transform}
-lookup keyed by protein position, which copies of the protein share and
-other chains take none of: where that gives a residue another colour than
-the plot's, a warning says how many. Several backbone layers become one
-coloring, each residue in the last layer's color that draws it.
+lookup: by protein position where copies of the protein are coloured
+alike and other chains not at all, else by site, \code{A:248}. Where the view
+cannot give a residue the plot's colour, a warning says how many. Several
+backbone layers become one coloring, each residue in the last layer's
+color that draws it.
 \item each \code{geom_residue()} row becomes the sphere or stick mark it is in the
 plot, in its resolved color and relative size, named in the key by its
 discrete fill's label

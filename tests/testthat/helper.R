@@ -8,8 +8,8 @@ tp53_tx <- function() transcript_map(read.csv(ex("NM_000546.6.cds.csv")))
 # The colour the plugin paints each residue of `r` from a spec's
 # encoding.color, by the rules its docs/per-residue-values.md gives: a field of
 # its own reads the residue, and a lookup the protein position of the mapped
-# entity's chains. A name a scale does not list is an error, since the plugin
-# deals it a palette colour
+# entity's chains, or each residue's site. A name a scale does not list is an
+# error, since the plugin deals it a palette colour
 painted <- function(spec, r, mapping) {
   color <- spec$encoding$color
   if (!is.null(color$value)) return(rep(color$value, nrow(r)))
@@ -20,8 +20,9 @@ painted <- function(spec, r, mapping) {
     r[[own[[color$field]]]]
   } else {
     stopifnot(identical(lookup$as, color$field), !anyDuplicated(names(lookup$from$values)))
-    on <- r$entity %in% mapping$entity
-    unlist(lookup$from$values)[as.character(r$protein_pos)]
+    by_site <- identical(lookup$from$key, "site")
+    if (!by_site) on <- r$entity %in% mapping$entity
+    unlist(lookup$from$values)[if (by_site) paste0(r$chain, ":", r$residue, r$ins_code) else as.character(r$protein_pos)]
   }
   s <- color$scale
   out <- if (s$type == "ordinal") {

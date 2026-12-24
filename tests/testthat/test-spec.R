@@ -198,9 +198,10 @@ test_that("several backbones reach the view as one coloring", {
   expect_equal(spec$encoding$color$scale$type, "linear")
   expect_equal(spec$encoding$color$scale$invalid, "#FF0000")
   expect_false("200" %in% names(spec$transform[[1]]$from$values))
-  # which one position's two copies in two colours cannot
+  # a stretch of one copy alone, by site
   p <- over(tup(), colour = "grey80", keep = ~ subset(.x, chain == "A" & residue < 120))
-  expect_warning(protein3d_spec(p), "by its protein position")
+  expect_silent(spec <- protein3d_spec(p))
+  expect_equal(unlist(spec$transform[[1]]$from$values[c("A:119", "B:119", "E:1")], use.names = FALSE), c("red", "grey80", "grey80"))
 })
 
 test_that("colours named by the data or a constant reach the view", {
@@ -266,7 +267,10 @@ test_that("pLDDT on a crystal beside a model is said to be grey", {
   p <- ggprotein(list(model = af(), crystal = tup())) + geom_backbone(aes(colour = plddt))
   expect_silent(spec <- protein3d_spec(p))
   expect_equal(spec$encoding$color$field, "plddt")
-  expect_warning(protein3d_spec(p + scale_colour_viridis_c(na.value = "black")), "gives 627 of 1020")
+  # the plugin's own field leaves the crystal its grey, so another colour takes a lookup
+  expect_silent(spec <- protein3d_spec(p + scale_colour_viridis_c(na.value = "black")))
+  expect_equal(spec$encoding$color$scale$invalid, "#000000")
+  expect_equal(spec$transform[[1]]$from$key, "site")
 })
 
 test_that("dates and blank names go over as the plugin takes them", {
@@ -347,8 +351,12 @@ test_that("what the 3D view cannot draw is said", {
   expect_silent(protein3d_spec(p + geom_residue(data = hot["residue"]) +
     geom_blank(aes(x = 0, y = 0), data = hot, inherit.aes = FALSE) + facet_wrap(~k)))
   uneven <- ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "B" | chain == "A" & residue < 200))
-  expect_warning(spec <- protein3d_spec(uneven), "chain A, B is drawn whole")
-  expect_null(spec$structures[[1]]$filter)
+  # which no stretch says of both chains, so a column does
+  expect_silent(spec <- protein3d_spec(uneven))
+  expect_equal(spec$structures[[1]]$filter, list(list(field = "drawn", valid = TRUE)))
+  drawn <- names(spec$transform[[1]]$from$values)
+  expect_true(all(c("A:199", "B:289") %in% drawn))
+  expect_false("A:200" %in% drawn)
   expect_silent(pymol_script(uneven, "s.cif"))
   # copies that resolve different residues of one stretch share its filter
   expect_silent(spec <- protein3d_spec(ggprotein(tup()) + geom_backbone(data = ~ subset(.x, !nucleotide & residue >= 100))))

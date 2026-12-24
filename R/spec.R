@@ -14,10 +14,11 @@
 #'   `b_factor`, `residue` and `residue_name` are read by the plugin on every
 #'   chain, and a colouring of one color to a chain, or to each of several
 #'   structures, goes over as that. Any other goes over as a `transform`
-#'   lookup keyed by protein position, which copies of the protein share and
-#'   other chains take none of: where that gives a residue another colour than
-#'   the plot's, a warning says how many. Several backbone layers become one
-#'   coloring, each residue in the last layer's color that draws it.
+#'   lookup: by protein position where copies of the protein are coloured
+#'   alike and other chains not at all, else by site, `A:248`. Where the view
+#'   cannot give a residue the plot's colour, a warning says how many. Several
+#'   backbone layers become one coloring, each residue in the last layer's
+#'   color that draws it.
 #' - each `geom_residue()` row becomes the sphere or stick mark it is in the
 #'   plot, in its resolved color and relative size, named in the key by its
 #'   discrete fill's label
@@ -175,6 +176,7 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
   if (!is.null(drawn)) {
     # each structure draws the chains the plot's backbones do
     parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+    by_site <- NULL
     for (k in seq_along(parts)) {
       own <- drawn[drawn$structure == k, ]
       chains <- unique(own$chain)
@@ -193,9 +195,19 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
       polymer <- r[r$polymer & r$chain %in% chains, ]
       view$structures[[k]]$filter <- residue_filter(own, polymer)
       if (nrow(own) < nrow(polymer) && is.null(view$structures[[k]]$filter)) {
-        notes <- c(notes, paste0("chain ", paste(chains, collapse = ", "), " is drawn whole there: ",
-          "no one filter keeps the residues the plot draws of each chain"))
+        # no stretch or set of numbers says which on every chain, so a column
+        # names them
+        if (anyNA(site_key(own))) {
+          notes <- c(notes, paste0("chain ", paste(chains, collapse = ", "), " is drawn whole there: ",
+            "the view cannot name the residues of a chain without an id"))
+        } else {
+          view$structures[[k]]$filter <- list(list(field = "drawn", valid = TRUE))
+          by_site <- rbind(by_site, own)
+        }
       }
+    }
+    if (!is.null(by_site)) {
+      view$transform <- c(view$transform, list(site_lookup("drawn", by_site, rep(1, nrow(by_site)))))
     }
   }
   view$camera <- view_camera(meta, drawn)
@@ -237,7 +249,7 @@ drop_private <- function(view) {
 
 # The structure filter that keeps the residues a plot draws of the chains it
 # draws, where a stretch or a set of author numbers says which on every chain;
-# NULL where every residue draws, or no one filter does
+# NULL where every residue draws, or neither does
 residue_filter <- function(drawn, polymer) {
   if (nrow(drawn) >= nrow(polymer)) return(NULL)
   numbers <- sort(unique(drawn$residue))
@@ -319,7 +331,7 @@ view_color <- function(plot, built, meta, residues) {
   ways <- drop_null(c(
     list(field_color(plot, built, meta, residues)),
     if (any(residues$scaled)) c(groups, constant) else c(constant, groups),
-    list(lookup_color(built, meta, residues))
+    list(lookup_color(built, meta, residues, "position"), lookup_color(built, meta, residues, "site"))
   ))
   off <- lapply(ways, function(way) apart(residues, way$painted))
   # the colour of values outside a scale's limits is no loss
@@ -432,19 +444,28 @@ group_color <- function(built, meta, residues, by) {
   )
 }
 
-# Any other coloring, by protein position: a continuous scale's residues by
-# their values, else each colour a category, and the rest as missing ones. The
-# view paints a position alike on every copy of the protein, so where copies
-# differ the mapped chain's colour stands
-lookup_color <- function(built, meta, residues) {
+# Any other coloring, as a lookup: a continuous scale's residues by their
+# values, else each colour a category, and the rest as missing ones. Keyed `by`
+# "position", the protein's, it reads as its author would write it, but the view
+# paints a position alike on every copy of the protein, so where copies differ
+# the mapped chain's colour stands. Keyed by "site" it names each residue of
+# each chain
+lookup_color <- function(built, meta, residues, by) {
   # the plugin takes no blank name
   blank <- "(blank)"
-  if (is.null(meta$mapping)) return(NULL)
-  mapped <- lapply(c(list(meta$mapping), lapply(meta$others, `[[`, "mapping")), `[[`, "chains")
-  on <- mapply(function(chain, k) chain %in% mapped[[k]], residues$chain, residues$structure)
-  at <- residues[on & !is.na(residues$protein_pos), ]
-  at <- at[order(at$structure, at$chain != meta$mapping$chain), ]
-  at <- at[!duplicated(at$protein_pos), ]
+  if (by == "position") {
+    if (is.null(meta$mapping)) return(NULL)
+    mapped <- lapply(c(list(meta$mapping), lapply(meta$others, `[[`, "mapping")), `[[`, "chains")
+    # the residues the lookup speaks for, and what names each
+    on <- mapply(function(chain, k) chain %in% mapped[[k]], residues$chain, residues$structure)
+    residues$key <- ifelse(on, residues$protein_pos, NA)
+    at <- residues[order(residues$structure, residues$chain != meta$mapping$chain), ]
+  } else {
+    on <- rep(TRUE, nrow(residues))
+    residues$key <- site_key(residues)
+    at <- residues
+  }
+  at <- at[!is.na(at$key) & !duplicated(at$key), ]
   scale <- built$plot$scales$get_scales("colour")
   ramp <- any(!is.na(residues$value))
   at <- at[!is.na(if (ramp) at$value else at$level), ]
@@ -468,7 +489,7 @@ lookup_color <- function(built, meta, residues) {
     na <- if (any(residues$scaled)) scale$na.value
     if (!is.null(na) && !is.na(na)) color$scale$invalid <- hex(na)
   }
-  copy <- match(residues$protein_pos, at$protein_pos, incomparables = NA)
+  copy <- match(residues$key, at$key, incomparables = NA)
   # every residue the lookup gives no value takes one colour
   missed <- residues$colour[on & is.na(copy)]
   if (length(missed)) color$scale$invalid <- commonest(missed)
@@ -477,11 +498,41 @@ lookup_color <- function(built, meta, residues) {
     # a name of its own, since the plugin refuses a column named as a field of its own is
     color = c(list(field = "backbone"), color,
       if (any(residues$scaled)) list(legend = drop_null(list(title = colour_title(built))))),
-    transform = list(type = "lookup", as = "backbone",
-      from = list(values = as.list(stats::setNames(values, at$protein_pos)))),
+    transform = if (by == "position") {
+      list(type = "lookup", as = "backbone", from = list(values = as.list(stats::setNames(values, at$key))))
+    } else {
+      site_lookup("backbone", at, values)
+    },
     painted = painted,
-    why = "it colours a residue by its protein position, so copies of the protein are painted alike and other chains grey"
+    why = if (by == "position") {
+      "it colours a residue by its protein position, so copies of the protein are painted alike and other chains grey"
+    } else if (anyNA(residues$key)) {
+      "it cannot name a residue of a chain without an id"
+    } else {
+      "beside a ramp it has one colour for every residue without a value"
+    }
   )
+}
+
+# What names each residue apart from every other of the plot's structures; NA
+# for one of a chain whose id the plugin reads no site of
+site_key <- function(residues) {
+  ifelse(grepl("^[^:@[:space:]]+$", residues$chain), residue_key(residues), NA)
+}
+
+# A lookup giving each of `residues` its value of `column`, keyed by site: an
+# object of them on the first structure alone, or rows that name a structure as
+# a mark does
+site_lookup <- function(column, residues, values) {
+  sites <- paste0(residues$chain, ":", residues$residue, residues$ins_code)
+  if (all(residues$structure == 1)) {
+    return(list(type = "lookup", as = column,
+      from = list(key = "site", values = as.list(stats::setNames(values, sites)))))
+  }
+  rows <- Map(function(site, value, k) {
+    on_structure(stats::setNames(list(site, value), c("site", column)), k)
+  }, sites, values, residues$structure, USE.NAMES = FALSE)
+  list(type = "lookup", fields = list(column), from = list(key = "site", values = rows))
 }
 
 # The values ggplot2 paints na.value for lying outside a continuous scale's limits

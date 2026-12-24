@@ -3,8 +3,10 @@
 - `protein3d()` draws every chain the file holds, as the plot does. The plugin
   built the entry's first biological assembly, so a crystal's other molecules,
   and any mark on them, were missing.
-- `protein3d()` gives each residue the plot's colour wherever the plugin can say
-  it, and otherwise warns how many differ. A computed column of the chains, such
+- `protein3d()` gives each residue the plot's colour, in each copy of a protein
+  and in DNA, and draws only the residues the plot's backbones do. Where the
+  plugin cannot say a colour, a warning counts the residues that differ. This
+  needs a jbrowse-plugin-protein3d later than 5.6.0. A computed column of the chains, such
   as `factor(chain)`, coloured every copy of the protein as the mapped chain
   and the DNA grey, a column of the user's named `b_factor` was read from the file,
   chains left out of a scale's `limits` took palette colours, `turbo` and

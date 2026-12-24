@@ -59,9 +59,9 @@ or a ligand's component id, so the built data names each mark's site.
 
 `view_color()` lists the ways the plugin's one color channel can say the
 backbones' colouring (a field of its own, a constant, one color to a chain or
-structure, a lookup by protein position) and compares the colour each paints a
-residue with the one `backbone_residues()` says the plot does. It takes the way
-that leaves out the fewest of the plot's colours, then the one that paints the
+structure, a lookup by protein position or by site) and compares the colour each
+paints a residue with the one `backbone_residues()` says the plot does. It takes
+the way that leaves out the fewest of the plot's colours, then the one that paints the
 fewest residues another, with a warning of how many where that is not none. Colours
 come first because a highlighted stretch is few residues and the point of its
 figure. A residue with no value, grey in both, is not counted.
