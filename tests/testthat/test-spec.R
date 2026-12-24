@@ -201,7 +201,7 @@ test_that("several backbones reach the view as one coloring", {
   # a stretch of one copy alone, by site
   p <- over(tup(), colour = "grey80", keep = ~ subset(.x, chain == "A" & residue < 120))
   expect_silent(spec <- protein3d_spec(p))
-  expect_equal(unlist(spec$transform[[1]]$from$values[c("A:119", "B:119", "E:1")], use.names = FALSE), c("red", "grey80", "grey80"))
+  expect_equal(unlist(spec$transform[[1]]$from$values[c("A:119", "B:119", "E:1001")], use.names = FALSE), c("red", "grey80", "grey80"))
 })
 
 test_that("colours named by the data or a constant reach the view", {
