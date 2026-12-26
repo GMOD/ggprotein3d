@@ -168,3 +168,23 @@ test_that("coding_exons gives each coding exon's residues, a split codon in both
   expect_equal(plus$protein_start, c(1, 2))
   expect_equal(plus$protein_end, c(2, 3))
 })
+
+test_that("CDS parts of several transcripts, or of none, are refused", {
+  two <- data.frame(chrom = "c", start = c(1, 1), end = c(6, 9), strand = "+", transcript = c("tx1", "tx2"))
+  expect_error(transcript_map(two), "several transcripts: tx1, tx2")
+  expect_error(transcript_map(two[0, ]), "no CDS parts")
+  expect_error(transcript_map(data.frame(chrom = "c", start = c(1, NA), end = 6, strand = "+")), "start or an end")
+  skip_if_not_installed("GenomicRanges")
+  part <- GenomicRanges::GRanges("c", IRanges::IRanges(1, 6), strand = "+")
+  # as GenomicFeatures::cdsBy() gives them
+  by <- GenomicRanges::GRangesList(tx1 = part, tx2 = GenomicRanges::shift(part, 3))
+  expect_error(transcript_map(by), "several transcripts: tx1, tx2")
+  expect_equal(transcript_map(by[2])$codons, transcript_map(by[["tx2"]])$codons)
+})
+
+test_that("a position read as text is the position it says", {
+  tx <- transcript_map(data.frame(chrom = "c", start = 99998, end = 100003, strand = "+"))
+  # R writes the number 100000 as 1e+05
+  expect_equal(genome_to_protein(tx, c("100000", "100003"))$protein_pos, 1:2)
+  expect_equal(genome_to_residue(data.frame(pos = factor("100000")), tx, map_protein(af()))$codon_base, 3)
+})

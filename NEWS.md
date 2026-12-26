@@ -1,5 +1,11 @@
 # ggprotein3d (development version)
 
+- `transcript_map()` refuses the CDS parts of several transcripts, such as a
+  `GRangesList` of two or a table whose `transcript` column names two. It chained
+  their codons into one protein. No parts, or one without an end, is an error
+  that says so.
+- `genome_to_protein()` and `genome_to_residue()` read a position given as text.
+  `"100000"` missed, as R writes that number `1e+05`.
 - `map_protein()` reads author numbers off the entity's first chain that has
   atoms. In a file that names a chain it holds none of, as one cut down to a
   single copy does, `protein_to_residue()` and `genome_to_residue()` gave `NA` for

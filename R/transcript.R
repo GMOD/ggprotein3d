@@ -213,6 +213,16 @@ GENETIC_CODE <- local({
 })
 
 as_cds_frame <- function(cds) {
+  one_transcript <- function(ids) {
+    if (length(ids) > 1) {
+      stop("the CDS parts are of several transcripts: ", paste(utils::head(ids, 5), collapse = ", "),
+        if (length(ids) > 5) ", ...", "; pass one's", call. = FALSE)
+    }
+  }
+  if (inherits(cds, "GRangesList")) {
+    one_transcript(names(cds) %||% seq_along(cds))
+    cds <- unlist(cds)
+  }
   if (inherits(cds, "GRanges")) {
     meta <- as.data.frame(S4Vectors::mcols(cds))
     cds <- data.frame(
@@ -228,6 +238,9 @@ as_cds_frame <- function(cds) {
   if (length(missing_cols)) {
     stop("the CDS table lacks ", paste(missing_cols, collapse = ", "), call. = FALSE)
   }
+  if (!nrow(cds)) stop("there are no CDS parts", call. = FALSE)
+  if (anyNA(cds$start) || anyNA(cds$end)) stop("a CDS part lacks a start or an end", call. = FALSE)
+  one_transcript(unique(cds[["transcript"]]))
   # GFF3 writes "." for no phase
   cds$phase <- if ("phase" %in% names(cds)) {
     suppressWarnings(as.integer(as.character(cds$phase)))
@@ -263,7 +276,8 @@ print.transcript_map <- function(x, ...) {
 #' @export
 genome_to_protein <- function(transcript, pos) {
   cod <- transcript$codons
-  hit <- match(pos, cod$pos)
+  at <- if (is.numeric(pos)) pos else as.numeric(as.character(pos))
+  hit <- match(at, cod$pos)
   data.frame(pos = pos, protein_pos = cod$protein_pos[hit], codon_base = cod$codon_base[hit])
 }
 
