@@ -66,3 +66,23 @@ test_that("two entities under one author chain id map apart", {
     expect_equal(residue_to_protein(m, 102), 2)
   }
 })
+
+test_that("a mapping is read on a chain the model holds", {
+  # an entity whose first chain has no atoms, as in a file cut down to one copy
+  lines <- readLines(ex("1TUP.cif.gz"))
+  f <- tempfile(fileext = ".cif")
+  writeLines(lines[!grepl("^(ATOM|HETATM).* A [A-Z0-9']+ *[0-9]+ *$", lines)], f)
+  s <- read_structure(f)
+  expect_false("A" %in% s$residues$chain[s$residues$polymer])
+  m <- map_protein(s, p53())
+  expect_equal(m$chain, "B")
+  expect_equal(protein_to_residue(m, 248)$residue, 248)
+  expect_equal(genome_to_residue(7674220, tp53_tx(), m)$residue, 248)
+})
+
+test_that("a protein that is no sequence, or none of the structure's, says so", {
+  for (protein in list(NA, character(), "", c("MEEP", "QSDP"))) {
+    expect_error(map_protein(af(), protein), "one protein sequence")
+  }
+  expect_error(map_protein(af(), "XXXX"), "aligns to no protein chain")
+})

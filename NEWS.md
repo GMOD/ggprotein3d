@@ -1,5 +1,10 @@
 # ggprotein3d (development version)
 
+- `map_protein()` reads author numbers off the entity's first chain that has
+  atoms. In a file that names a chain it holds none of, as one cut down to a
+  single copy does, `protein_to_residue()` and `genome_to_residue()` gave `NA` for
+  every residue. A protein that is `NA`, empty or several sequences, or that
+  aligns to nothing, is an error that says so.
 - `protein3d()` takes a reversed binned scale, such as
   `scale_colour_viridis_b(transform = "reverse")`, which was an error, and paints
   the values a binned scale's `oob = scales::censor` leaves out the scale's

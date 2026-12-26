@@ -39,6 +39,9 @@ map_protein <- function(structure, protein = NULL, chain = NULL,
     protein <- ents$sequence[first]
   }
   protein <- toupper(gsub("\\s", "", as.character(protein)))
+  if (length(protein) != 1 || is.na(protein) || !nzchar(protein)) {
+    stop("map_protein() takes one protein sequence, its residues one letter each", call. = FALSE)
+  }
   align <- function(k) {
     out <- js_call("chooseEntity", list(
       protein = protein, algorithm = algorithm,
@@ -63,13 +66,15 @@ map_protein <- function(structure, protein = NULL, chain = NULL,
       if (!is.null(out)) out$entity <- k
     }
   }
-  if (is.null(out)) {
+  if (!length(out$pairs$structure)) {
     stop("the protein aligns to no protein chain of the structure", call. = FALSE)
   }
   k <- out$entity
   seq_ids <- ents$seq_ids[[k]]
   chains <- ents$chains[[k]]
-  first_chain <- if (!is.null(chain)) chain else chains[1]
+  # the file may name chains it has no atoms of
+  held <- chains[chains %in% polymer_residues(structure, ents$entity[k])$chain]
+  first_chain <- chain %||% c(held, chains)[1]
   struct_pos <- as.integer(out$pairs$structure) + 1L
   positions <- data.frame(
     protein_pos = as.integer(out$pairs$transcript) + 1L,
@@ -153,10 +158,11 @@ check_chain <- function(mapping, chain) {
   }
 }
 
-# An entity's residues on one chain, whose author id another entity may share
-polymer_residues <- function(structure, entity, chain) {
+# An entity's residues, on one chain where it is named, whose author id another
+# entity may share
+polymer_residues <- function(structure, entity, chain = NULL) {
   r <- structure$residues
-  r[r$polymer & r$chain == chain & r$entity == entity, ]
+  r[r$polymer & r$entity == entity & (is.null(chain) | r$chain %in% chain), ]
 }
 
 # The author number and insertion code of each label_seq_id on one chain
