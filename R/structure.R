@@ -46,7 +46,12 @@ alphafold_structure <- function(uniprot, version = NULL) {
   stopifnot(is.character(uniprot), length(uniprot) == 1)
   url <- if (is.null(version)) {
     api <- sprintf("https://alphafold.ebi.ac.uk/api/prediction/%s", uniprot)
-    js_call("alphaFoldUrl", list(listing = read_text(api))) %||%
+    listing <- tryCatch(read_text(api), error = function(e) {
+      # its answer for an accession it has never folded, or that is none
+      if (!grepl("^HTTP 40[04] ", conditionMessage(e))) stop(e)
+      "[]"
+    })
+    js_call("alphaFoldUrl", list(listing = listing)) %||%
       stop("AlphaFold DB has no model of ", uniprot, call. = FALSE)
   } else {
     sprintf(

@@ -283,3 +283,11 @@ test_that("alphafold_structure() takes the longest model of an entry with only p
   assign("https://alphafold.ebi.ac.uk/api/prediction/P2", "[]", the$downloads)
   expect_error(alphafold_structure("P2"), "AlphaFold DB has no model of P2")
 })
+
+test_that("an accession AlphaFold DB refuses has no model, and an outage is an outage", {
+  answers <- function(status) function(file) stop("HTTP ", status, " fetching ", file, call. = FALSE)
+  local_mocked_bindings(read_text = answers(400))
+  expect_error(alphafold_structure("NOPE"), "AlphaFold DB has no model of NOPE")
+  local_mocked_bindings(read_text = answers(503))
+  expect_error(alphafold_structure("P04637"), "HTTP 503")
+})
