@@ -100,7 +100,7 @@ with_structure <- function(residues, id) {
 also_mapping <- function(part, reference) {
   if (inherits(part, "protein_mapping")) return(list(structure = part$structure, mapping = part))
   m <- if (!is.null(reference) && any(!part$entities$nucleic_acid)) {
-    tryCatch(map_protein(part, reference$protein), error = function(e) NULL)
+    tryCatch(map_protein(part, reference$protein, algorithm = reference$algorithm), error = function(e) NULL)
   }
   if (isTRUE(m$low_similarity)) m <- NULL
   list(structure = part, mapping = m)

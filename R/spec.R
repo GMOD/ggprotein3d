@@ -130,6 +130,8 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
     showAlignment = show_alignment,
     structures = c(list(structure_entry(meta)), unname(lapply(meta$others, structure_entry, protein = meta$mapping$protein)))
   )
+  # smith_waterman is the view's own
+  if (identical(meta$mapping$algorithm, "needleman_wunsch")) view$alignmentAlgorithm <- "needleman_wunsch"
   if (encode && !is.null(residues)) {
     way <- view_color(plot, built, meta, residues)
     view$encoding <- list(color = way$color)
@@ -458,7 +460,9 @@ lookup_color <- function(built, meta, residues, by) {
   blank <- "(blank)"
   if (by == "position") {
     if (is.null(meta$mapping)) return(NULL)
-    mapped <- lapply(c(list(meta$mapping), lapply(meta$others, `[[`, "mapping")), `[[`, "chains")
+    mappings <- c(list(meta$mapping), lapply(meta$others, `[[`, "mapping"))
+    if (!all(vapply(mappings, view_finds, NA))) return(NULL)
+    mapped <- lapply(mappings, `[[`, "chains")
     # the residues the lookup speaks for, and what names each
     on <- mapply(function(chain, k) chain %in% mapped[[k]], residues$chain, residues$structure)
     residues$key <- ifelse(on, residues$protein_pos, NA)
@@ -519,6 +523,15 @@ lookup_color <- function(built, meta, residues, by) {
       "beside a ramp it has one colour for every residue without a value"
     }
   )
+}
+
+# Whether the view reads protein positions on the entity a mapping is on, which
+# it is told of an mmCIF file. In a PDB file each chain is an entity, whose ids
+# Mol* deals its own way, so there the view finds the protein's by alignment
+view_finds <- function(mapping) {
+  s <- mapping$structure
+  is.null(mapping) || s$format == "mmcif" || sum(!s$entities$nucleic_acid) == 1 ||
+    map_protein(s, mapping$protein, algorithm = mapping$algorithm)$entity == mapping$entity
 }
 
 # What names each residue apart from every other of the plot's structures; NA

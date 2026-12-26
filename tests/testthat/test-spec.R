@@ -397,3 +397,24 @@ test_that("a structure of one residue, or of a ligand alone, has a camera off it
     expect_silent(pymol_script(p, "s.pdb"))
   }
 })
+
+test_that("the view colours the copy of the protein the plot's mapping is on", {
+  comps <- c("GLY", "TRP", "ALA", "HIS", "LYS", "PHE")
+  copies <- ca_structure(data.frame(comp = rep(comps, 2), chain = rep(c("A", "B"), each = 6), residue = rep(1:6, 2), x = 1:12 * 3.8))
+  coloured <- function(...) {
+    sp <- spec_of(ggprotein(map_protein(copies, "GWAHKF", ...)) + geom_backbone(aes(colour = protein_pos)))
+    sp$transform[[1]]$from
+  }
+  # the view finds the protein's chain itself, and in a PDB file each is an entity
+  expect_null(coloured()$key)
+  by_site <- coloured(chain = "B")
+  expect_equal(by_site$key, "site")
+  expect_equal(by_site$values[["B:2"]], 2)
+  expect_false("A:2" %in% names(by_site$values))
+})
+
+test_that("the view aligns by the mapping's algorithm", {
+  algorithm <- function(...) spec_of(ggprotein(map_protein(tup(), p53(), ...)) + geom_backbone())$alignmentAlgorithm
+  expect_null(algorithm())
+  expect_equal(algorithm(algorithm = "needleman_wunsch"), "needleman_wunsch")
+})

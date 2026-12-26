@@ -1,5 +1,9 @@
 # ggprotein3d (development version)
 
+- `protein3d()` colours the chain the plot's mapping is on. Of a PDB file with two
+  copies of a protein, `map_protein(chain = "B")`'s `protein_pos` coloured chain A,
+  since the view found the chain itself. A mapping by `needleman_wunsch` is
+  aligned by it there too.
 - `protein3d()` and `pymol_save()` frame a plot of one residue, or of a file of
   ligands alone. The camera sat on its target, or nowhere.
 - `translate_transcript()` warns of a stop codon inside the protein, which a
