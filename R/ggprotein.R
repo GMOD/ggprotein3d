@@ -153,7 +153,14 @@ rotation_about <- function(axis, degrees) {
 # sees what the page shows rather than its mirror image
 view_frame <- function(residues, view) {
   use <- residues$polymer
-  if (!is.null(view$chains)) use <- use & residues$chain %in% view$chains
+  if (!is.null(view$chains)) {
+    lacks <- setdiff(view$chains, residues$chain)
+    if (length(lacks)) {
+      stop("protein_view() centers on chains, and the structure has no chain ", paste(lacks, collapse = ", "),
+        call. = FALSE)
+    }
+    use <- use & residues$chain %in% view$chains
+  }
   if (!any(use)) use <- rep(TRUE, nrow(residues))
   xyz <- as.matrix(residues[use, c("x", "y", "z")])
   center <- colMeans(xyz)

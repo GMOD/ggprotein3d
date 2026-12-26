@@ -696,10 +696,12 @@ residue_join <- function(data) {
 parse_sites <- function(site) {
   # a blank chain, which a PDB file may have, is a space
   m <- regmatches(site, regexec("^([^:@[:space:]]+| ):(-?\\d+)([A-Za-z]?)$", site))
-  ok <- lengths(m) == 4
+  ok <- lengths(m) == 4 | is.na(site)
   if (!all(ok)) {
     stop("a site is chain:residue, such as A:248 or A:100A; not ", site[!ok][1], call. = FALSE)
   }
+  # a missing site names no residue, as a missing residue number does
+  m[is.na(site)] <- list(rep(NA_character_, 4))
   data.frame(
     chain = vapply(m, `[`, "", 2), residue = as.integer(vapply(m, `[`, "", 3)),
     ins_code = vapply(m, `[`, "", 4)
@@ -941,7 +943,10 @@ GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
 #' @export
 geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
                           linetype = "22", label = TRUE, size = 3) {
-  stopifnot(length(a) == length(b))
+  if (length(a) != length(b)) {
+    stop("geom_distance() pairs sites in order, and has ", length(a), " of `a` and ", length(b), " of `b`",
+      call. = FALSE)
+  }
   ends <- function(d) {
     d <- reference_residues(d)
     pa <- parse_sites(a)

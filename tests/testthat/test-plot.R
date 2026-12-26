@@ -397,3 +397,14 @@ test_that("a cartoon takes any smooth, and no outline as NULL or NA", {
   expect_equal(layer_data(p(smooth = 2.6)), layer_data(p(smooth = 3)))
   expect_silent(drawn(p(outline = NULL)))
 })
+
+test_that("a view centered on a chain the structure lacks is refused", {
+  expect_error(ggprotein(tup(), view = protein_view(chains = "Z")), "no chain Z")
+})
+
+test_that("a site that is missing names no residue, and a distance needs pairs", {
+  p <- ggprotein(af()) + geom_backbone()
+  hot <- data.frame(site = c("A:175", NA))
+  expect_equal(layer_data(p + geom_residue(data = hot), 2)$site, "A:175")
+  expect_error(geom_distance("A:175", c("A:248", "A:273")), "1 of `a` and 2 of `b`")
+})

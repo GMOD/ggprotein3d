@@ -1,5 +1,8 @@
 # ggprotein3d (development version)
 
+- `protein_view(chains = )` refuses a chain the structure lacks, which it ignored;
+  a missing `site` in a table names no residue, as a missing residue number does;
+  and `geom_distance()` says when its two ends are not pairs.
 - `protein3d()` warns that the view draws every model of a file of several, such
   as an NMR ensemble, where the plot draws the first. A structure's `models` says
   how many its file holds.
