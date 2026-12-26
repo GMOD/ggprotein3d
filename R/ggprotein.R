@@ -109,6 +109,18 @@ also_mapping <- function(part, reference) {
   list(structure = part, mapping = m)
 }
 
+# Each structure of a plot, whose `meta` ggprotein() keeps, and its mapping
+# where it has one
+plot_structures <- function(meta) c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+plot_mappings <- function(meta) c(list(meta$mapping), lapply(meta$others, `[[`, "mapping"))
+
+# Which of a plot's structures each row of its data `d` is of, by number. In a
+# plot of one, a `structure` column is the user's
+structure_number <- function(d, meta) {
+  if (is.null(meta$structures) || is.null(d$structure)) return(rep(1L, nrow(d)))
+  match(as.character(d$structure), meta$structures)
+}
+
 # The plot's first structure's residues, which a site or a residue table
 # names
 reference_residues <- function(d) {

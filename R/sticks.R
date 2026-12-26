@@ -55,7 +55,7 @@ structure_atoms <- function(s) {
 # is the residue's own place on the page. NULL for a residue with no bond to draw. An ion's to what holds it are none, as PyMOL draws none.
 residue_sticks <- function(d, meta, line) {
   out <- vector("list", nrow(d))
-  parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+  parts <- plot_structures(meta)
   bonds <- 0
   for (k in unique(d$.structure)) {
     s <- parts[[k]]

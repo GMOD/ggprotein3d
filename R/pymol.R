@@ -55,7 +55,7 @@ pymol_save <- function(plot, file, width = 2000, height = 1500, dpi = 300,
   dir <- tempfile("ggprotein3d-pymol")
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
-  structures <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+  structures <- plot_structures(meta)
   structure_file <- vapply(seq_along(structures), function(i) {
     ext <- if (structures[[i]]$format == "pdb") "pdb" else "cif"
     path <- file.path(dir, sprintf("structure%d.%s", i, ext))
@@ -95,7 +95,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   built <- ggplot2::ggplot_build(plot)
   spec <- plot_view(plot, built, encode = FALSE)
   palette <- new_palette()
-  structures <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+  structures <- plot_structures(meta)
   if (length(structure_file) != length(structures)) {
     stop("the plot draws ", length(structures), " structures: name a structure_file for each", call. = FALSE)
   }
@@ -348,15 +348,15 @@ layer_alpha <- function(plot, layer, built, data) {
 # draws it does: its place, which of the plot's structures it is of, by
 # number, and its layer_colours() and alpha; NULL for a plot with no backbone
 backbone_residues <- function(plot, built = ggplot2::ggplot_build(plot)) {
+  meta <- attr(plot$data, "protein3d")
   out <- lapply(plot$layers, function(layer) {
     if (!inherits(layer$geom, "GeomBackbone")) return(NULL)
     data <- layer$layer_data(plot$data)
     data$.alpha <- layer_alpha(plot, layer, built, data)
     colours <- layer_colours(plot, layer, built, data)
     keep <- which(data$polymer & !is.na(colours$colour))
-    structure <- if (is.null(data$structure)) rep(1L, nrow(data)) else as.integer(data$structure)
     cbind(
-      structure = structure[keep],
+      structure = structure_number(data, meta)[keep],
       data[keep, c("chain", "residue", "ins_code", "x", "y", "z")],
       protein_pos = (data$protein_pos %||% rep(NA_integer_, nrow(data)))[keep],
       alpha = data$.alpha[keep],

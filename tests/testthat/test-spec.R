@@ -430,3 +430,16 @@ test_that("an ensemble's models are said to draw over one another in the view", 
   expect_match(said, "takes no alpha", all = FALSE)
   expect_equal(af()$models, 1)
 })
+
+test_that("a column of the user's named structure is theirs in a plot of one structure", {
+  named <- function(d, as = identity) transform(d, structure = as(ifelse(ss == "H", "helix", "other")))
+  for (as in list(identity, factor)) {
+    p <- ggprotein(af()) + geom_backbone(aes(colour = structure), data = function(d) named(d, as)) +
+      geom_residue(data = ~ subset(named(.x, as), residue == 175))
+    expect_silent(spec <- spec_of(p))
+    expect_equal(spec$transform[[1]]$from$values[["340"]], "helix")
+    expect_null(spec$marks[[1]]$structure)
+    expect_equal(painted_otherwise(p), c(painted = 0, said = 0))
+    expect_silent(pymol_script(p, "s.cif"))
+  }
+})

@@ -670,7 +670,7 @@ residue_join <- function(data) {
     }
     d <- add_site(if (named) d else reference_residues(d))
     if (!"chain" %in% keys) {
-      mapped <- lapply(c(list(meta$mapping), lapply(meta$others, `[[`, "mapping")), `[[`, "chain")
+      mapped <- lapply(plot_mappings(meta), `[[`, "chain")
       chain <- vapply(mapped, function(ch) ch %||% NA_character_, "")[d$.structure]
       d <- d[is.na(chain) | d$chain == chain, , drop = FALSE]
     }
@@ -715,9 +715,10 @@ parse_sites <- function(site) {
 # `depth`, then stand in for none of them
 add_site <- function(d) {
   d$.site <- paste0(d$chain, ":", d$residue, d$ins_code, recycle0 = TRUE)
-  d$.structure <- if (is.factor(d$structure)) as.integer(d$structure) else rep(1L, nrow(d))
+  meta <- attr(d, "protein3d")
+  d$.structure <- structure_number(d, meta)
   # as ggprotein() maps `chain`
-  d$.chain <- do.call(paste, unname(as.list(d[attr(d, "protein3d")$chain_by %||% "chain"])))
+  d$.chain <- do.call(paste, unname(as.list(d[meta$chain_by %||% "chain"])))
   d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue, recycle0 = TRUE), d$residue_name)
   d$.px <- d$px
   d$.py <- d$py

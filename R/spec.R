@@ -122,7 +122,7 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
       "and a residue the panels colour apart in the last one's colour", call. = FALSE)
   }
   residues <- backbone_residues(plot, built)
-  notes <- unlist(lapply(c(list(meta$structure), lapply(meta$others, `[[`, "structure")), function(s) {
+  notes <- unlist(lapply(plot_structures(meta), function(s) {
     if (isTRUE(s$models > 1)) {
       paste0("it draws all ", s$models, " models of ", if (nzchar(s$id)) s$id else basename(s$source),
         " over one another, and the plot the first")
@@ -133,7 +133,8 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
     type = "ProteinView",
     height = height,
     showAlignment = show_alignment,
-    structures = c(list(structure_entry(meta)), unname(lapply(meta$others, structure_entry, protein = meta$mapping$protein)))
+    structures = Map(structure_entry, plot_structures(meta), plot_mappings(meta),
+      MoreArgs = list(protein = meta$mapping$protein))
   )
   # smith_waterman is the view's own
   if (identical(meta$mapping$algorithm, "needleman_wunsch")) view$alignmentAlgorithm <- "needleman_wunsch"
@@ -182,7 +183,7 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
   drawn <- drawn_alone(residues, meta)
   if (!is.null(drawn)) {
     # each structure draws the chains the plot's backbones do
-    parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+    parts <- plot_structures(meta)
     by_site <- NULL
     for (k in seq_along(parts)) {
       own <- drawn[drawn$structure == k, ]
@@ -269,9 +270,7 @@ residue_filter <- function(drawn, polymer) {
 
 # `protein` is the first structure's protein, which the view superposes
 # every structure through
-structure_entry <- function(meta, protein = NULL) {
-  s <- meta$structure
-  m <- meta$mapping
+structure_entry <- function(s, m, protein) {
   entry <- if (s$remote) {
     list(url = s$source)
   } else {
@@ -376,12 +375,12 @@ field_color <- function(plot, built, meta, residues) {
   }
   if (is.null(column) || !column %in% names(PLUGIN_FIELDS)) return(NULL)
   # the file's own values, and not a column of the user's by the same name
-  parts <- c(list(meta$structure), lapply(meta$others, `[[`, "structure"))
+  parts <- plot_structures(meta)
   file <- do.call(rbind, Map(function(s, k) {
     data.frame(key = residue_key(cbind(structure = k, s$residues)), value = s$residues[[column]])
   }, parts, seq_along(parts)))
   data <- layer[[1]]$layer_data(plot$data)
-  if (!is.null(data$structure)) data$structure <- as.integer(data$structure)
+  data$structure <- structure_number(data, meta)
   data <- data[data$polymer, ]
   if (!isTRUE(all.equal(as.vector(data[[column]]), file$value[match(residue_key(data), file$key)]))) return(NULL)
   scale <- built$plot$scales$get_scales("colour")
@@ -465,7 +464,7 @@ lookup_color <- function(built, meta, residues, by) {
   blank <- "(blank)"
   if (by == "position") {
     if (is.null(meta$mapping)) return(NULL)
-    mappings <- c(list(meta$mapping), lapply(meta$others, `[[`, "mapping"))
+    mappings <- plot_mappings(meta)
     if (!all(vapply(mappings, view_finds, NA))) return(NULL)
     mapped <- lapply(mappings, `[[`, "chains")
     # the residues the lookup speaks for, and what names each

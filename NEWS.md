@@ -1,5 +1,8 @@
 # ggprotein3d (development version)
 
+- A column of the user's named `structure`, such as a residue's secondary
+  structure, is an ordinary column in a plot of one structure. `protein3d()` and
+  `pymol_save()` read it as which structure the residue is of, and stopped.
 - `geom_backbone()` draws two entities under one author chain id, such as a
   protein and the peptide bound to it in a file that calls both chain A. It drew
   neither.
