@@ -1,5 +1,8 @@
 # ggprotein3d (development version)
 
+- `protein3d()` warns that the view draws every model of a file of several, such
+  as an NMR ensemble, where the plot draws the first. A structure's `models` says
+  how many its file holds.
 - `protein3d()` colours the chain the plot's mapping is on. Of a PDB file with two
   copies of a protein, `map_protein(chain = "B")`'s `protein_pos` coloured chain A,
   since the view found the chain itself. A mapping by `needleman_wunsch` is

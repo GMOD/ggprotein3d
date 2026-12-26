@@ -122,8 +122,13 @@ plot_view <- function(plot, built = ggplot2::ggplot_build(plot), surface = FALSE
       "and a residue the panels colour apart in the last one's colour", call. = FALSE)
   }
   residues <- backbone_residues(plot, built)
-  notes <- character()
-  if (any(residues$alpha < 1)) notes <- "the backbone is opaque there: the plugin's cartoon takes no alpha"
+  notes <- unlist(lapply(c(list(meta$structure), lapply(meta$others, `[[`, "structure")), function(s) {
+    if (isTRUE(s$models > 1)) {
+      paste0("it draws all ", s$models, " models of ", if (nzchar(s$id)) s$id else basename(s$source),
+        " over one another, and the plot the first")
+    }
+  }))
+  if (any(residues$alpha < 1)) notes <- c(notes, "the backbone is opaque there: the plugin's cartoon takes no alpha")
   view <- list(
     type = "ProteinView",
     height = height,

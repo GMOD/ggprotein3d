@@ -418,3 +418,15 @@ test_that("the view aligns by the mapping's algorithm", {
   expect_null(algorithm())
   expect_equal(algorithm(algorithm = "needleman_wunsch"), "needleman_wunsch")
 })
+
+test_that("an ensemble's models are said to draw over one another in the view", {
+  row <- data.frame(comp = c("GLY", "ALA"), chain = "A", residue = 1:2, x = c(0, 3.8))
+  atoms <- c("ATOM      1  CA  GLY A   1       0.000   1.000   0.000  1.00 20.00           C", "ENDMDL")
+  s <- ca_structure(row, before = "MODEL        1", after = c("ENDMDL", "MODEL        2", atoms))
+  expect_equal(s$models, 2)
+  expect_equal(nrow(s$residues), 2)
+  said <- capture_warnings(spec_of(ggprotein(s) + geom_backbone(alpha = 0.5)))
+  expect_match(said, "all 2 models", all = FALSE)
+  expect_match(said, "takes no alpha", all = FALSE)
+  expect_equal(af()$models, 1)
+})

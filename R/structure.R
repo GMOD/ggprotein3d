@@ -20,8 +20,8 @@
 #'   local file otherwise travels inside the link.
 #' @param uniprot A UniProt accession, such as `"P04637"`.
 #' @param pdb A four-character PDB id, such as `"1TUP"`.
-#' @return A `protein_structure`: a list with `id`, `title`, `source`,
-#'   `entities` (a data frame, one row per polymer entity) and `residues` (see
+#' @return A `protein_structure`: a list with `id`, `title`, `source`, `models`
+#'   (how many the file holds, of which the first is read), `entities` (a data frame, one row per polymer entity) and `residues` (see
 #'   [structure_residues()]).
 #' @export
 #' @examples
@@ -137,7 +137,7 @@ new_structure <- function(s, source, remote, text) {
   structure(
     list(
       id = s$id, title = s$title, format = s$format, plddt = isTRUE(s$plddt),
-      source = source, remote = remote, text = text,
+      models = as.integer(s$models), source = source, remote = remote, text = text,
       entities = entities, residues = residues
     ),
     class = "protein_structure"

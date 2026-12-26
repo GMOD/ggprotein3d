@@ -27,8 +27,8 @@ prediction API for the current model.}
 \item{pdb}{A four-character PDB id, such as \code{"1TUP"}.}
 }
 \value{
-A \code{protein_structure}: a list with \code{id}, \code{title}, \code{source},
-\code{entities} (a data frame, one row per polymer entity) and \code{residues} (see
+A \code{protein_structure}: a list with \code{id}, \code{title}, \code{source}, \code{models}
+(how many the file holds, of which the first is read), \code{entities} (a data frame, one row per polymer entity) and \code{residues} (see
 \code{\link[=structure_residues]{structure_residues()}}).
 }
 \description{

@@ -398,6 +398,7 @@ function readCif(text) {
   const title = cats.struct?.title?.[0] ?? cats.entry?.id?.[0] ?? ''
   return {
     format: 'mmcif',
+    models: new Set(site.pdbx_PDB_model_num).size || 1,
     id: cats.entry?.id?.[0] ?? '',
     title: missing(title) ? '' : title,
     // a ModelCIF file states its B-factor column holds pLDDT
@@ -698,6 +699,7 @@ function readPdb(text) {
   const header = text.match(/^HEADER.{56}(\w{4})/m)
   return {
     format: 'pdb',
+    models: text.match(/^MODEL /gm)?.length ?? 1,
     id: header?.[1] ?? '',
     title: '',
     plddt: false,
