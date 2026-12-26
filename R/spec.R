@@ -542,10 +542,11 @@ site_lookup <- function(column, residues, values) {
   list(type = "lookup", fields = list(column), from = list(key = "site", values = rows))
 }
 
-# The values ggplot2 paints na.value for lying outside a continuous scale's limits
+# The values ggplot2 paints na.value for lying outside a continuous or binned
+# scale's limits
 censored_values <- function(scale, values) {
   out <- rep(FALSE, length(values))
-  if (!inherits(scale, "ScaleContinuous") || !is.numeric(values)) return(out)
+  if (!inherits(scale, c("ScaleContinuous", "ScaleBinned")) || !is.numeric(values)) return(out)
   lim <- scale$get_limits()
   probe <- lim[2] + abs(diff(lim)) + 1
   if (!is.na(scale$oob(probe, range = lim))) return(out)
@@ -619,29 +620,33 @@ scale_spec <- function(scale, residues) {
     breaks <- sort(breaks[!is.na(breaks) & breaks > min(lim) & breaks < max(lim)])
     edges <- c(min(lim), breaks, max(lim))
     mids <- (edges[-1] + edges[-length(edges)]) / 2
-    cuts <- trans$inverse(breaks)
     cols <- hex(scale$map(mids))
     if (!length(breaks)) {
       return(list(scale = drop_null(list(
-        type = "linear", domainMin = trans$inverse(lim[1]), domainMax = trans$inverse(lim[2]),
+        type = "linear", domainMin = min(trans$inverse(lim)), domainMax = max(trans$inverse(lim)),
         range = as.list(rep(cols, 2)), invalid = invalid
       ))))
     }
+    cuts <- trans$inverse(breaks)
     labels <- as.character(scale$get_labels(breaks))
-    if (length(cuts) > 1 && cuts[1] > cuts[2]) {
-      stop("protein3d() cannot carry a reversed binned scale to the 3D view", call. = FALSE)
+    reversed <- trans$inverse(lim[1]) > trans$inverse(lim[2])
+    if (reversed) {
+      cuts <- rev(cuts)
+      cols <- rev(cols)
+      labels <- rev(labels)
+    } else {
+      # ggplot2's bins close on the right, (50, 70], and the plugin's thresholds
+      # on the left, [50, 70), as a reversed scale's bins do; a cut a hair above
+      # each break puts a value on the break in the bin below, as the plot does
+      cuts <- cuts + pmax(abs(cuts), 1) * 1e-9
     }
-    # ggplot2's bins close on the right, (50, 70], and the plugin's
-    # thresholds on the left, [50, 70); a cut a hair above each break puts a
-    # value on the break in the bin below, as the plot does
-    nudged <- cuts + pmax(abs(cuts), 1) * 1e-9
     names <- c(
-      paste("\u2264", labels[1]),
+      paste(if (reversed) "<" else "\u2264", labels[1]),
       if (length(labels) > 1) paste(labels[-length(labels)], "\u2013", labels[-1]),
-      paste(">", labels[length(labels)])
+      paste(if (reversed) "\u2265" else ">", labels[length(labels)])
     )
     return(list(scale = drop_null(list(
-      type = "threshold", domain = as.list(nudged), range = as.list(cols),
+      type = "threshold", domain = as.list(cuts), range = as.list(cols),
       names = as.list(names), invalid = invalid
     ))))
   }

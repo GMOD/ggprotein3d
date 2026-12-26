@@ -36,6 +36,8 @@ test_that("the 3D view paints each residue the plot's colour, or says how many i
     copies = p(aes(colour = residue - 100)),
     strands = p(aes(colour = ss)),
     stretch = p(colour = "blue") + geom_backbone(data = ~ subset(.x, residue %in% 100:120 & chain == "A"), colour = "red"),
+    binned_reversed = p(aes(colour = b_factor)) + scale_colour_viridis_b(transform = "reverse"),
+    binned_clipped = p(aes(colour = b_factor)) + scale_colour_viridis_b(limits = c(10, 40), oob = scales::censor),
     clipped = p(aes(colour = b_factor)) + scale_colour_viridis_c(limits = c(0, 40), na.value = "red"),
     bases = p(aes(colour = ifelse(nucleotide, residue_name, NA))),
     stretch_and_chains = p(aes(colour = ifelse(chain == "A" & residue %in% 100:110, "stretch", chain))),

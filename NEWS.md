@@ -1,5 +1,9 @@
 # ggprotein3d (development version)
 
+- `protein3d()` takes a reversed binned scale, such as
+  `scale_colour_viridis_b(transform = "reverse")`, which was an error, and paints
+  the values a binned scale's `oob = scales::censor` leaves out the scale's
+  `na.value`, as the plot does. They took the end bins' colours.
 - `alphafold_structure()` opens the longest model of an entry AlphaFold DB has
   only parts of. `alphafold_structure("P0DTD1")`, the SARS-CoV-2 polyprotein,
   gave the part listed first, 126 residues, where the longest is the

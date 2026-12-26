@@ -129,6 +129,20 @@ test_that("a value on a break falls in the bin ggplot2 puts it in", {
   expect_equal(unlist(s$names), c("\u2264 50", "50 \u2013 70", "70 \u2013 90", "> 90"))
 })
 
+test_that("a reversed binned scale puts a value on a break in the bin ggplot2 does", {
+  p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
+    scale_colour_viridis_b(breaks = c(50, 70, 90), transform = "reverse")
+  s <- spec_of(p)$encoding$color$scale
+  sc <- ggplot_build(p)$plot$scales$get_scales("colour")
+  for (v in c(49.999, 50, 70, 90, 95)) {
+    expect_equal(threshold_colour(s, v), hex(sc$map(sc$transform(v))), info = v)
+  }
+  expect_equal(unlist(s$names), c("< 50", "50 \u2013 70", "70 \u2013 90", "\u2265 90"))
+  one <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) + scale_colour_viridis_b(breaks = NULL, transform = "reverse")
+  s <- spec_of(one)$encoding$color$scale
+  expect_lt(s$domainMin, s$domainMax)
+})
+
 test_that("reversed and transformed scales paint as the plot does", {
   for (trans in c("reverse", "sqrt")) {
     p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +
