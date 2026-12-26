@@ -188,3 +188,11 @@ test_that("a position read as text is the position it says", {
   expect_equal(genome_to_protein(tx, c("100000", "100003"))$protein_pos, 1:2)
   expect_equal(genome_to_residue(data.frame(pos = factor("100000")), tx, map_protein(af()))$codon_base, 3)
 })
+
+test_that("a stop codon inside a translated protein is said", {
+  tx <- transcript_map(data.frame(chrom = "chrM", start = 1, end = 12, strand = "+"))
+  # TGA is tryptophan to a vertebrate's mitochondrion
+  expect_warning(protein <- translate_transcript(tx, "ATGTGACCTTAA"), "stop codon at residue 2 of 4")
+  expect_equal(protein, "M*P*")
+  expect_silent(translate_transcript(tx, "ATGTGGCCTTAA"))
+})

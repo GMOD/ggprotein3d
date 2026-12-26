@@ -1,5 +1,7 @@
 # ggprotein3d (development version)
 
+- `translate_transcript()` warns of a stop codon inside the protein, which a
+  mitochondrial gene read by the standard genetic code has.
 - `transcript_map()` refuses the CDS parts of several transcripts, such as a
   `GRangesList` of two or a table whose `transcript` column names two. It chained
   their codons into one protein. No parts, or one without an end, is an error

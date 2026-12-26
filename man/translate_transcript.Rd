@@ -23,7 +23,9 @@ Reads each codon's bases off the genome through the transcript's codons,
 complementing them on the minus strand, and translates them with the
 standard genetic code. The protein comes from the genome the transcript is
 annotated on, so it is the sequence to align to a structure even where a
-reference protein differs.
+reference protein differs. A gene read by another code, as most species'
+mitochondrial genes are, has other residues, so take its protein from UniProt
+or RefSeq instead. A stop codon before the last is a sign of one, and warned of.
 }
 \examples{
 tx <- transcript_map(data.frame(chrom = "chr1", start = 1, end = 12, strand = "+"))
