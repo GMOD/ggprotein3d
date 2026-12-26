@@ -174,12 +174,18 @@ test_that("CDS parts of several transcripts, or of none, are refused", {
   expect_error(transcript_map(two), "several transcripts: tx1, tx2")
   expect_error(transcript_map(two[0, ]), "no CDS parts")
   expect_error(transcript_map(data.frame(chrom = "c", start = c(1, NA), end = 6, strand = "+")), "start or an end")
+  # as rtracklayer::import() names it, and a part that names none
+  expect_error(transcript_map(setNames(two, sub("transcript", "transcript_id", names(two)))), "tx1, tx2")
+  expect_silent(transcript_map(transform(two[c(1, 1), ], start = c(1, 7), end = c(6, 12), transcript = c("tx1", NA))))
   skip_if_not_installed("GenomicRanges")
   part <- GenomicRanges::GRanges("c", IRanges::IRanges(1, 6), strand = "+")
   # as GenomicFeatures::cdsBy() gives them
   by <- GenomicRanges::GRangesList(tx1 = part, tx2 = GenomicRanges::shift(part, 3))
   expect_error(transcript_map(by), "several transcripts: tx1, tx2")
   expect_equal(transcript_map(by[2])$codons, transcript_map(by[["tx2"]])$codons)
+  imported <- c(part, GenomicRanges::shift(part, 3))
+  imported$transcript_id <- c("tx1", "tx2")
+  expect_error(transcript_map(imported), "several transcripts: tx1, tx2")
 })
 
 test_that("a position read as text is the position it says", {

@@ -21,7 +21,8 @@
 - `translate_transcript()` warns of a stop codon inside the protein, which a
   mitochondrial gene read by the standard genetic code has.
 - `transcript_map()` refuses the CDS parts of several transcripts, such as a
-  `GRangesList` of two or a table whose `transcript` column names two. It chained
+  `GRangesList` of two or a table whose `transcript` or `transcript_id` column
+  names two, as `rtracklayer::import()`'s does. It chained
   their codons into one protein. No parts, or one without an end, is an error
   that says so.
 - `genome_to_protein()` and `genome_to_residue()` read a position given as text.
@@ -32,7 +33,8 @@
   every residue. A protein that is `NA`, empty or several sequences, or that
   aligns to nothing, is an error that says so.
 - `protein3d()` takes a reversed binned scale, such as
-  `scale_colour_viridis_b(transform = "reverse")`, which was an error, and paints
+  `scale_colour_viridis_b(transform = "reverse")`, which was an error, names a
+  binned scale's bins by the labels given with its breaks in any order, and paints
   the values a binned scale's `oob = scales::censor` leaves out the scale's
   `na.value`, as the plot does. They took the end bins' colours.
 - `alphafold_structure()` opens the longest model of an entry AlphaFold DB has

@@ -115,10 +115,12 @@ plot_structures <- function(meta) c(list(meta$structure), lapply(meta$others, `[
 plot_mappings <- function(meta) c(list(meta$mapping), lapply(meta$others, `[[`, "mapping"))
 
 # Which of a plot's structures each row of its data `d` is of, by number. In a
-# plot of one, a `structure` column is the user's
+# plot of one, a `structure` column is the user's. A layer whose data relabels
+# the structures keeps their order, the factor's
 structure_number <- function(d, meta) {
   if (is.null(meta$structures) || is.null(d$structure)) return(rep(1L, nrow(d)))
-  match(as.character(d$structure), meta$structures)
+  k <- match(as.character(d$structure), meta$structures)
+  if (anyNA(k) && is.factor(d$structure)) as.integer(d$structure) else k
 }
 
 # The plot's first structure's residues, which a site or a residue table

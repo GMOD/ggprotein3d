@@ -533,9 +533,11 @@ lookup_color <- function(built, meta, residues, by) {
 
 # Whether the view reads protein positions on the entity a mapping is on, which
 # it is told of an mmCIF file. In a PDB file each chain is an entity, whose ids
-# Mol* deals its own way, so there the view finds the protein's by alignment
+# Mol* deals its own way, so there the view finds the protein's by alignment,
+# which considers no nucleic acid
 view_finds <- function(mapping) {
   s <- mapping$structure
+  if (!is.null(mapping) && s$entities$nucleic_acid[match(mapping$entity, s$entities$entity)]) return(FALSE)
   is.null(mapping) || s$format == "mmcif" || sum(!s$entities$nucleic_acid) == 1 ||
     map_protein(s, mapping$protein, algorithm = mapping$algorithm)$entity == mapping$entity
 }
@@ -635,8 +637,8 @@ scale_spec <- function(scale, residues) {
   }
   if (inherits(scale, "ScaleBinned")) {
     lim <- scale$get_limits()
-    breaks <- scale$get_breaks()
-    breaks <- sort(breaks[!is.na(breaks) & breaks > min(lim) & breaks < max(lim)])
+    at <- scale$get_breaks()
+    breaks <- sort(at[!is.na(at) & at > min(lim) & at < max(lim)])
     edges <- c(min(lim), breaks, max(lim))
     mids <- (edges[-1] + edges[-length(edges)]) / 2
     cols <- hex(scale$map(mids))
@@ -647,7 +649,8 @@ scale_spec <- function(scale, residues) {
       ))))
     }
     cuts <- trans$inverse(breaks)
-    labels <- as.character(scale$get_labels(breaks))
+    # a vector of labels is in the order the breaks were given
+    labels <- as.character(scale$get_labels(at))[match(breaks, at)]
     reversed <- trans$inverse(lim[1]) > trans$inverse(lim[2])
     if (reversed) {
       cuts <- rev(cuts)

@@ -143,6 +143,42 @@ test_that("a reversed binned scale puts a value on a break in the bin ggplot2 do
   expect_lt(s$domainMin, s$domainMax)
 })
 
+test_that("a binned scale's labels stay on the breaks they were given with", {
+  names_of <- function(...) {
+    p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) + scale_colour_viridis_b(...)
+    unlist(spec_of(p)$encoding$color$scale$names)
+  }
+  said <- c("fifty", "seventy", "ninety")
+  expect_equal(names_of(breaks = c(50, 70, 90), labels = said, transform = "reverse"),
+    c("< fifty", "fifty \u2013 seventy", "seventy \u2013 ninety", "\u2265 ninety"))
+  expect_equal(names_of(breaks = c(90, 50, 70), labels = said[c(3, 1, 2)]),
+    c("\u2264 fifty", "fifty \u2013 seventy", "seventy \u2013 ninety", "> ninety"))
+})
+
+test_that("a layer that relabels the structures still says which is which", {
+  p <- ggprotein(list(crystal = tup(), model = af())) + geom_backbone(aes(colour = structure),
+    data = \(d) transform(d, structure = factor(structure, labels = c("X-ray", "AlphaFold"))))
+  plain <- ggprotein(list(crystal = tup(), model = af())) + geom_backbone(aes(colour = structure))
+  paint <- function(p) suppressWarnings(protein3d_spec(p))$encoding$color$scale$range
+  expect_equal(paint(p), paint(plain))
+  expect_no_match(pymol_script(p, c("a.cif", "b.cif")), "NA", fixed = TRUE)
+})
+
+test_that("a mapping onto RNA in a PDB file goes to 3D", {
+  bases <- strsplit("GCGGAUUUAGCUCAGUUGGG", "")[[1]]
+  atoms <- c("P", "C4'", "C3'", "C1'")
+  at <- expand.grid(atom = seq_along(atoms), i = seq_along(bases))
+  lines <- sprintf("ATOM  %5d  %-3s   %s A%4d    %8.3f%8.3f%8.3f  1.00 20.00           %s",
+    seq_len(nrow(at)), atoms[at$atom], bases[at$i], at$i, 8 * cos(at$i / 2), 8 * sin(at$i / 2),
+    3 * at$i + at$atom / 2, substr(atoms[at$atom], 1, 1))
+  file <- withr::local_tempfile(lines = c(lines, "TER", "END"), fileext = ".pdb")
+  s <- read_structure(file)
+  m <- map_protein(s, s$entities$sequence[1], chain = "A")
+  expect_true(s$entities$nucleic_acid[1])
+  spec <- suppressWarnings(protein3d_spec(ggprotein(m) + geom_backbone()))
+  expect_type(spec, "list")
+})
+
 test_that("reversed and transformed scales paint as the plot does", {
   for (trans in c("reverse", "sqrt")) {
     p <- ggprotein(af()) + geom_backbone(aes(colour = plddt)) +

@@ -237,6 +237,7 @@ as_cds_frame <- function(cds) {
       chrom = as.character(GenomicRanges::seqnames(cds)),
       start = GenomicRanges::start(cds), end = GenomicRanges::end(cds),
       strand = as.character(GenomicRanges::strand(cds)),
+      transcript = if ("transcript_id" %in% names(meta)) as.character(meta$transcript_id) else NA,
       phase = if ("phase" %in% names(meta)) meta$phase else NA
     )
   }
@@ -248,7 +249,8 @@ as_cds_frame <- function(cds) {
   }
   if (!nrow(cds)) stop("there are no CDS parts", call. = FALSE)
   if (anyNA(cds$start) || anyNA(cds$end)) stop("a CDS part lacks a start or an end", call. = FALSE)
-  one_transcript(unique(cds[["transcript"]]))
+  ids <- unique(cds[["transcript"]] %||% cds[["transcript_id"]])
+  one_transcript(ids[!is.na(ids)])
   # GFF3 writes "." for no phase
   cds$phase <- if ("phase" %in% names(cds)) {
     suppressWarnings(as.integer(as.character(cds$phase)))
