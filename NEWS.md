@@ -1,5 +1,10 @@
 # ggprotein3d (development version)
 
+- `alphafold_structure()` opens the longest model of an entry AlphaFold DB has
+  only parts of. `alphafold_structure("P0DTD1")`, the SARS-CoV-2 polyprotein,
+  gave the part listed first, 126 residues, where the longest is the
+  polymerase's 928, and for `"P11532"`, dystrophin, a 525-residue isoform where
+  the longest has 2,344.
 - `protein3d()` draws every chain the file holds, as the plot does. The plugin
   built the entry's first biological assembly, so a crystal's other molecules,
   and any mark on them, were missing.

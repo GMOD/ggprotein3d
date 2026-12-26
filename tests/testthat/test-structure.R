@@ -259,3 +259,27 @@ test_that("a PDB file's alternative residues are one, and its ligands no part of
   expect_equal(s$residues$residue[!s$residues$polymer], c(100L, 102L))
   expect_true(is.na(residue_to_protein(map_protein(s), 100)))
 })
+
+test_that("alphafold_structure() takes the longest model of an entry with only parts", {
+  # the prediction API's answer and the files, as read_text() keeps a download
+  files <- "https://alphafold.ebi.ac.uk/files/"
+  listing <- function(accession, models) {
+    rows <- data.frame(uniprotAccession = models$accession, cifUrl = paste0(files, models$file),
+      sequence = strrep("A", models$length))
+    assign(paste0("https://alphafold.ebi.ac.uk/api/prediction/", accession), as.character(jsonlite::toJSON(rows)), the$downloads)
+  }
+  read_text(ex("P04637.fasta"))
+  before <- ls(the$downloads)
+  on.exit(rm(list = setdiff(ls(the$downloads), before), envir = the$downloads))
+  for (f in c("nsp10.cif", "polymerase.cif", "isoform.cif")) {
+    assign(paste0(files, f), "data_x\nloop_\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.auth_seq_id\n0 0 0 CA GLY A 1 1\n", the$downloads)
+  }
+  # P0DTD1 has a model to each cleavage product, the 126 residues of one first
+  listing("P0DTD1", data.frame(accession = "P0DTD1", file = c("nsp10.cif", "polymerase.cif"), length = c(126, 928)))
+  expect_equal(alphafold_structure("P0DTD1")$source, paste0(files, "polymerase.cif"))
+  # the entry's own model over a longer isoform's
+  listing("P1", data.frame(accession = c("P1-2", "P1"), file = c("isoform.cif", "polymerase.cif"), length = c(500, 400)))
+  expect_equal(alphafold_structure("P1")$source, paste0(files, "polymerase.cif"))
+  assign("https://alphafold.ebi.ac.uk/api/prediction/P2", "[]", the$downloads)
+  expect_error(alphafold_structure("P2"), "AlphaFold DB has no model of P2")
+})

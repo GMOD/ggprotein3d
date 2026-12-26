@@ -586,6 +586,31 @@
     return best;
   }
 
+  // node_modules/.pnpm/p2s_mapper@3.8.0/node_modules/p2s_mapper/esm/alphaFoldModels.js
+  function isPredictionEntry(value) {
+    return typeof value === "object" && value !== null;
+  }
+  function parseAlphaFoldModels(json2) {
+    return (Array.isArray(json2) ? json2 : []).flatMap((e) => isPredictionEntry(e) && typeof e.uniprotAccession === "string" && typeof e.cifUrl === "string" && typeof e.sequence === "string" ? [
+      {
+        accession: e.uniprotAccession,
+        entity: typeof e.modelEntityId === "string" ? e.modelEntityId : void 0,
+        url: e.cifUrl,
+        confidenceUrl: typeof e.plddtDocUrl === "string" ? e.plddtDocUrl : void 0,
+        meanPlddt: typeof e.globalMetricValue === "number" ? e.globalMetricValue : void 0,
+        alphaMissenseUrl: typeof e.amAnnotationsUrl === "string" ? e.amAnnotationsUrl : void 0,
+        sequence: e.sequence,
+        start: typeof e.uniprotStart === "number" ? e.uniprotStart : void 0,
+        end: typeof e.uniprotEnd === "number" ? e.uniprotEnd : void 0
+      }
+    ] : []);
+  }
+  function pickAlphaFoldModel(models, isoformSequences) {
+    const translations = new Set(Object.values(isoformSequences ?? {}).map((v) => stripStopCodon(v.seq)));
+    const canonicalFirst = [...models].sort((a, b) => Number(a.accession.includes("-")) - Number(b.accession.includes("-")) || b.sequence.length - a.sequence.length);
+    return canonicalFirst.find((m) => translations.has(m.sequence)) ?? canonicalFirst[0];
+  }
+
   // tools/structure.js
   var THREE_TO_ONE = {
     ALA: "A",
@@ -1380,6 +1405,10 @@
     // a chain the caller chose, aligned without the choice
     alignEntity: json(
       ({ protein, seq, algorithm }) => described(alignTranscriptToEntity(protein, seq, algorithm), 0)
+    ),
+    // the file of the model to open of those AlphaFold DB's prediction API lists
+    alphaFoldUrl: json(
+      ({ listing }) => pickAlphaFoldModel(parseAlphaFoldModels(JSON.parse(listing)))?.url ?? null
     ),
     // each codon of a transcript, by protein position, in transcription order
     codons: json(({ feature, partialCodon }) => {

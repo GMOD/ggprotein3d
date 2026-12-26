@@ -8,6 +8,8 @@ import {
   describeAlignmentQuality,
   isLowSimilarity,
   makeCoordinateMapper,
+  parseAlphaFoldModels,
+  pickAlphaFoldModel,
   structureAlignedSeq,
   transcriptAlignedSeq,
 } from 'p2s_mapper'
@@ -61,6 +63,11 @@ globalThis.ggprotein3d = {
   // a chain the caller chose, aligned without the choice
   alignEntity: json(({ protein, seq, algorithm }) =>
     described(alignTranscriptToEntity(protein, seq, algorithm), 0),
+  ),
+
+  // the file of the model to open of those AlphaFold DB's prediction API lists
+  alphaFoldUrl: json(({ listing }) =>
+    pickAlphaFoldModel(parseAlphaFoldModels(JSON.parse(listing)))?.url ?? null,
   ),
 
   // each codon of a transcript, by protein position, in transcription order

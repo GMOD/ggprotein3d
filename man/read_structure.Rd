@@ -34,7 +34,9 @@ A \code{protein_structure}: a list with \code{id}, \code{title}, \code{source},
 \description{
 Reads an mmCIF or PDB file, local or by URL, into its polymer entities and
 one point per residue. \code{alphafold_structure()} and \code{pdb_structure()} fetch
-one by accession.
+one by accession. Where AlphaFold DB has models of only parts of an entry, as
+of the SARS-CoV-2 polyprotein \code{"P0DTD1"}, \code{alphafold_structure()} takes the
+longest, whose residues are numbered from 1.
 }
 \details{
 Residues are numbered as the protein3d plugin's Mol* view numbers them, so

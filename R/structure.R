@@ -2,7 +2,9 @@
 #'
 #' Reads an mmCIF or PDB file, local or by URL, into its polymer entities and
 #' one point per residue. `alphafold_structure()` and `pdb_structure()` fetch
-#' one by accession.
+#' one by accession. Where AlphaFold DB has models of only parts of an entry, as
+#' of the SARS-CoV-2 polyprotein `"P0DTD1"`, `alphafold_structure()` takes the
+#' longest, whose residues are numbered from 1.
 #'
 #' Residues are numbered as the protein3d plugin's Mol* view numbers them, so
 #' a structure read here and opened with [protein3d()] agree residue for
@@ -44,10 +46,8 @@ alphafold_structure <- function(uniprot, version = NULL) {
   stopifnot(is.character(uniprot), length(uniprot) == 1)
   url <- if (is.null(version)) {
     api <- sprintf("https://alphafold.ebi.ac.uk/api/prediction/%s", uniprot)
-    hits <- jsonlite::fromJSON(read_text(api))
-    canonical <- hits[hits$uniprotAccession == uniprot, , drop = FALSE]
-    if (!nrow(canonical)) canonical <- hits
-    canonical$cifUrl[[1]]
+    js_call("alphaFoldUrl", list(listing = read_text(api))) %||%
+      stop("AlphaFold DB has no model of ", uniprot, call. = FALSE)
   } else {
     sprintf(
       "https://alphafold.ebi.ac.uk/files/AF-%s-F1-model_%s.cif",
