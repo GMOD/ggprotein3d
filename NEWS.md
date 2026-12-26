@@ -1,5 +1,7 @@
 # ggprotein3d (development version)
 
+- `protein3d()` and `pymol_save()` frame a plot of one residue, or of a file of
+  ligands alone. The camera sat on its target, or nowhere.
 - `translate_transcript()` warns of a stop codon inside the protein, which a
   mitochondrial gene read by the standard genetic code has.
 - `transcript_map()` refuses the CDS parts of several transcripts, such as a

@@ -815,23 +815,27 @@ view_camera <- function(meta, drawn = NULL) {
   )
 }
 
-# `drawn` is the residues the plot's backbones draw (drawn_alone()),
-# which the camera then frames in the polymer's place.
-# What a camera aims at to frame the polymer as the plot frames it: the
+# The least half width and height a camera frames, in angstroms, which one
+# residue has none of
+LEAST_HALF <- 4
+
+# What a camera aims at to frame the polymer as the plot frames it, or in its
+# place `drawn`, the residues the plot's backbones draw (drawn_alone()): the
 # middle of its extent on the page, which is not the centering point when
 # protein_view() centered on some chains, and the half width and height of
-# that extent
+# that extent. A file of ligands alone is framed whole
 view_fit <- function(meta, drawn = NULL) {
   v <- meta$view
   r <- meta$structure$residues
-  xyz <- as.matrix((if (is.null(drawn)) r[r$polymer, ] else drawn)[, c("x", "y", "z")])
+  framed <- drawn %||% if (any(r$polymer)) r[r$polymer, ] else r
+  xyz <- as.matrix(framed[, c("x", "y", "z")])
   proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
   lo <- apply(proj[, 1:2, drop = FALSE], 2, min)
   hi <- apply(proj[, 1:2, drop = FALSE], 2, max)
   mid <- (lo + hi) / 2
   list(
     target = v$center + mid[1] * v$rotation[1, ] + mid[2] * v$rotation[2, ],
-    half = (hi - lo) / 2,
+    half = pmax((hi - lo) / 2, LEAST_HALF),
     radius = sqrt(max(rowSums(proj^2)))
   )
 }

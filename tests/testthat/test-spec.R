@@ -376,3 +376,24 @@ test_that("what the 3D view cannot draw is said", {
   expect_silent(spec <- protein3d_spec(ggprotein(tup()) + geom_backbone(data = ~ subset(.x, !nucleotide & residue >= 100))))
   expect_equal(spec$structures[[1]]$filter[[1]]$gte, 100)
 })
+
+# A PDB file of CA atoms, a row of `residues` each
+ca_structure <- function(residues, before = character(), after = character(), record = "ATOM  ", name = " CA ") {
+  f <- tempfile(fileext = ".pdb")
+  rows <- sprintf("%s%5d %s %3s %s%4d    %8.3f%8.3f%8.3f  1.00 20.00           C", record,
+    seq_len(nrow(residues)), name, residues$comp, residues$chain, residues$residue, residues$x, 0, 0)
+  writeLines(c(before, rows, after), f)
+  read_structure(f)
+}
+
+test_that("a structure of one residue, or of a ligand alone, has a camera off its target", {
+  one <- ca_structure(data.frame(comp = "GLY", chain = "A", residue = 10, x = 5))
+  ligand <- ca_structure(data.frame(comp = "ZN", chain = "A", residue = 1, x = 5), record = "HETATM", name = "ZN  ")
+  for (s in list(one, ligand)) {
+    p <- ggprotein(s) + geom_residue()
+    expect_silent(camera <- spec_of(p)$camera)
+    expect_equal(unlist(camera$target), c(5, 0, 0))
+    expect_gt(sqrt(sum((unlist(camera$position) - unlist(camera$target))^2)), 1)
+    expect_silent(pymol_script(p, "s.pdb"))
+  }
+})
