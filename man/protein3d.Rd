@@ -93,7 +93,9 @@ plot's angle
 }
 
 The view draws every chain the file holds, as the plot does, where the
-plugin's own default is the entry's first biological assembly.
+plugin's own default is the entry's first biological assembly. Of a file of
+several models, such as an NMR ensemble, it draws every one, and the plot the
+first.
 
 Other layers draw only in the 2D plot, and so does the \code{alpha} of a backbone
 or mark, which the plugin has no setting for; \code{\link[=pymol_save]{pymol_save()}} draws it. A mark
