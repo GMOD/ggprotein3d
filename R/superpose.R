@@ -72,7 +72,7 @@ superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
   keep <- rep(TRUE, nrow(p))
   for (cycle in seq_len(cycles + 1)) {
     fit <- kabsch(p[keep, , drop = FALSE], q[keep, , drop = FALSE])
-    apart <- sqrt(rowSums((p %*% t(fit$rotation) + rep(fit$translation, each = nrow(p)) - q)^2))
+    apart <- sqrt(rowSums((move_points(p, fit) - q)^2))
     rmsd <- sqrt(mean(apart[keep]^2))
     # a hair's allowance, so the rounding of an exact fit leaves no pair out
     core <- keep & apart <= cutoff * rmsd + 1e-8
@@ -81,8 +81,7 @@ superpose <- function(x, onto, on = NULL, cycles = 5, cutoff = 2) {
   }
   s <- mobile$structure
   for (cols in list(c("x", "y", "z"), c("gx", "gy", "gz"))) {
-    s$residues[, cols] <- as.matrix(s$residues[, cols]) %*% t(fit$rotation) +
-      rep(fit$translation, each = nrow(s$residues))
+    s$residues[, cols] <- move_points(s$residues[, cols], fit)
   }
   # what has moved the residues from where the file has them, for a renderer
   # that reads the file
@@ -118,7 +117,7 @@ map_to_shared <- function(x, onto) {
 }
 
 # The proper rotation and the translation that bring the points `p` nearest
-# the points `q`, row for row: p %*% t(rotation) + translation
+# the points `q`, row for row, as move_points() applies them
 kabsch <- function(p, q) {
   cp <- colMeans(p)
   cq <- colMeans(q)
@@ -126,4 +125,11 @@ kabsch <- function(p, q) {
   flip <- diag(c(1, 1, sign(det(s$v %*% t(s$u)))))
   rotation <- s$v %*% flip %*% t(s$u)
   list(rotation = rotation, translation = cq - drop(rotation %*% cp))
+}
+
+# Points, a row each, turned by a `move`'s rotation and then shifted by its
+# translation
+move_points <- function(xyz, move) {
+  xyz <- as.matrix(xyz)
+  xyz %*% t(move$rotation) + rep(move$translation, each = nrow(xyz))
 }

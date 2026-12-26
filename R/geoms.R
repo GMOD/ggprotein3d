@@ -206,10 +206,7 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     if (is.null(out$cue)) out$cue <- 1
     out$cuea <- out$cueb <- out$cue
     if (!is.null(data$cue) && diff(range(data$depth)) > 0) {
-      lo <- which.min(data$depth)
-      hi <- which.max(data$depth)
-      slope <- (data$cue[hi] - data$cue[lo]) / (data$depth[hi] - data$depth[lo])
-      cue_at <- function(depth) pmin(pmax(data$cue[lo] + (depth - data$depth[lo]) * slope, 0), 1)
+      cue_at <- depth_cue_line(data$depth, data$cue)
       out$cue <- cue_at((out$depth + out$depthend) / 2)
       out$cuea <- cue_at(out$depth)
       out$cueb <- cue_at(out$depthend)
@@ -226,6 +223,15 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     out
   }
 )
+
+# The depth cue of any point of a plot's structures, by its depth, from their
+# residues'
+depth_cue_line <- function(depth, cue) {
+  lo <- which.min(depth)
+  hi <- which.max(depth)
+  slope <- (cue[hi] - cue[lo]) / max(depth[hi] - depth[lo], 1e-9)
+  function(at) pmin(pmax(cue[lo] + (at - depth[lo]) * slope, 0), 1)
+}
 
 # How far a piece fades into the background at depth cue `d`, 0 at the back
 # to 1 at the front: not at all through the front 45% of the structure's
@@ -623,10 +629,10 @@ with_sticks <- function(join) {
       stop("geom_residue(mark = \"stick\") needs the data of a ggprotein() plot, which subset() and the like ",
         "do not keep whole; to mark some residues, filter in the layer: data = ~ subset(.x, ...)", call. = FALSE)
     }
-    line <- cue_line(d)
+    cue_at <- depth_cue_line(d$depth, d$depth_cue)
     d$.key <- stick_key(d)
     out <- join(d)
-    out$.sticks <- residue_sticks(out, meta, line)
+    out$.sticks <- residue_sticks(out, meta, cue_at)
     out
   }
 }
@@ -693,6 +699,9 @@ residue_join <- function(data) {
   }
 }
 
+# A residue as a site names it, A:248 or A:100A, and back
+residue_site <- function(d) paste0(d$chain, ":", d$residue, d$ins_code, recycle0 = TRUE)
+
 parse_sites <- function(site) {
   # a blank chain, which a PDB file may have, is a space
   m <- regmatches(site, regexec("^([^:@[:space:]]+| ):(-?\\d+)([A-Za-z]?)$", site))
@@ -714,7 +723,7 @@ parse_sites <- function(site) {
 # before a table is joined on, whose own columns, such as a variant's read
 # `depth`, then stand in for none of them
 add_site <- function(d) {
-  d$.site <- paste0(d$chain, ":", d$residue, d$ins_code, recycle0 = TRUE)
+  d$.site <- residue_site(d)
   meta <- attr(d, "protein3d")
   d$.structure <- structure_number(d, meta)
   # as ggprotein() maps `chain`
@@ -950,11 +959,9 @@ geom_distance <- function(a, b, colour = "grey20", linewidth = 0.5,
   }
   ends <- function(d) {
     d <- reference_residues(d)
-    pa <- parse_sites(a)
-    pb <- parse_sites(b)
-    key <- paste(d$chain, d$residue, d$ins_code)
-    ia <- match(paste(pa$chain, pa$residue, pa$ins_code), key)
-    ib <- match(paste(pb$chain, pb$residue, pb$ins_code), key)
+    sites <- residue_site(d)
+    ia <- match(residue_site(parse_sites(a)), sites)
+    ib <- match(residue_site(parse_sites(b)), sites)
     if (anyNA(c(ia, ib))) {
       stop("a distance names a site the structure lacks: ",
         paste(c(a[is.na(ia)], b[is.na(ib)]), collapse = ", "), call. = FALSE)

@@ -548,7 +548,7 @@ site_key <- function(residues) {
 # object of them on the first structure alone, or rows that name a structure as
 # a mark does
 site_lookup <- function(column, residues, values) {
-  sites <- paste0(residues$chain, ":", residues$residue, residues$ins_code)
+  sites <- residue_site(residues)
   if (all(residues$structure == 1)) {
     return(list(type = "lookup", as = column,
       from = list(key = "site", values = as.list(stats::setNames(values, sites)))))

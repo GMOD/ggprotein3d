@@ -39,8 +39,7 @@ structure_atoms <- function(s) {
   }
   out <- cache[[key]]
   if (!is.null(s$transform)) {
-    out$atoms[c("x", "y", "z")] <- as.matrix(out$atoms[c("x", "y", "z")]) %*% t(s$transform$rotation) +
-      rep(s$transform$translation, each = nrow(out$atoms))
+    out$atoms[c("x", "y", "z")] <- move_points(out$atoms[c("x", "y", "z")], s$transform)
   }
   out
 }
@@ -50,10 +49,10 @@ structure_atoms <- function(s) {
 # atom (x, y, z) to the bond's middle (mx, my, mz); the `bond` it is half of,
 # and which `end` of it; and the atom's `element`, by its place in
 # ELEMENT_COLOURS, 0 for one in the mark's color. `cue` and `mcue` are the depth
-# cues of its two ends, on the line `cue_line()` gives; and `trace`
+# cues of its two ends, as `cue_at` gives them (depth_cue_line()); and `trace`
 # is 1 for a bond of the backbone, which a cartoon stands for. Its attribute `at`
 # is the residue's own place on the page. NULL for a residue with no bond to draw. An ion's to what holds it are none, as PyMOL draws none.
-residue_sticks <- function(d, meta, line) {
+residue_sticks <- function(d, meta, cue_at) {
   out <- vector("list", nrow(d))
   parts <- plot_structures(meta)
   bonds <- 0
@@ -79,8 +78,7 @@ residue_sticks <- function(d, meta, line) {
       cbind(xyz[b[, 1], , drop = FALSE], middle, bonds + seq_len(nrow(b)), 1, element[b[, 1]]),
       cbind(xyz[b[, 2], , drop = FALSE], middle, bonds + seq_len(nrow(b)), 2, element[b[, 2]])
     )
-    cue <- function(depth) pmin(pmax(line[["zero"]] + line[["slope"]] * depth, 0), 1)
-    halves <- cbind(halves, cue(halves[, 3]), cue(halves[, 6]), backbone[b[, 1]] | backbone[b[, 2]])
+    halves <- cbind(halves, cue_at(halves[, 3]), cue_at(halves[, 6]), backbone[b[, 1]] | backbone[b[, 2]])
     colnames(halves) <- c("x", "y", "z", "mx", "my", "mz", "bond", "end", "element", "cue", "mcue", "trace")
     bonds <- bonds + nrow(b)
     of <- split(seq_len(nrow(halves)), factor(a$row[c(b[, 1], b[, 2])], levels = unique(row)))
@@ -93,15 +91,6 @@ residue_sticks <- function(d, meta, line) {
 
 # What tells a residue from every other of its structure
 stick_key <- function(r) paste(r$chain, r$residue, r$ins_code, r$residue_name, r$label_seq_id)
-
-# How far the depth cue of a plot's residues `d` changes with depth, and where
-# it is 0, for atoms, which have a depth and no cue
-cue_line <- function(d) {
-  lo <- which.min(d$depth)
-  hi <- which.max(d$depth)
-  slope <- (d$depth_cue[hi] - d$depth_cue[lo]) / max(d$depth[hi] - d$depth[lo], 1e-9)
-  c(slope = slope, zero = d$depth_cue[lo] - slope * d$depth[lo])
-}
 
 # A layer's sticks as the pieces cartoon_scene() draws a tube from, each half
 # of a bond a piece. The two halves of one are numbered together, so that its
