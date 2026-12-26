@@ -1,5 +1,8 @@
 # ggprotein3d (development version)
 
+- `geom_backbone()` draws two entities under one author chain id, such as a
+  protein and the peptide bound to it in a file that calls both chain A. It drew
+  neither.
 - `protein_view(chains = )` refuses a chain the structure lacks, which it ignored;
   a missing `site` in a table names no residue, as a missing residue number does;
   and `geom_distance()` says when its two ends are not pairs.

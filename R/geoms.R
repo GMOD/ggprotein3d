@@ -717,7 +717,7 @@ add_site <- function(d) {
   d$.site <- paste0(d$chain, ":", d$residue, d$ins_code, recycle0 = TRUE)
   d$.structure <- if (is.factor(d$structure)) as.integer(d$structure) else rep(1L, nrow(d))
   # as ggprotein() maps `chain`
-  d$.chain <- if (is.factor(d$structure)) paste(d$structure, d$chain) else d$chain
+  d$.chain <- do.call(paste, unname(as.list(d[attr(d, "protein3d")$chain_by %||% "chain"])))
   d$.label <- ifelse(d$polymer, paste0(d$aa, d$residue, recycle0 = TRUE), d$residue_name)
   d$.px <- d$px
   d$.py <- d$py

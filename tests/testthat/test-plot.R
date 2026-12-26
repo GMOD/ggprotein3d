@@ -408,3 +408,18 @@ test_that("a site that is missing names no residue, and a distance needs pairs",
   expect_equal(layer_data(p + geom_residue(data = hot), 2)$site, "A:175")
   expect_error(geom_distance("A:175", c("A:248", "A:273")), "1 of `a` and 2 of `b`")
 })
+
+test_that("two entities under one author chain id each draw", {
+  f <- tempfile(fileext = ".cif")
+  atom <- function(entity, seq) {
+    sprintf("ATOM CA ALA E%d %d %d %d A %f %d 0", entity, entity, seq, 100 * entity + seq, seq * 3.8, 40 * entity)
+  }
+  writeLines(c("data_x", "loop_", paste0("_atom_site.", c("group_PDB", "label_atom_id", "label_comp_id",
+    "label_asym_id", "label_entity_id", "label_seq_id", "auth_seq_id", "auth_asym_id", "Cartn_x", "Cartn_y",
+    "Cartn_z")), atom(1, 1:6), atom(2, 1:6)), f)
+  s <- read_structure(f)
+  pieces <- layer_data(ggprotein(s) + geom_backbone(smooth = 1))
+  # five steps in each
+  expect_equal(nrow(pieces), 10)
+  expect_equal(nrow(layer_data(ggprotein(list(a = s, b = s)) + geom_backbone(smooth = 1))), 20)
+})

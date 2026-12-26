@@ -66,14 +66,19 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
     residues$structure <- factor(residues$structure, levels = ids)
   }
   first <- if (is.null(ids)) rep(TRUE, nrow(residues)) else residues$structure == ids[1]
+  # what tells the chains drawn apart: two structures may both have a chain A,
+  # and two entities of one structure one author id
+  chain_by <- c(if (!is.null(ids)) "structure", "chain")
+  polymers <- unique(residues[residues$polymer, c(chain_by, "entity")])
+  if (anyDuplicated(polymers[chain_by])) chain_by <- c(chain_by, "entity")
   data <- project_residues(residues, view, view_frame(residues[first, , drop = FALSE], view))
   attr(data, "protein3d") <- list(
     structure = s, mapping = m, view = attr(data, "view"), structures = ids,
-    others = others
+    others = others, chain_by = chain_by
   )
   base <- ggplot2::aes(
     x = .data$px, y = .data$py, depth = .data$depth, cue = .data$depth_cue,
-    chain = .data$chain,
+    chain = !!rlang::expr(paste(!!!lapply(chain_by, function(by) rlang::expr(.data[[!!by]])))),
     seq = .data$label_seq_id, ss = .data$ss
   )
   if (!is.null(data$guide_px)) {
@@ -82,8 +87,6 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
       nucleotide = .data$nucleotide
     ))
   }
-  # two structures may both have a chain A
-  if (!is.null(ids)) base$chain <- ggplot2::aes(chain = paste(.data$structure, .data$chain))$chain
   ggplot2::ggplot(data, utils::modifyList(base, mapping)) +
     ggplot2::coord_fixed() +
     ggplot2::theme_void()
