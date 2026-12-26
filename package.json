@@ -13,7 +13,7 @@
     "esbuild": "^0.28.2",
     "g2p_mapper": "2.3.2",
     "molstar": "5.13.1",
-    "p2s_mapper": "3.6.0",
+    "p2s_mapper": "3.6.1",
     "puppeteer": "^26.3.0"
   }
 }

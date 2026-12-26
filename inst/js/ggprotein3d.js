@@ -1,6 +1,6 @@
-// ggprotein3d bundle: g2p_mapper 2.3.2, p2s_mapper 3.6.0. Built by tools/bundle.sh; do not edit.
+// ggprotein3d bundle: g2p_mapper 2.3.2, p2s_mapper 3.6.1. Built by tools/bundle.sh; do not edit.
 (() => {
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/mappings.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/mappings.js
   var transcriptAlignedSeq = (pa) => pa.alns[0].seq;
   var structureAlignedSeq = (pa) => pa.alns[1].seq;
   var alignmentLength = (pa) => transcriptAlignedSeq(pa).length;
@@ -62,7 +62,7 @@
     return seqPositionToAlignmentMap(transcriptAlignedSeq(pairwiseAlignment));
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/pairwiseAlignment.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/pairwiseAlignment.js
   var AMINO_ACIDS = ["A", "R", "N", "D", "C", "Q", "E", "G", "H", "I", "L", "K", "M", "F", "P", "S", "T", "W", "Y", "V", "B", "Z", "X", "*"];
   var BLOSUM62_RAW = [
     //  A   R   N   D   C   Q   E   G   H   I   L   K   M   F   P   S   T   W   Y   V   B   Z   X   *
@@ -366,7 +366,7 @@
     };
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/alignmentQuality.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/alignmentQuality.js
   var LOW_IDENTITY_OVER_SHORTER = 0.3;
   var SHORT_ALIGNMENT_RESIDUES = 20;
   var SHORT_ALIGNMENT_IDENTITY = 0.8;
@@ -424,7 +424,7 @@
     return `${Math.round(q.identity * 100)}% identity over ${q.aligned} of ${q.structureLength} structure residues`;
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/stripStopCodon.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/stripStopCodon.js
   function stripStopCodon(seq) {
     return seq.replace(/\*+$/, "");
   }
@@ -433,12 +433,12 @@
     return protein.length > 0 && protein === stripStopCodon(b);
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/invertMap.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/invertMap.js
   function invertMap(arg) {
     return Object.fromEntries(Object.entries(arg).map(([a, b]) => [b, +a]));
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/coordinates.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/coordinates.js
   function makeCoordinateMapper(pairwiseAlignment) {
     const { structureSeqToTranscriptSeqPosition, transcriptSeqToStructureSeqPosition } = structureSeqVsTranscriptSeqMap(pairwiseAlignment);
     const s2aln = structurePositionToAlignmentMap(pairwiseAlignment);
@@ -517,7 +517,7 @@
     return { g2p, p2g, p2gCodon, refName, strand };
   }
 
-  // node_modules/.pnpm/p2s_mapper@3.6.0/node_modules/p2s_mapper/esm/chooseMappedEntity.js
+  // node_modules/.pnpm/p2s_mapper@3.6.1/node_modules/p2s_mapper/esm/chooseMappedEntity.js
   var EXPLAINED_PSEUDOCOUNT = 5;
   function explainedFraction(matches, transcriptLength, entityLength) {
     return matches / (Math.min(transcriptLength, entityLength) + EXPLAINED_PSEUDOCOUNT);

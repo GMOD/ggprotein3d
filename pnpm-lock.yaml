@@ -21,8 +21,8 @@ importers:
         specifier: 5.13.1
         version: 5.13.1(@types/react@19.3.4)(fp-ts@2.16.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       p2s_mapper:
-        specifier: 3.6.0
-        version: 3.6.0
+        specifier: 3.6.1
+        version: 3.6.1
       puppeteer:
         specifier: ^26.3.0
         version: 26.3.0
@@ -808,8 +808,8 @@ packages:
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
 
-  p2s_mapper@3.6.0:
-    resolution: {integrity: sha512-UK4GpE8El5eSwnIJiaM1uJGCFVW85wfWbcnjnQF0KvZP7MsJnxrBSBmgUsyOQIQb01p50nuxwOWmKANJTiitrw==}
+  p2s_mapper@3.6.1:
+    resolution: {integrity: sha512-4qFlASo78I16GaudN2KtUhOWN+q3LjO6DCDBjT5qCbpkezf7RIkjmpng+5ozaVRtl3/kEv1pQflDBAX304D4ig==}
 
   parse-entities@4.0.2:
     resolution: {integrity: sha512-GG2AQYWoLgL877gQIKeRPGO1xF9+eG1ujIb5soS5gPvLQ1y2o8FL90w2QWNdf9I361Mpp7726c+lj3U0qK1uGw==}
@@ -1989,7 +1989,7 @@ snapshots:
     dependencies:
       wrappy: 1.0.2
 
-  p2s_mapper@3.6.0:
+  p2s_mapper@3.6.1:
     dependencies:
       g2p_mapper: 2.3.2
 
