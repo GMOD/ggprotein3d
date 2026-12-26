@@ -22,7 +22,8 @@ current:
 
 - `update-deps.yml`, daily or on a `dependency-released` dispatch, runs
   `tools/update-deps.sh` (the mappers and esbuild to their latest releases,
-  then `pnpm bundle`) and commits to `main` once `R CMD check` passes
+  then `pnpm bundle`) and commits to `main` once the numbering check below and
+  `R CMD check` pass
 - `check.yml`, on every push, rebuilds the bundle from the lockfile and fails
   if it differs from the tracked one, so a hand edit or a stale bundle cannot
   land

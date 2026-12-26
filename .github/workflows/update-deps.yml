@@ -4,8 +4,9 @@ name: Update bundled packages
 # inst/js, so a mapper release reaches them only once it is rebundled. This
 # takes each release as it comes out: tools/update-deps.sh moves the mappers
 # and esbuild to their latest releases and rebuilds the bundle, and the
-# result is committed to main once R CMD check passes. A failing check leaves
-# main alone and fails the run, so the next run tries again.
+# result is committed to main once the numbering check against Mol* and R CMD
+# check pass. A failing check leaves main alone and fails the run, so the next
+# run tries again.
 on:
   schedule:
     - cron: '23 6 * * *'
@@ -40,6 +41,10 @@ jobs:
           tools/update-deps.sh > changes.txt
           cat changes.txt
           if [ -s changes.txt ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      # check.yml does not run on the commit below, which GITHUB_TOKEN pushes
+      - if: steps.update.outputs.changed
+        name: Residues are numbered as Mol* numbers them
+        run: node tools/molstar-conformance.mjs
       - if: steps.update.outputs.changed
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
