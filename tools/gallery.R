@@ -347,7 +347,45 @@ save("kunitz", ggprotein(app_klk11, view = protein_view(turn = 270)) +
   geom_residue(data = app_contacts, fill = "#c0143c", size = 2.2) +
   legend_below)
 
-# 9. Facets: ClinVar's TP53 missense variants split by significance, one
+# 9. One isoform, two antibodies: CD22-alpha skips residues 241-417, part of what
+# epratuzumab touches and none of what m971 does. Both crystals are laid on
+# AlphaFold's model of the whole protein, which neither holds
+cd22_seq <- uniprot_seq("P20273")
+skipped <- 241:417
+stopifnot(identical(uniprot_seq("P20273-2"), paste0(substr(cd22_seq, 1, 240), substr(cd22_seq, 418, 847))))
+cd22 <- alphafold_structure("P20273")
+epratuzumab <- superpose(pdb_structure("5VL3"), cd22)
+m971 <- superpose(pdb_structure("7O52"), cd22)
+cd22_plot <- ggprotein(list(CD22 = cd22, epratuzumab = epratuzumab, m971 = m971))
+cd22_data <- cd22_plot$data
+# the CD22 residues of one crystal's `chain` within 8 A of its `fab`
+touched <- function(id, chain, fab) {
+  r <- cd22_data[cd22_data$structure == id & cd22_data$polymer, ]
+  on <- r[r$chain == chain, ]
+  on$protein_pos[nearest(on, r[r$chain %in% fab, ]) < 8]
+}
+epitopes <- list(epratuzumab = touched("epratuzumab", "Q", c("H", "L")), m971 = touched("m971", "U", c("H", "L")))
+for (id in names(epitopes)) {
+  message(id, " touches ", length(epitopes[[id]]), " CD22 residues, and CD22-alpha lacks ",
+    sum(epitopes[[id]] %in% skipped))
+}
+epitope <- data.frame(protein_pos = unlist(epitopes, use.names = FALSE))
+epitope$kept <- ifelse(epitope$protein_pos %in% skipped, "contact CD22-\u03b1 lacks", "contact it keeps")
+save("cd22", cd22_plot +
+  geom_backbone(aes(colour = part), data = function(d) {
+    # CD22's signal peptide, membrane helix and tail left out, and one Fab of each
+    d <- d[ifelse(d$structure == "CD22", d$residue %in% 20:687, d$chain %in% c("H", "L")), ]
+    d$part <- ifelse(d$structure != "CD22", as.character(d$structure),
+      ifelse(d$residue %in% skipped, "CD22, skipped in CD22-\u03b1", "CD22"))
+    d
+  }) +
+  scale_colour_manual(values = c(CD22 = "grey75", "CD22, skipped in CD22-\u03b1" = "#e69f00",
+    epratuzumab = "#8fb8de", m971 = "#a7d3a6"), name = NULL, guide = guide_legend(ncol = 2)) +
+  geom_residue(aes(fill = kept), data = epitope, size = 2.2) +
+  scale_fill_manual(values = c("contact CD22-\u03b1 lacks" = "#c0143c", `contact it keeps` = "#3a3a3a"), name = NULL) +
+  legend_below)
+
+# 10. Facets: ClinVar's TP53 missense variants split by significance, one
 # panel each, on AlphaFold's whole chain. The backbone layer has no `class`
 # column, so ggplot2 draws it in every panel; the variants split. Pathogenic
 # ones keep to the DNA-binding domain, benign ones spread over the chain, and

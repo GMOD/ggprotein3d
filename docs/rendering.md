@@ -45,8 +45,8 @@ The ggplot is vector graphics, so it composes with other plots (patchwork,
 facets of a residue table) and scales to any size. The PyMOL and Mol\* images
 are the cartoons structural biologists expect, from the same plot.
 
-`geom_backbone()` paints its cartoon as flat polygons: a tube, an oval helix
-and a box strand, lit as PyMOL lights them. When the plot is drawn, the layer
+`geom_backbone()` paints its cartoon as flat polygons: a tube, an oval helix,
+a box strand and a plate for each nucleic acid base, lit as PyMOL lights them. When the plot is drawn, the layer
 ray-casts the cartoon into an image with 0.1 mm pixels (`sampling`) and reads
 from it which polygons show and the order to paint them in. Two polygons that
 pass through each other are each cut along the line they meet on, so two

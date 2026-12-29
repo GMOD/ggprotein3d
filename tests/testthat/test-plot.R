@@ -27,7 +27,7 @@ test_that("geom_backbone draws one tube per run, broken at gaps", {
   s <- tup()
   b <- layer_data(ggprotein(s) + geom_backbone(smooth = 2, cartoon = FALSE))
   expect_true(all(c("x", "y", "xend", "yend", "depth", "depthend") %in% names(b)))
-  expect_true(all(b$kind == "C"))
+  expect_true(all(b$kind[!b$rung] == "C"))
   # no piece of tube spans a gap, and the DNA draws as well as the protein
   len <- sqrt((b$xend - b$x)^2 + (b$yend - b$y)^2)
   expect_lt(max(len), 4.4)
@@ -359,6 +359,20 @@ test_that("a nucleic acid draws a rung across each base", {
   expect_setequal(unique(rung$chain), c("E", "F"))
   expect_false(any(b$rung[b$chain %in% c("A", "B", "C")]))
   expect_false(any(layer_data(ggprotein(s) + geom_backbone(rungs = FALSE))$rung))
+  # a plate to each base, of its ring's six atoms or nine, and none of the ladder
+  plates <- b[b$kind == "B", ]
+  expect_equal(nrow(plates), nucleotides)
+  r <- s$residues[s$residues$nucleotide, ]
+  purines <- sum(r$residue_name %in% c("DA", "DG"))
+  expect_equal(unname(c(table(vapply(plates$ring, nrow, 1L)))), c(nucleotides - purines, purines))
+  # flat, and so read off the right atoms in the right order
+  thick <- vapply(plates$ring, function(m) svd(sweep(m, 2, colMeans(m)))$d[3], 0)
+  expect_lt(max(thick), 0.3)
+  sides <- vapply(plates$ring, function(m) max(sqrt(rowSums((m[1:6, ] - m[c(2:6, 1), ])^2))), 0)
+  expect_lt(max(sides), 1.6)
+  ladder <- layer_data(ggprotein(s) + geom_backbone(bases = FALSE))
+  expect_equal(nrow(ladder[ladder$rung, ]), 3 * nucleotides)
+  expect_false(any(ladder$kind == "B"))
 })
 
 test_that("a table's own columns stand in for none of the plot's", {
@@ -469,4 +483,16 @@ test_that("a backbone layer whose data is empty leaves the plot's legend standin
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off())
   expect_s3_class(ggplot2::ggplotGrob(p), "gtable")
+})
+
+test_that("a reversed axis draws the plot's mirror image", {
+  # the carbonyls a strand lies along, and a base's atoms, turn over with the residues
+  p <- ggprotein(tup()) + geom_backbone(smooth = 2)
+  a <- layer_data(p)
+  b <- layer_data(p + ggplot2::scale_x_reverse())
+  strand <- a$kind == "E"
+  expect_equal(-b$sx[strand] * sign(b$sy[strand]), a$sx[strand] * sign(a$sy[strand]), tolerance = 1e-6)
+  plate <- which(a$kind == "B")
+  mirrored <- lapply(b$ring[plate], function(m) m %*% diag(c(-1, 1, 1)))
+  expect_equal(mirrored, a$ring[plate], tolerance = 1e-6)
 })

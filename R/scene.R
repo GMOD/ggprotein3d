@@ -206,9 +206,80 @@ cartoon_scene <- function(d, half_width, half_thick, outline = 0, crease = 0, st
   prev[c(TRUE, d$piece[-1] != d$piece[-n] + 1)] <- NA
   nxt <- c(seq_len(n)[-1], NA)
   nxt[is.na(c(prev[-1], NA))] <- NA
-  if (any(!box)) round_pieces(scene, d, which(!box), prev, nxt, half_width, half_thick, outline, strips)
+  plate <- d$kind == "B"
+  if (any(!box & !plate)) round_pieces(scene, d, which(!box & !plate), prev, nxt, half_width, half_thick, outline, strips)
   if (any(box)) box_pieces(scene, d, which(box), prev, strand_half_width, half_thick, outline, crease)
+  if (any(plate)) base_plates(scene, d, which(plate), outline)
   scene$polygons()
+}
+
+# Half the thickness of a base's plate, in angstroms, PyMOL's
+# cartoon_ring_width
+PLATE_HALF <- 0.125
+# The rings of a base, by the row of `ring` each corner is, and the edge the two
+# of a purine share, by the corner of each it starts at
+BASE_RINGS <- list(list(corners = 1:6, shared = 4), list(corners = c(5, 4, 9, 8, 7), shared = 1))
+
+# A nucleotide's base: a plate over each of its rings, whose face toward the
+# viewer shows and those of its sides that are turned to them. The pieces
+# `plate` of d.
+base_plates <- function(scene, d, plate, outline) {
+  purine <- vapply(d$ring[plate], nrow, 1L) == 9
+  solid <- !(d$clear[plate] %||% logical(length(plate))) %in% TRUE
+  for (r in seq_along(BASE_RINGS)) {
+    use <- if (r == 1) seq_along(plate) else which(purine)
+    if (!length(use)) next
+    row <- plate[use]
+    k <- length(BASE_RINGS[[r]]$corners)
+    corner <- lapply(BASE_RINGS[[r]]$corners, function(j) do.call(rbind, lapply(d$ring[row], function(m) m[j, ])))
+    centre <- Reduce(`+`, corner) / k
+    ahead <- c(2:k, 1)
+    normal <- unit3(Reduce(`+`, lapply(seq_len(k), function(j) cross3(corner[[j]] - centre, corner[[ahead[j]]] - centre))))
+    # the way round it runs with the normal; toward the viewer, a face's corners
+    # run anticlockwise, and away from them the other way
+    way <- ifelse(normal[, 3] < 0, -1, 1)
+    up <- normal * way * PLATE_HALF
+    top <- lapply(corner, `+`, up)
+    under <- lapply(corner, `-`, up)
+    lit <- lighting(normal * way)
+    face <- scene$add(corner_matrix(top, 1), corner_matrix(top, 2), corner_matrix(top, 3), row = row,
+      bright = lit$bright, spec = lit$spec, keep = abs(quad_area(corner_matrix(top, 1), corner_matrix(top, 2))) > 1e-6)
+    outer <- purine[use]
+    side <- shows <- vector("list", k)
+    for (j in seq_len(k)) {
+      a <- j
+      b <- ahead[j]
+      out <- unit3(cross3(corner[[b]] - corner[[a]], normal))
+      # the edge a purine's two rings share has no side
+      real <- !(outer & j == BASE_RINGS[[r]]$shared)
+      shows[[j]] <- ifelse(real, out[, 3] > 1e-3, NA)
+      pts <- list(top[[a]], top[[b]], under[[b]], under[[a]])
+      lit <- lighting(out)
+      side[[j]] <- scene$add(corner_matrix(pts, 1), corner_matrix(pts, 2), corner_matrix(pts, 3), row = row,
+        bright = lit$bright, spec = lit$spec, keep = shows[[j]] %in% TRUE)
+    }
+    if (outline <= 0) next
+    for (j in seq_len(k)) {
+      a <- j
+      b <- ahead[j]
+      # along the edge where the plate turns out of sight: the far edge of a side
+      # that shows, and the face's own where none does
+      seen <- shows[[j]] %in% TRUE
+      from <- top[[a]]
+      to <- top[[b]]
+      from[seen, ] <- under[[a]][seen, ]
+      to[seen, ] <- under[[b]][seen, ]
+      owner <- ifelse(seen, side[[j]], face)
+      out <- edge_outward(from, to, centre)
+      scene$order(add_fins(scene, from, to, out, out, outline, row = row, keep = !is.na(shows[[j]]),
+        join_a = solid[use], join_b = solid[use], under = c(list(face), side)), owner)
+      # and down the plate's corner, between a side that shows and one that does not
+      turns <- (seen != (shows[[b]] %in% TRUE)) & !is.na(shows[[j]]) & !is.na(shows[[b]])
+      out <- edge_outward(top[[b]], under[[b]], centre)
+      scene$order(add_fins(scene, top[[b]], under[[b]], out, out, outline, row = row, keep = turns),
+        ifelse(seen, side[[j]], side[[b]]))
+    }
+  }
 }
 
 # Coil, and a helix swelling out of it into an oval: the pieces `round` of d

@@ -94,10 +94,11 @@ the launch ignored. The 3D figures in docs/rendering.md and docs/mapping.md are 
 - `cartoon.R`: `run_pieces()` cuts each run of residues into pieces along
   Mol\*'s spline, each with its kind (tube, helix or strand) and the ribbon's
   direction across it at both ends. `StatBackbone` returns these, in
-  angstroms.
+  angstroms, and a nucleotide's stick and plate (`plate_pieces()`).
 - `scene.R`: `cartoon_scene()` builds the polygons that face the viewer,
-  which are a tube's and helix's strips, a strand's box, and a fin behind
-  each edge where a surface turns out of sight. The fins are the outline.
+  which are a tube's and helix's strips, a strand's box, a base's plates, and
+  a fin behind each edge where a surface turns out of sight. The fins are the
+  outline.
 - `visibility.R`: `visible_order()` ray-casts those polygons into a coarse
   image, drops the hidden ones, cuts two that pass through each other along
   the line they meet on, and returns the rest in the order to paint them.

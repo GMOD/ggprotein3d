@@ -188,7 +188,8 @@ test_that("a view centered on one chain still frames the whole structure", {
   meta <- attr(p$data, "protein3d")
   f <- view_fit(meta)
   r <- meta$structure$residues
-  proj <- sweep(as.matrix(r[r$polymer, c("x", "y", "z")]), 2, f$target) %*% t(meta$view$rotation)
+  drawn <- rbind(as.matrix(r[r$polymer, c("x", "y", "z")]), nucleotide_reach(r[r$polymer, ], meta))
+  proj <- sweep(drawn, 2, f$target) %*% t(meta$view$rotation)
   # the target sits mid-extent on the page, not on chain A
   expect_equal(unname((apply(proj[, 1:2], 2, min) + apply(proj[, 1:2], 2, max)) / 2), c(0, 0), tolerance = 1e-9)
 })

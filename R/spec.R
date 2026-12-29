@@ -841,12 +841,14 @@ view_camera <- function(meta, drawn = NULL) {
 # residue has none of
 LEAST_HALF <- 4
 
-# How far a base reaches past its N1 or N3, in angstroms
+# How far a base reaches past its N1 or N3, and a phosphate, which PyMOL and Mol*
+# run a backbone by, off its C4', in angstroms
 BASE_BEYOND <- 2.5
+PHOSPHATE_OFF <- 4.5
 
-# The far end of the base of each nucleotide of `framed`, which stands as far as
-# 10 angstroms off the backbone the other residues are framed by
-base_ends <- function(framed, meta) {
+# How far each nucleotide of `framed` reaches from the C4' the other residues'
+# points are framed with: the far end of its base, and its phosphates' sides
+nucleotide_reach <- function(framed, meta) {
   k <- framed$structure %||% rep(1L, nrow(framed))
   ends <- lapply(unique(k), function(i) {
     r <- plot_structures(meta)[[i]]$residues
@@ -855,7 +857,9 @@ base_ends <- function(framed, meta) {
     r <- r[r$nucleotide %in% TRUE & !is.na(r$gx), ]
     at <- as.matrix(r[c("x", "y", "z")])
     out <- as.matrix(r[c("gx", "gy", "gz")])
-    unname(out + BASE_BEYOND * unit3(out - at))
+    page <- meta$view$rotation[c(1, 1, 2, 2), ] * c(1, -1, 1, -1) * PHOSPHATE_OFF
+    sides <- lapply(1:4, function(k) sweep(at, 2, page[k, ], `+`))
+    unname(do.call(rbind, c(list(out + BASE_BEYOND * unit3(out - at)), sides)))
   })
   do.call(rbind, ends)
 }
@@ -869,7 +873,7 @@ view_fit <- function(meta, drawn = NULL) {
   v <- meta$view
   r <- meta$structure$residues
   framed <- drawn %||% if (any(r$polymer)) r[r$polymer, ] else r
-  xyz <- rbind(as.matrix(framed[, c("x", "y", "z")]), base_ends(framed, meta))
+  xyz <- rbind(as.matrix(framed[, c("x", "y", "z")]), nucleotide_reach(framed, meta))
   proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
   lo <- apply(proj[, 1:2, drop = FALSE], 2, min)
   hi <- apply(proj[, 1:2, drop = FALSE], 2, max)

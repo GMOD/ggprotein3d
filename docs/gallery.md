@@ -161,6 +161,23 @@ a cell.
 <td width="50%"><img src="../man/figures/gallery/kunitz-pymol.webp" alt="The same plot ray-traced by PyMOL: the orange Kunitz domain's red contact residues against the tan protease, APP's E1 above and E2's long helices below in pale blue"></td></tr>
 </table>
 
+## One CD22 isoform, two antibodies
+
+Epratuzumab and m971 both bind CD22, a target on B-cell leukaemias, at opposite
+ends of its chain. The isoform CD22-α (P20273-2) skips residues 241-417, and with
+them 7 of the 19 residues epratuzumab touches and none of the 17 that m971 does
+(Cα within 8 Å). All four copies of the complex in epratuzumab's crystal lose the
+same 7. Neither crystal holds the whole of CD22, so `superpose()` lays each
+(5VL3, 7O52) on AlphaFold's model of it, at 0.7 and 0.8 Å RMSD. The figure shows
+which contacts CD22-α lacks, not how tightly either antibody binds it, and the
+bend of the chain between the two crystals is the model's.
+
+<table>
+<tr><th>ggplot2</th><th>pymol_save()</th></tr>
+<tr><td width="50%"><img src="../man/figures/gallery/cd22-ggplot.webp" alt="CD22 drawn by ggplot2 as an arched chain of seven domains in grey, the third and fourth orange where CD22-α skips them. A pale blue epratuzumab Fab sits over the join of the second and third domains, its contacts red on the orange domain and dark on the grey; a pale green m971 Fab holds the last domain, its contacts all dark"></td>
+<td width="50%"><img src="../man/figures/gallery/cd22-pymol.webp" alt="The same plot ray-traced by PyMOL: the arched CD22 with its orange stretch, epratuzumab in blue against red and dark contacts at one end and m971 in green against dark ones at the other"></td></tr>
+</table>
+
 ## The exon PKM swaps, with ggjbrowse
 
 [ggjbrowse](https://github.com/GMOD/ggjbrowse) reads genome tracks as JBrowse

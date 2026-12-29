@@ -15,7 +15,9 @@ geom_backbone(
   strand_width = 2,
   ribbon_thickness = 0.5,
   tube_radius = 0.2,
+  nucleic_radius = 0.5,
   rungs = TRUE,
+  bases = TRUE,
   shade = 0.5,
   smooth = 10,
   outline = "grey15",
@@ -92,8 +94,14 @@ angstroms, whose side shows where it turns edge-on; 0 for a flat ribbon.}
 \item{tube_radius}{Radius of the tube, in angstroms, for a piece whose
 \code{linewidth} does not set its width in mm.}
 
-\item{rungs}{Whether a nucleic acid draws a rung from its backbone across
-each base, as PyMOL's ladder does.}
+\item{nucleic_radius}{Radius of a nucleic acid's tube, in angstroms; its
+bases' sticks are half as thick.}
+
+\item{rungs}{Whether a nucleic acid draws its bases.}
+
+\item{bases}{\code{FALSE} to draw a base as a rung from the backbone across it, as
+PyMOL's ladder does, in place of a plate. One whose ring lacks an atom in the
+file is a rung.}
 
 \item{shade}{How far the cartoon is lit as PyMOL lights it, 0 to 1: a
 surface turned from the light darkens and one turned to it catches a
@@ -171,7 +179,8 @@ another color, shows over the first.
 Helices and strands are the residues' \code{ss} (see \code{\link[=structure_residues]{structure_residues()}}),
 the file's own record of them, which \code{\link[=protein3d]{protein3d()}} and \code{\link[=pymol_save]{pymol_save()}} draw
 too; without the \code{ss} aesthetic they are read off the shape of the trace.
-A nucleic acid draws as a tube, with a rung across each base.
+A nucleic acid draws as a thicker tube, with each base a plate on a stick, as
+PyMOL draws it.
 }
 \section{Aesthetics}{
  \code{x}, \code{y}, \code{depth}, \code{chain}, \code{seq} and \code{ss}, which

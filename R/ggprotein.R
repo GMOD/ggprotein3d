@@ -84,12 +84,54 @@ ggprotein <- function(x, mapping = ggplot2::aes(), view = protein_view()) {
   if (!is.null(data$guide_px)) {
     base <- utils::modifyList(base, ggplot2::aes(
       guide_x = .data$guide_px, guide_y = .data$guide_py, guide_depth = .data$guide_depth,
-      nucleotide = .data$nucleotide
+      nucleotide = .data$nucleotide, page_x = .data$px, page_y = .data$py
     ))
+  }
+  if (any(data$nucleotide)) {
+    data$base_ring <- base_rings(data, attr(data, "protein3d"))
+    base <- utils::modifyList(base, ggplot2::aes(ring = .data$base_ring))
   }
   ggplot2::ggplot(data, utils::modifyList(base, mapping)) +
     ggplot2::coord_fixed() +
     ggplot2::theme_void()
+}
+
+# The atoms round a base, a pyrimidine's one ring and the two a purine's share an
+# edge of, and the sugar's that holds it. A 7-deazapurine has a C7
+RING_ATOMS <- c("N1", "C2", "N3", "C4", "C5", "C6", "N7", "C8", "N9")
+SUGAR_ATOM <- "C1'"
+
+# Each nucleotide's base in the page's frame: a matrix of its ring's atoms, 6 or
+# 9 rows in RING_ATOMS' order, then its sugar's C1'. NULL for any other residue,
+# and for a base that lacks one of them
+base_rings <- function(data, meta) {
+  out <- vector("list", nrow(data))
+  k <- structure_number(data, meta)
+  for (i in unique(k[data$nucleotide])) {
+    s <- plot_structures(meta)[[i]]
+    a <- structure_atoms(s)$atoms
+    a <- a[s$residues$nucleotide[a$row], ]
+    a$atom <- sub("*", "'", a$atom, fixed = TRUE)
+    a$atom[a$atom == "C7" & !paste(a$row, "N7") %in% paste(a$row, a$atom)] <- "N7"
+    a <- a[a$atom %in% c(RING_ATOMS, SUGAR_ATOM) & !duplicated(a[c("row", "atom")]), ]
+    a <- a[order(a$row, match(a$atom, c(RING_ATOMS, SUGAR_ATOM))), ]
+    xyz <- unname(sweep(as.matrix(a[c("x", "y", "z")]), 2, meta$view$center) %*% t(meta$view$rotation))
+    at <- split(seq_len(nrow(a)), a$row)
+    pyrimidine <- c(RING_ATOMS[1:6], SUGAR_ATOM)
+    whole <- vapply(at, function(j) {
+      # thymine's methyl is a C7 or C5M, and no part of a ring
+      identical(a$atom[j], c(RING_ATOMS, SUGAR_ATOM)) || identical(setdiff(a$atom[j], "N7"), pyrimidine)
+    }, NA)
+    here <- which(k == i & data$nucleotide)
+    row <- as.character(match(stick_key(data[here, ]), stick_key(s$residues)))
+    out[here] <- lapply(row, function(r) {
+      if (!isTRUE(whole[r])) return(NULL)
+      j <- at[[r]]
+      if (!"N9" %in% a$atom[j]) j <- j[a$atom[j] != "N7"]
+      xyz[j, , drop = FALSE]
+    })
+  }
+  out
 }
 
 with_structure <- function(residues, id) {

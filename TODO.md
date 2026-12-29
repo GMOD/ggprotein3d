@@ -44,9 +44,6 @@ from this file and note the change in NEWS.md.
   - LEF1 and β-catenin: isoforms -3, -4 and -7 lack all 28 interface residues of
     AF-0000000210844536. The isoform models' pLDDT is 55-61, so say "lacks the
     residues", not "loses binding".
-  - CD22: fit 5VL3 (epratuzumab, d1-d3) and 7O52 (m971, d6-d7) onto
-    AF-P20273-F1, so both antibodies sit on one chain; CD22-alpha (P20273-2)
-    lacks 241-417 and with it part of the epratuzumab epitope.
   - Predicted against crystal dimers: SOD1 (AF-0000000066211449 on 1AZV), TTR
     (AF-0000000066262578 on 4ANK), PRPH2-ROM1 (AF-0000000204178514 on 7ZW1).
   - The dog SOD1 E40K story (7WX0) and BTG2's compensated pair (V141M with K80)

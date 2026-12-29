@@ -248,3 +248,25 @@ test_that("a translucent strand has no discs at its corners, nor a coil where it
   expect_equal(caps(scene(TRUE)), 2 * length(unique(cumsum(c(TRUE, diff(sort(d$piece)) != 1)))) -
     sum(d$kind[c(TRUE, diff(d$piece) != 1)] == "E") - sum(d$kind[c(diff(d$piece) != 1, TRUE)] == "E"))
 })
+
+test_that("a base's plate shows its face from above and only its sides edge-on", {
+  hexagon <- cbind(1.4 * cos(seq(0, 5) * pi / 3), 1.4 * sin(seq(0, 5) * pi / 3), 0)
+  plate <- function(ring, outline = 0) {
+    d <- data.frame(kind = "B", piece = 1, ra = 0.2, rb = 0.2, clear = FALSE)
+    d$ring <- list(ring)
+    s <- new_scene()
+    base_plates(s, d, 1L, outline)
+    s$polygons()
+  }
+  above <- plate(hexagon)
+  expect_equal(above$len, 6)
+  expect_equal(polygon_area(above$len, above$x, above$y), 1.5 * sqrt(3) * 1.4^2)
+  # turned over, it is the same plate
+  expect_equal(plate(hexagon[6:1, ])$bright, above$bright)
+  edge_on <- plate(hexagon[, c(1, 3, 2)])
+  expect_true(all(edge_on$len == 4))
+  tall <- diff(range(edge_on$y))
+  expect_equal(tall, 2 * PLATE_HALF)
+  # an outline down each of its edges
+  expect_gte(sum(plate(hexagon, 0.1)$ink == 1), 6)
+})

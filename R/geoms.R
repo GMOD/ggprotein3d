@@ -36,7 +36,8 @@
 #' Helices and strands are the residues' `ss` (see [structure_residues()]),
 #' the file's own record of them, which [protein3d()] and [pymol_save()] draw
 #' too; without the `ss` aesthetic they are read off the shape of the trace.
-#' A nucleic acid draws as a tube, with a rung across each base.
+#' A nucleic acid draws as a thicker tube, with each base a plate on a stick, as
+#' PyMOL draws it.
 #'
 #' @inheritParams ggplot2::geom_path
 #' @param cartoon `FALSE` to draw helices and strands as tube too.
@@ -48,8 +49,12 @@
 #'   angstroms, whose side shows where it turns edge-on; 0 for a flat ribbon.
 #' @param tube_radius Radius of the tube, in angstroms, for a piece whose
 #'   `linewidth` does not set its width in mm.
-#' @param rungs Whether a nucleic acid draws a rung from its backbone across
-#'   each base, as PyMOL's ladder does.
+#' @param nucleic_radius Radius of a nucleic acid's tube, in angstroms; its
+#'   bases' sticks are half as thick.
+#' @param rungs Whether a nucleic acid draws its bases.
+#' @param bases `FALSE` to draw a base as a rung from the backbone across it, as
+#'   PyMOL's ladder does, in place of a plate. One whose ring lacks an atom in the
+#'   file is a rung.
 #' @param shade How far the cartoon is lit as PyMOL lights it, 0 to 1: a
 #'   surface turned from the light darkens and one turned to it catches a
 #'   highlight; 0 for flat color.
@@ -78,7 +83,7 @@
 geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
                           ribbon_width = 2.7, strand_width = 2,
                           ribbon_thickness = 0.5, tube_radius = 0.2,
-                          rungs = TRUE, shade = 0.5, smooth = 10,
+                          nucleic_radius = 0.5, rungs = TRUE, bases = TRUE, shade = 0.5, smooth = 10,
                           outline = "grey15", outline_width = 0.2, crease_width = 0.1,
                           fog = 0.55, background = NULL, taper = 0, sampling = 0.1,
                           na.rm = FALSE, inherit.aes = TRUE) {
@@ -88,7 +93,8 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
     position = "identity", show.legend = NA, inherit.aes = inherit.aes,
     params = list(
       cartoon = cartoon, ribbon_width = ribbon_width, strand_width = strand_width,
-      ribbon_thickness = ribbon_thickness, tube_radius = tube_radius, rungs = rungs,
+      ribbon_thickness = ribbon_thickness, tube_radius = tube_radius,
+      nucleic_radius = nucleic_radius, rungs = rungs, bases = bases,
       shade = shade, smooth = smooth, outline = outline %||% NA, outline_width = outline_width,
       crease_width = crease_width, fog = fog, background = background, taper = taper,
       sampling = sampling, na.rm = na.rm, ...
@@ -97,7 +103,7 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
 }
 
 # The arguments of geom_backbone() its drawing takes, and their defaults
-LOOK <- c("ribbon_width", "strand_width", "ribbon_thickness", "tube_radius", "shade", "smooth",
+LOOK <- c("ribbon_width", "strand_width", "ribbon_thickness", "tube_radius", "nucleic_radius", "shade", "smooth",
   "outline", "outline_width", "crease_width", "fog", "background", "taper", "sampling")
 cartoon_look <- function(...) {
   utils::modifyList(as.list(formals(geom_backbone))[LOOK], list(...))
@@ -147,7 +153,38 @@ rung_pieces <- function(data, xyz, guide, use) {
   # each rung a run of its own
   out$piece <- rep((seq_along(i) - 1) * 1000, each = RUNG_PIECES) + seq_len(RUNG_PIECES)
   out$rung <- TRUE
+  out$ring <- vector("list", nrow(out))
   out
+}
+
+# A nucleotide's base as PyMOL draws it: a stick from the backbone at its C4' by
+# the sugar's C1' to the base, and the base's rings a plate, a piece of `kind` "B"
+# whose `ring` holds its corners
+plate_pieces <- function(data, xyz, ring, use) {
+  i <- which(use & lengths(ring) > 0)
+  if (!length(i)) return(NULL)
+  keep <- setdiff(names(data), c("x", "y", "depth", "ring"))
+  corners <- lapply(ring[i], function(r) r[-nrow(r), , drop = FALSE])
+  sugar <- do.call(rbind, lapply(ring[i], function(r) r[nrow(r), ]))
+  # the base's atom the sugar holds, N9 or N1, or a pseudouridine's C5
+  held <- do.call(rbind, Map(function(r, k) r[which.min(colSums((t(r) - sugar[k, ])^2)), ], corners, seq_along(i)))
+  middle <- do.call(rbind, lapply(corners, colMeans))
+  backbone <- xyz[i, , drop = FALSE]
+  # the stick bends at the sugar, where its two halves meet square to one line
+  bend <- unit3(unit3(sugar - backbone) + unit3(held - sugar))
+  piece <- function(a, b, kind, at, from = unit3(b - a), to = unit3(b - a)) {
+    out <- data[i, keep, drop = FALSE]
+    out[c("x", "y", "depth", "xend", "yend", "depthend")] <- cbind(a, b)
+    out[c("tx", "ty", "tz", "txend", "tyend", "tzend")] <- cbind(from, to)
+    out[c("sx", "sy", "sz", "sxend", "syend", "szend", "ix", "iy", "iz")] <- NA_real_
+    out$wa <- out$wb <- 0
+    out$kind <- kind
+    out$piece <- (seq_along(i) - 1) * 1000 + at
+    out$rung <- TRUE
+    out$ring <- if (kind == "B") corners else vector("list", length(i))
+    out
+  }
+  rbind(piece(backbone, sugar, "C", 1, to = bend), piece(sugar, held, "C", 2, from = bend), piece(middle, middle, "B", 500))
 }
 
 backbone_runs <- function(data) {
@@ -165,15 +202,31 @@ backbone_runs <- function(data) {
 StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
   # seq is NA on a ligand, which the stat leaves out without a warning
   required_aes = c("x", "y", "depth", "chain"),
-  optional_aes = c("seq", "ss", "guide_x", "guide_y", "guide_depth", "nucleotide"),
-  dropped_aes = c("chain", "seq", "ss", "guide_x", "guide_y", "guide_depth", "nucleotide"),
+  optional_aes = c("seq", "ss", "guide_x", "guide_y", "guide_depth", "nucleotide", "page_x", "page_y", "ring"),
+  dropped_aes = c("chain", "seq", "ss", "guide_x", "guide_y", "guide_depth", "nucleotide", "page_x", "page_y",
+    "ring"),
   compute_panel = function(data, scales, smooth = 10, cartoon = TRUE, ribbon_width = 2.7,
-                           strand_width = 2, rungs = TRUE) {
+                           strand_width = 2, rungs = TRUE, bases = TRUE) {
     if (is.null(data$seq)) stop("geom_backbone() needs the seq aesthetic, which ggprotein() maps", call. = FALSE)
     data <- data[!is.na(data$seq), , drop = FALSE]
     if (!nrow(data)) return(data.frame())
     data$z3 <- data$depth
     data <- backbone_runs(data)
+    # a reversed scale has turned the residues over, and not the atoms that go
+    # with them
+    over <- function(at, page) !is.null(page) && isTRUE(all.equal(at, -page))
+    turned <- c(x = over(data$x, data$page_x), y = over(data$y, data$page_y))
+    for (axis in names(turned)[turned]) {
+      along <- paste0("guide_", axis)
+      if (!is.null(data[[along]])) data[[along]] <- -data[[along]]
+      column <- match(axis, c("x", "y"))
+      if (!is.null(data$ring)) data$ring <- lapply(data$ring, function(r) {
+        if (!is.null(r)) r[, column] <- -r[, column]
+        r
+      })
+    }
+    ring <- if (is.null(data$ring) || !bases) vector("list", nrow(data)) else data$ring
+    data$ring <- data$page_x <- data$page_y <- NULL
     xyz <- as.matrix(data[, c("x", "y", "depth")])
     guide <- if (!is.null(data$guide_x)) as.matrix(data[, c("guide_x", "guide_y", "guide_depth")])
     nucleotide <- if (is.null(data$nucleotide)) rep(FALSE, nrow(data)) else data$nucleotide %in% TRUE
@@ -189,10 +242,14 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
       out <- run_pieces(data[i, , drop = FALSE], xyz[i, , drop = FALSE], ss[i], smooth,
         guide = if (!is.null(guide)) guide[i, , drop = FALSE])
       out$rung <- FALSE
+      out$ring <- vector("list", nrow(out))
       out
     })
     if (rungs && !is.null(guide)) {
-      pieces <- c(pieces, list(rung_pieces(data, xyz, guide, nucleotide & ss == "C")))
+      base <- nucleotide & ss == "C"
+      pieces <- c(pieces, list(
+        plate_pieces(data, xyz, ring, base), rung_pieces(data, xyz, guide, base & !lengths(ring))
+      ))
     }
     # numbered along each run, with a gap between runs no join spans
     start <- 0
@@ -220,6 +277,12 @@ StatBackbone <- ggplot2::ggproto("StatBackbone", ggplot2::Stat,
     out$xmax <- pmax(out$x, out$xend) + reach
     out$ymin <- pmin(out$y, out$yend) - reach
     out$ymax <- pmax(out$y, out$yend) + reach
+    for (i in which(out$kind == "B")) {
+      out[i, c("xmin", "ymin")] <- apply(out$ring[[i]][, 1:2], 2, min)
+      out[i, c("xmax", "ymax")] <- apply(out$ring[[i]][, 1:2], 2, max)
+    }
+    # which tube is a nucleic acid's, for its radius
+    out$nucleic <- if (is.null(out$nucleotide)) FALSE else out$nucleotide %in% TRUE
     out$z3 <- NULL
     out$run <- NULL
     out
@@ -430,7 +493,8 @@ cartoon_surfaces <- function(d, mm, look, above = 0) {
   # a tube as wide as its linewidth says, in mm, or as its radius does, in
   # angstroms; thinner toward the back, and a rung half as thick
   radius <- function(cue) {
-    ifelse(is.na(d$linewidth), look$tube_radius, d$linewidth / 2 / mm) *
+    ifelse(is.na(d$linewidth), ifelse(d$nucleic %||% FALSE, look$nucleic_radius, look$tube_radius),
+      d$linewidth / 2 / mm) *
       (1 - look$taper * (1 - cue)) * ifelse(d$rung %in% TRUE, 0.5, 1)
   }
   d$ra <- radius(d$cuea %||% d$cue)

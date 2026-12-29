@@ -1,5 +1,12 @@
 # ggprotein3d (development version)
 
+- `geom_backbone()` draws a nucleic acid as PyMOL does: a tube 0.5 angstroms in
+  radius (`nucleic_radius`), and each base a plate over its rings, on a stick
+  from the backbone. `bases = FALSE` draws the ladder of rungs it drew before.
+- A plot with a reversed axis draws the structure's mirror image. Strands lay
+  turned out of their sheets, and rungs led away from their partners.
+- The gallery has CD22 bound by two antibodies, and what one isoform takes from
+  each.
 - `geom_backbone()`'s fog fades toward the theme's background, its panel's or
   else its plot's, and `pymol_save()` renders on it. Under a dark theme the back
   of a structure faded to white and stood out in front of the rest. A
@@ -7,8 +14,8 @@
 - A translucent strand has no dark dots at its corners, nor a darker disc where
   coil runs into it.
 - `pymol_save()` draws a disulfide's bond in its sticks' colors, where its middle
-  took the cartoon's, and frames a nucleic acid's bases, which it could cut off at
-  the image's edge. `protein3d()`'s camera takes the bases in too.
+  took the cartoon's, and frames a nucleic acid's bases and phosphates, which it could cut off at
+  the image's edge. `protein3d()`'s camera takes them in too.
 - A label's leader leaves its residue on the label's side in a flipped plot.
 - A plot with a legend draws where one of its `geom_backbone()` layers has no data.
   It stopped with an error.
