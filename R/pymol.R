@@ -209,7 +209,10 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
       lines <- c(lines, sprintf("show sticks, %s", sel),
         if (radius != STICK_RADIUS) sprintf("set_bond stick_radius, %g, %s", radius, sel),
         if (!is.null(m$.alpha)) sprintf("set_bond stick_transparency, %g, %s", 1 - m$.alpha, sel),
-        paint("stick", sel, col, ligand = sprintf("%s and elem C", sel)))
+        paint("stick", sel, col, ligand = sprintf("%s and elem C", sel)),
+        # a bond to another residue, such as a disulfide, takes the color of its
+        # atoms and not stick_color; none of these is one the cartoon reads
+        sprintf("color %s, %s and sidechain and neighbor (polymer and not %s)", col, sel, sel))
     } else {
       # a residue as one sphere on its CA, as large on the image as the
       # plot draws it on its page; a ligand whole
@@ -251,7 +254,7 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     lines <- c(lines, "set dash_gap, 0.4", "set dash_radius, 0.08", "set label_distance_digits, 1")
   }
   depth <- pymol_depth(plot, fit, fog %||% plot_look(plot, "fog"))
-  bg <- grDevices::col2rgb(background %||% plot_look(plot, "background")) / 255
+  bg <- grDevices::col2rgb(background %||% plot_look(plot, "background") %||% theme_paper(plot_theme(plot))) / 255
   lines <- c(palette$definitions(), lines,
     sprintf("set_color ggp_bg, [%s]", paste(format(bg[, 1], digits = 4), collapse = ", ")),
     "bg_color ggp_bg",
@@ -475,6 +478,9 @@ plot_look <- function(plot, name) {
   backbones <- Filter(function(layer) inherits(layer$geom, "GeomBackbone"), plot$layers)
   (if (length(backbones)) backbones[[1]]$geom_params[[name]]) %||% cartoon_look()[[name]]
 }
+
+# The theme a plot is drawn under, its own over the session's
+plot_theme <- function(plot) ggplot2::theme_get() + plot$theme
 
 # Half the render's height, in angstroms: the fit's, with a margin
 pymol_half <- function(fit, aspect) max(fit$half[2], fit$half[1] / aspect) * 1.08

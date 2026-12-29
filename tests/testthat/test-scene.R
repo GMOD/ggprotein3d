@@ -181,7 +181,7 @@ test_that("a cartoon drawn with alpha shows what is behind it", {
   glass <- cartoon_polygons(b, 2)
   # nothing is hidden behind it, and no polygon is stroked, which would
   # darken every edge
-  expect_gt(length(glass$len), 1.2 * length(solid$len))
+  expect_gt(length(glass$len), 1.1 * length(solid$len))
   expect_true(all(is.na(glass$stroke)))
   expect_false(anyNA(solid$stroke))
   expect_true(all(grDevices::col2rgb(glass$fill, alpha = TRUE)[4, ] == 102))
@@ -232,4 +232,19 @@ test_that("a corner's disc does not show over the strand it rounds", {
     on_face <- !is.na(shows_at(faces, px, py))
     expect_false(any(disc[shown$from[shows_at(shown, px, py)[on_face]]]))
   }
+})
+
+test_that("a translucent strand has no discs at its corners, nor a coil where it meets one", {
+  d <- ggplot2::layer_data(ggprotein(tup()) + geom_backbone(data = ~ subset(.x, chain == "B")))
+  d$ra <- d$rb <- 0.2
+  scene <- function(clear) {
+    d$clear <- clear
+    cartoon_scene(d, 1.35, 0.25, outline = 0.1, strips = 2)
+  }
+  joins <- function(s) sum(s$len == JOIN_SIDES & s$ink == 1)
+  caps <- function(s) sum(s$len == CAP_SIDES & s$ink == 0)
+  expect_gt(joins(scene(FALSE)), 0)
+  expect_equal(joins(scene(TRUE)), 0)
+  expect_equal(caps(scene(TRUE)), 2 * length(unique(cumsum(c(TRUE, diff(sort(d$piece)) != 1)))) -
+    sum(d$kind[c(TRUE, diff(d$piece) != 1)] == "E") - sum(d$kind[c(diff(d$piece) != 1, TRUE)] == "E"))
 })

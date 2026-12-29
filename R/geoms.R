@@ -63,7 +63,9 @@
 #' @param fog How far the back of the structure fades toward `background`,
 #'   0 to 1. The front 45% of its depth keeps its color, as under PyMOL's
 #'   fog.
-#' @param background The color fog fades toward.
+#' @param background The color fog fades toward; by default the theme's, its
+#'   panel's or else its plot's, and white where neither has one, as under
+#'   [ggplot2::theme_void()].
 #' @param taper How much thinner the tube's back is than its front, 0 to 1.
 #' @param sampling Width, in mm, of the pixels of the image that decides
 #'   which polygons show, and 0.08 angstroms at most, so that a small panel's
@@ -78,7 +80,7 @@ geom_backbone <- function(mapping = NULL, data = NULL, ..., cartoon = TRUE,
                           ribbon_thickness = 0.5, tube_radius = 0.2,
                           rungs = TRUE, shade = 0.5, smooth = 10,
                           outline = "grey15", outline_width = 0.2, crease_width = 0.1,
-                          fog = 0.55, background = "white", taper = 0, sampling = 0.1,
+                          fog = 0.55, background = NULL, taper = 0, sampling = 0.1,
                           na.rm = FALSE, inherit.aes = TRUE) {
   smooth <- max(1, round(smooth))
   ggplot2::layer(
@@ -278,7 +280,8 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
   draw_key = function(data, params, size) {
     width <- data$linewidth %||% NA
     lwd <- (if (is.na(width)) KEY_LINEWIDTH else width) * ggplot2::.pt
-    look <- do.call(cartoon_look, params[intersect(names(params), LOOK)])
+    # a layer with no data has no params
+    look <- do.call(cartoon_look, as.list(params[intersect(names(params), LOOK)]))
     edge <- look$outline
     y <- grid::unit(0.5, "npc")
     x0 <- grid::unit(0.15, "npc")
@@ -461,7 +464,7 @@ cartoon_surfaces <- function(d, mm, look, above = 0) {
     fill[scene$ink == 2] <- mix_colour(fill[scene$ink == 2], outline, 0.55)
     fill[scene$ink == 1] <- ggplot2::alpha(outline, opacity[row][scene$ink == 1])
   }
-  fill <- mix_colour(fill, look$background, fog_at(d$cue[row], look$fog))
+  fill <- mix_colour(fill, look$background %||% PAPER, fog_at(d$cue[row], look$fog))
   c(
     list(len = scene$len, x = scene$x, y = scene$y),
     polygon_planes(scene$len, scene$x, scene$y, scene$z + above),
@@ -488,7 +491,36 @@ share_scene <- function(layout) {
   if (isTRUE(layout$shares_scene)) return(invisible())
   layout$shares_scene <- TRUE
   render <- layout$render
-  layout$render <- function(panels, ...) render(join_scenes(panels), ...)
+  layout$render <- function(panels, data, theme, ...) {
+    render(join_scenes(on_paper(panels, theme_paper(theme))), data, theme, ...)
+  }
+}
+
+# What fog fades toward where no theme says
+PAPER <- "white"
+
+# The color behind a plot's panels: the theme's panel's, or its plot's under one
+# that has none
+theme_paper <- function(theme) {
+  for (element in c("panel.background", "plot.background")) {
+    fill <- ggplot2::calc_element(element, theme)$fill
+    if (length(fill) && !is.na(fill) && grDevices::col2rgb(fill, alpha = TRUE)[4, ] > 0) return(fill)
+  }
+  PAPER
+}
+
+# The grobs of each layer with `paper` as the background of those given none
+on_paper <- function(layers, paper) {
+  lay <- function(cartoon) {
+    cartoon$look$background <- cartoon$look$background %||% paper
+    cartoon
+  }
+  lapply(layers, lapply, function(g) {
+    if (!inherits(g, "backbone_cartoon")) return(g)
+    g$cartoons <- lapply(g$cartoons, lay)
+    if (!is.null(g$sticks)) g$sticks <- lay(g$sticks)
+    g
+  })
 }
 
 # `layers` holds a list for each layer of its grob in each panel
@@ -926,8 +958,12 @@ GeomResidueLabel <- ggplot2::ggproto("GeomResidueLabel", ggplot2::GeomLabel,
     to <- coord$transform(data[off, ], panel_params)
     gap <- grid::unit(GeomResidue$default_aes$size * 0.6, "mm")
     # the page's angle, which the panel's own coordinates have only where it
-    # is square
-    angle <- atan2(data$nudge_y[off], data$nudge_x[off])
+    # is square; a flipped coord puts x up the page
+    axes <- coord$transform(data.frame(x = c(0, 1, 0), y = c(0, 0, 1)), panel_params)
+    across <- sign(axes$x[2:3] - axes$x[1])
+    up <- sign(axes$y[2:3] - axes$y[1])
+    nudge <- rbind(data$nudge_x[off], data$nudge_y[off])
+    angle <- atan2(drop(up %*% nudge), drop(across %*% nudge))
     line <- grid::segmentsGrob(
       grid::unit(from$x, "native") + gap * cos(angle), grid::unit(from$y, "native") + gap * sin(angle),
       grid::unit(to$x, "native"), grid::unit(to$y, "native"),

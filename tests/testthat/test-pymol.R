@@ -40,7 +40,10 @@ test_that("a mark's color stays off the cartoon under it", {
   red <- sub("^set_color (ggp\\d+), \\[1.0000, 0.0000, 0.0000\\]", "\\1", grep("\\[1.0000, 0.0000, 0.0000\\]", script, value = TRUE))
   expect_match(grep(paste0("^set sphere_color, ", red), script, value = TRUE), "chain A and resi 248.* and polymer$")
   expect_match(grep(paste0("^set stick_color, ", red), script, value = TRUE), "chain B and resi 100.* and polymer$")
-  expect_match(grep(paste0("^color ", red), script, value = TRUE), " and not polymer$")
+  # but on a ligand, or a side chain's atom bonded to another residue, neither of
+  # which a cartoon reads
+  expect_match(grep(paste0("^color ", red), script, value = TRUE),
+    " and not polymer$| and sidechain and neighbor \\(polymer and not .*\\)$")
 })
 
 test_that("a mark's alpha and size and the plot's background reach PyMOL", {
@@ -283,4 +286,24 @@ test_that("PyMOL's fog starts and ends where the plot's does", {
   expect_equal(fade(z[1]), 0.4, tolerance = 1e-3)
   expect_equal(fade(mean(z)), fog_at(0.5, 0.4), tolerance = 0.02)
   expect_equal(fade(z[2]), 0)
+})
+
+test_that("a disulfide's two halves take their marks' color in PyMOL", {
+  # stick_color is not read for a bond between two residues; its atoms' color is
+  s <- ggprotein(tup()) + geom_backbone()
+  script <- pymol_script(s + geom_residue(data = data.frame(site = "B:176"), mark = "stick", fill = "red"), "s.cif")
+  expect_length(grep("^color ggp\\d+, .*resi 176\\) and sidechain and neighbor \\(polymer and not .*resi 176\\)\\)$", script), 1)
+})
+
+test_that("the camera takes in a nucleotide's base", {
+  meta <- attr(ggprotein(tup())$data, "protein3d")
+  r <- meta$structure$residues
+  r <- r[r$nucleotide & r$chain == "E" & !is.na(r$gx), ]
+  # each alone, whose backbone is one point
+  framed <- vapply(seq_len(nrow(r)), function(i) {
+    fit <- view_fit(meta, cbind(r[i, c("chain", "residue", "ins_code", "x", "y", "z")], structure = 1))
+    off <- (unlist(r[i, c("gx", "gy", "gz")]) - fit$target) %*% t(meta$view$rotation)
+    all(abs(off[1:2]) <= fit$half)
+  }, NA)
+  expect_true(all(framed))
 })

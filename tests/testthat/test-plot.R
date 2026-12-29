@@ -423,3 +423,50 @@ test_that("two entities under one author chain id each draw", {
   expect_equal(nrow(pieces), 10)
   expect_equal(nrow(layer_data(ggprotein(list(a = s, b = s)) + geom_backbone(smooth = 1))), 20)
 })
+
+test_that("fog fades toward the theme's background, unless the layer names one", {
+  faded <- function(theme, ...) {
+    p <- ggprotein(tup()) + geom_backbone(colour = "red", fog = 1, shade = 0, outline = NA, ...) + theme
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    grobs <- ggplot2::ggplotGrob(p)$grobs
+    cartoon <- NULL
+    find <- function(g) {
+      if (inherits(g, "backbone_cartoon")) cartoon <<- g
+      for (child in g$children) find(child)
+    }
+    for (g in grobs) find(g)
+    cartoon$cartoons[[1]]$look$background
+  }
+  dark <- ggplot2::theme(plot.background = ggplot2::element_rect(fill = "grey10"))
+  panel <- ggplot2::theme(panel.background = ggplot2::element_rect(fill = "navy"))
+  expect_equal(faded(ggplot2::theme()), "white")
+  expect_equal(faded(dark), "grey10")
+  expect_equal(faded(dark + panel), "navy")
+  expect_equal(faded(dark, background = "pink"), "pink")
+  script <- pymol_script(ggprotein(tup()) + geom_backbone() + ggplot2::theme(plot.background = ggplot2::element_rect(fill = "black")), "s.cif")
+  expect_true("set_color ggp_bg, [0, 0, 0]" %in% script)
+})
+
+test_that("a label's leader leaves its residue toward the label on a flipped plot", {
+  p <- ggprotein(tup()) + geom_residue_label(data = data.frame(site = "B:248"), nudge_x = 0, nudge_y = 5)
+  leader <- function(p) {
+    g <- ggplot2::layer_grob(p)[[1]]$children[[1]]
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    mm <- function(u) grid::convertUnit(u - grid::unit(as.numeric(grid::convertX(u, "native")) * 0, "native"), "mm", valueOnly = TRUE)
+    c(x = mm(g$x1) - mm(g$x0), y = mm(g$y1) - mm(g$y0))
+  }
+  up <- leader(p)
+  expect_equal(up[["x"]], 0, tolerance = 1e-6)
+  across <- leader(suppressMessages(p + ggplot2::coord_flip()))
+  expect_equal(across[["y"]], 0, tolerance = 1e-6)
+})
+
+test_that("a backbone layer whose data is empty leaves the plot's legend standing", {
+  p <- ggprotein(tup()) + geom_backbone(ggplot2::aes(colour = chain)) +
+    geom_backbone(ggplot2::aes(colour = chain), data = ~ subset(.x, chain == "none"))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off())
+  expect_s3_class(ggplot2::ggplotGrob(p), "gtable")
+})

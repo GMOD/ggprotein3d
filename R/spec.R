@@ -841,6 +841,25 @@ view_camera <- function(meta, drawn = NULL) {
 # residue has none of
 LEAST_HALF <- 4
 
+# How far a base reaches past its N1 or N3, in angstroms
+BASE_BEYOND <- 2.5
+
+# The far end of the base of each nucleotide of `framed`, which stands as far as
+# 10 angstroms off the backbone the other residues are framed by
+base_ends <- function(framed, meta) {
+  k <- framed$structure %||% rep(1L, nrow(framed))
+  ends <- lapply(unique(k), function(i) {
+    r <- plot_structures(meta)[[i]]$residues
+    r <- r[match(residue_key(cbind(framed[k == i, c("chain", "residue", "ins_code")], structure = i)),
+      residue_key(cbind(r[c("chain", "residue", "ins_code")], structure = i))), ]
+    r <- r[r$nucleotide %in% TRUE & !is.na(r$gx), ]
+    at <- as.matrix(r[c("x", "y", "z")])
+    out <- as.matrix(r[c("gx", "gy", "gz")])
+    unname(out + BASE_BEYOND * unit3(out - at))
+  })
+  do.call(rbind, ends)
+}
+
 # What a camera aims at to frame the polymer as the plot frames it, or in its
 # place `drawn`, the residues the plot's backbones draw (drawn_alone()): the
 # middle of its extent on the page, which is not the centering point when
@@ -850,7 +869,7 @@ view_fit <- function(meta, drawn = NULL) {
   v <- meta$view
   r <- meta$structure$residues
   framed <- drawn %||% if (any(r$polymer)) r[r$polymer, ] else r
-  xyz <- as.matrix(framed[, c("x", "y", "z")])
+  xyz <- rbind(as.matrix(framed[, c("x", "y", "z")]), base_ends(framed, meta))
   proj <- sweep(xyz, 2, v$center) %*% t(v$rotation)
   lo <- apply(proj[, 1:2, drop = FALSE], 2, min)
   hi <- apply(proj[, 1:2, drop = FALSE], 2, max)

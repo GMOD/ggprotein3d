@@ -306,6 +306,8 @@ round_pieces <- function(scene, d, round, prev, nxt, half_width, half_thick, out
   clear <- (d$clear %||% logical(nrow(d))) %in% TRUE
   around <- seq(0, 2 * pi, length.out = CAP_SIDES + 1)[-1]
   is_round <- d$kind != "E"
+  # nor has one that runs on into a strand, whose box its disc would show through
+  runs_on <- function(neighbour) clear[round] & !is.na(neighbour[round])
   cap <- function(open, end, r) {
     i <- which(open)
     see <- clear[round[i]]
@@ -324,8 +326,8 @@ round_pieces <- function(scene, d, round, prev, nxt, half_width, half_thick, out
     face <- disc(r[i], FIN_BEHIND, 0L)
     if (outline > 0) scene$order(disc(r[i] + outline, 2 * FIN_BEHIND, 1L, keep = !see), face)
   }
-  cap(!is_round[prev[round]] %in% TRUE, at_start, d$ra[round])
-  cap(!is_round[nxt[round]] %in% TRUE, at_end, d$rb[round])
+  cap(!is_round[prev[round]] %in% TRUE & !runs_on(prev), at_start, d$ra[round])
+  cap(!is_round[nxt[round]] %in% TRUE & !runs_on(nxt), at_end, d$rb[round])
 }
 
 # A strand: a box, whose corners at each end are numbered round it, 1 and 2
@@ -405,6 +407,9 @@ box_pieces <- function(scene, d, strand, prev, half_width, half_thick, outline, 
   # before it
   own <- unique(c(unlist(face, recursive = FALSE), step_face))
   meet <- c(own, lapply(own, function(k) k[before]))
+  # a corner's disc lies under the outlines that meet at it, and would show
+  # through ones that are not opaque as a dot
+  solid <- !(d$clear[strand] %||% logical(m)) %in% TRUE
   # an outline along the edge from a to b, out from the polygon `owner`,
   # whose middle is `within`, and past the edge's ends where `corner_a` and
   # `corner_b` say it ends at a corner of the box
@@ -412,7 +417,7 @@ box_pieces <- function(scene, d, strand, prev, half_width, half_thick, outline, 
     if (!any(where)) return()
     out <- edge_outward(a, b, within)
     scene$order(add_fins(scene, a, b, out, out, outline, row = strand, keep = where,
-      join_a = corner_a, join_b = corner_b, under = meet), owner)
+      join_a = corner_a & solid, join_b = corner_b & solid, under = meet), owner)
   }
   # Down each corner, between the two faces it joins: an outline where one
   # of them shows, mitred to the next piece's, and a crease where both do,
@@ -431,7 +436,7 @@ box_pieces <- function(scene, d, strand, prev, half_width, half_thick, outline, 
       out_b[runs_b, ] <- unit3(out[runs_b, , drop = FALSE] + out[after[runs_b], , drop = FALSE])
       # and rounded where it turns onto the step's edge
       fin <- add_fins(scene, qa[[q]], qb[[q]], out_a, out_b, outline, row = strand, keep = edge,
-        join_a = stepped, under = meet)
+        join_a = stepped & solid, under = meet)
       # face f lies along this corner by its fourth edge, face g by its second
       scene$order(fin, ifelse(shows[, f], face[[f]][[4]], face[[g]][[2]]))
     }

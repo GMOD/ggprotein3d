@@ -22,7 +22,7 @@ geom_backbone(
   outline_width = 0.2,
   crease_width = 0.1,
   fog = 0.55,
-  background = "white",
+  background = NULL,
   taper = 0,
   sampling = 0.1,
   na.rm = FALSE,
@@ -114,7 +114,9 @@ face meets its side, in mm; 0 for none.}
 0 to 1. The front 45\% of its depth keeps its color, as under PyMOL's
 fog.}
 
-\item{background}{The color fog fades toward.}
+\item{background}{The color fog fades toward; by default the theme's, its
+panel's or else its plot's, and white where neither has one, as under
+\code{\link[ggplot2:theme_void]{ggplot2::theme_void()}}.}
 
 \item{taper}{How much thinner the tube's back is than its front, 0 to 1.}
 
