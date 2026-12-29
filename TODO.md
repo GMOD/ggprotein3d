@@ -39,9 +39,11 @@ from this file and note the change in NEWS.md.
 ## Gallery
 
 - **Stories not yet built**, from isoform-explorer and interface-explorer:
-  - LEF1 and β-catenin: isoforms -3, -4 and -7 lack all 28 interface residues of
-    AF-0000000210844536. The isoform models' pLDDT is 55-61, so say "lacks the
-    residues", not "loses binding".
+  - LEF1 and β-catenin: isoforms -3, -4 and -7 lack every LEF1 residue within 8 Å
+    (Cα) of β-catenin in the crystals 3OUW (18) and 3OUX (27), and 26 of the 28
+    in AF-0000000210844536, so draw a crystal. The isoform models' pLDDT is
+    55-61, so say "lacks the residues", not "loses binding". The MET figure
+    already shows a bound peptide that is all in the skipped part.
   - Predicted against crystal dimers: SOD1 (AF-0000000066211449 on 1AZV), TTR
     (AF-0000000066262578 on 4ANK), PRPH2-ROM1 (AF-0000000204178514 on 7ZW1).
   - The dog SOD1 E40K story (7WX0) and BTG2's compensated pair (V141M with K80)
