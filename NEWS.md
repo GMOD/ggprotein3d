@@ -1,5 +1,7 @@
 # ggprotein3d (development version)
 
+- `geom_residue()`'s spheres that overlap meet on a curve, as PyMOL and Mol* draw
+  them. The nearer was painted whole over the farther.
 - `pymol_save()` draws GFP's chromophore, or any residue of a chain with no CA,
   as one sphere where the plot has it, with its label and distances. It drew a
   sphere on each of its atoms, and no distance.

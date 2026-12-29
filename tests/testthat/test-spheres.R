@@ -199,3 +199,55 @@ test_that("a polygon through many spheres is cut at each", {
   part <- is.na(cut$ball)
   expect_equal(sum(abs(polygon_area(cut$len, cut$x, cut$y))[part]), 121 - 16 * pi * 0.8^2, tolerance = 0.005)
 })
+
+test_that("spheres that meet are each painted where a ray cast sees them", {
+  set.seed(3)
+  n <- 60
+  # crowded, of unlike sizes, some inside others
+  s <- data.frame(x = runif(n, 0, 12), y = runif(n, 0, 12), depth = runif(n, 0, 6), r = runif(n, 0.8, 3.5),
+    fill = "red", edge = "black", opaque = TRUE, shine = 0)
+  mm <- 1.5
+  cut <- cut_spheres(s, mm)
+  expect_gt(length(cut$cut), 20)
+  at <- expand.grid(x = seq(0.05, 12, by = 0.1), y = seq(0.05, 12, by = 0.1))
+  reach <- function(i) (s$r[i] / mm)^2 - (at$x - s$x[i])^2 - (at$y - s$y[i])^2
+  z <- vapply(seq_len(n), function(i) ifelse(reach(i) > 0, s$depth[i] + sqrt(pmax(reach(i), 0)), -Inf), at$x)
+  nearest <- ifelse(apply(z, 1, max) > -Inf, max.col(z), 0)
+  # painted in order of depth, the farthest first
+  painted <- integer(nrow(at))
+  start <- polygon_starts(cut$len)
+  for (i in order(s$depth)) {
+    inside <- if (i %in% cut$cut) {
+      k <- which(cut$sphere == i)
+      if (!length(k)) next
+      v <- seq(start[k], length.out = cut$len[k])
+      px <- cut$x[v]
+      py <- cut$y[v]
+      nxt <- c(seq_along(v)[-1], 1)
+      Reduce(`&`, lapply(seq_along(v), function(e) {
+        (px[nxt[e]] - px[e]) * (at$y - py[e]) - (py[nxt[e]] - py[e]) * (at$x - px[e]) >= 0
+      }))
+    } else {
+      reach(i) > 0
+    }
+    painted[inside] <- i
+  }
+  # all but the pixels an edge runs through
+  expect_lt(mean(painted != nearest), 0.01)
+  # where painting each whole gets many wrong
+  whole <- integer(nrow(at))
+  for (i in order(s$depth)) whole[reach(i) > 0] <- i
+  expect_gt(mean(whole != nearest), 0.05)
+})
+
+test_that("the cartoon's scene paints the farther of two spheres that meet first", {
+  s <- data.frame(x = c(0, 1), y = 0, depth = c(1, 0), r = 1, fill = "red", edge = "black", opaque = TRUE, shine = 0.6)
+  meets <- meeting_spheres(s, 1)
+  expect_equal(c(meets$behind, meets$front), c(2, 1))
+  far <- s
+  far$x[2] <- 3
+  expect_length(meeting_spheres(far, 1)$front, 0)
+  # what is behind one that is not opaque shows through it
+  s$opaque[2] <- FALSE
+  expect_length(cut_spheres(s, 1)$cut, 0)
+})

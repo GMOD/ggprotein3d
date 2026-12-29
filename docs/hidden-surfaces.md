@@ -115,6 +115,13 @@ own. A flat polygon that passes through it meets it in a circle, and
 straight cuts within 0.02 Å of the circle. The part inside the sphere is left
 out, and the part outside is painted before the sphere or after it.
 
+Two spheres that overlap meet in a circle too, and `meeting_spheres()` has the one
+whose middle is farther painted first. What shows of the nearer is then a convex
+part of it, bounded by its own outline and the front of that circle, whichever
+others it meets. `cut_spheres()` cuts each of its circles to that part, as
+polygons of 72 sides, along 24 chords of each circle two spheres meet in. A
+sphere that is not opaque cuts none in front of it.
+
 ## Sticks
 
 `geom_residue(mark = "stick")` draws a tube to each bond, built by
@@ -160,6 +167,8 @@ polygon nearest the viewer, and compares the two.
 - "a structure's spheres show where a ray cast of it sees them" compares the
   two at random points of 27 spheres on that chain, against the scene before
   any polygon is cut at a sphere.
+- "spheres that meet are each painted where a ray cast sees them" compares the
+  two over 60 crowded spheres, and fails where more than 1% of the page differs.
 
 ## Limits
 
@@ -176,8 +185,6 @@ polygon nearest the viewer, and compares the two.
 - **Time and size.** The cartoon is built again at each draw, in about a
   second for 400 residues. It is tens of thousands of polygons, and a domain
   of 200 residues is about half a megabyte as PDF.
-- **Spheres that touch.** Two spheres are each painted whole, the nearer over
-  the farther, where a ray tracer shows them meeting on a curve.
 
 ## References
 

@@ -4,6 +4,11 @@
 # two meet in: the part inside the sphere is hidden, and the part outside is
 # all behind the sphere or all in front.
 
+# Two spheres that touch meet in a circle, and each shows on its own side of it.
+# The one whose middle is farther is painted first, and of the nearer is painted
+# what lies outside the other (meeting_spheres()). That part is convex, so each of
+# its discs is cut to it along the chords of the circle's front.
+
 # Sides of the polygon that stands for a sphere in visible_order()'s image
 SPHERE_SIDES <- 40
 # How far a cut may lie from the circle it follows, in angstroms
@@ -17,6 +22,7 @@ sphere_surfaces <- function(s, mm, above = 0) {
   n <- nrow(s)
   r <- s$r / mm
   z <- s$depth + above
+  meets <- meeting_spheres(s, mm)
   around <- seq(0, 2 * pi, length.out = SPHERE_SIDES + 1)[-1]
   list(
     len = rep(SPHERE_SIDES, n), x = as.vector(t(s$x + outer(r, cos(around)))),
@@ -24,8 +30,144 @@ sphere_surfaces <- function(s, mm, above = 0) {
     z0 = z, gx = rep(0, n), gy = rep(0, n), xm = s$x, ym = s$y, zmin = z, zmax = z + r,
     surface = seq_len(n), along = rep(0, n), opaque = s$opaque, ball = r,
     fill = rep(NA_character_, n), stroke = rep(NA_character_, n), sphere = seq_len(n),
-    first = integer(), then = integer()
+    first = meets$behind, then = meets$front
   )
+}
+
+# The pairs of spheres whose surfaces meet, by number: `behind`, whose middle is
+# the farther from the viewer, and `front`. One wholly inside another does not
+# meet it
+meeting_spheres <- function(s, mm) {
+  r <- s$r / mm
+  order_x <- order(s$x)
+  x <- s$x[order_x]
+  # those after each in x, near enough along it to touch
+  to <- findInterval(x + r[order_x] + max(r, 0), x)
+  n <- pmax(to - seq_along(x), 0)
+  i <- order_x[rep.int(seq_along(x), n)]
+  j <- order_x[sequence(n, from = seq_along(x) + 1L)]
+  apart <- sqrt((s$x[i] - s$x[j])^2 + (s$y[i] - s$y[j])^2 + (s$depth[i] - s$depth[j])^2)
+  touch <- which(apart < r[i] + r[j] & apart > abs(r[i] - r[j]) & apart > 1e-6)
+  i <- i[touch]
+  j <- j[touch]
+  swap <- s$depth[i] > s$depth[j] | (s$depth[i] == s$depth[j] & i > j)
+  list(behind = ifelse(swap, j, i), front = ifelse(swap, i, j))
+}
+
+# Sides of a disc that is cut, and chords the front of a circle two spheres meet in
+# is cut along
+DISC_SIDES <- 72
+MEET_CHORDS <- 24
+
+#' The discs of the spheres that another one behind them shows through
+#'
+#' @param s Spheres, as scene_polygons() takes them.
+#' @param mm Millimetres an angstrom is drawn as.
+#' @return Polygons, `len`, `x` and `y`, in angstroms, in the order each sphere's
+#'   are painted: the `sphere` each is of, its `fill`, and its `edge`, NA for
+#'   all but the sphere's outline.
+#' @noRd
+cut_spheres <- function(s, mm) {
+  meets <- meeting_spheres(s, mm)
+  # what is behind one that is not opaque shows through it, and is not cut
+  use <- s$opaque[meets$behind]
+  front <- meets$front[use]
+  behind <- meets$behind[use]
+  r <- s$r / mm
+  # the circle each pair meets in, from the front one's middle: `h` toward the
+  # other's, and `rho` its radius; `flat` and `nz` are that way's length across the
+  # page and its depth, 0 or below
+  dx <- s$x[behind] - s$x[front]
+  dy <- s$y[behind] - s$y[front]
+  dz <- s$depth[behind] - s$depth[front]
+  apart <- sqrt(dx^2 + dy^2 + dz^2)
+  h <- (apart^2 + r[front]^2 - r[behind]^2) / (2 * apart)
+  rho <- sqrt(pmax(r[front]^2 - h^2, 0))
+  flat <- sqrt(dx^2 + dy^2)
+  mx <- ifelse(flat > 1e-9, dx / flat, 1)
+  my <- ifelse(flat > 1e-9, dy / flat, 0)
+  flat <- flat / apart
+  nz <- dz / apart
+  # how far round the circle, either way from its nearest point, it is in front of
+  # the sphere's outline: none of it, and the sphere shows whole
+  level <- ifelse(rho * flat > 1e-9, -h * nz / (rho * flat), ifelse(h > 0, 1, -1))
+  seen <- level < 1
+  round_to <- acos(pmin(pmax(level, -1), 1))
+  # its points on the page, `k` of the way from one end of that to the other
+  on_circle <- function(k) {
+    at <- (2 * k - 1) * round_to
+    along <- h * flat - rho * cos(at) * nz
+    across <- rho * sin(at)
+    list(x = s$x[front] + along * mx - across * my, y = s$y[front] + along * my + across * mx)
+  }
+  cut <- unique(front[seen])
+  if (!length(cut)) {
+    return(list(len = integer(), x = numeric(), y = numeric(), sphere = integer(), fill = character(), edge = character()))
+  }
+  # the cut spheres' discs, whole
+  look <- lapply(split(cut, s$shine[cut]), function(i) {
+    discs <- sphere_discs(s$fill[i], s$shine[i[1]])
+    do.call(rbind, lapply(seq_along(discs), function(k) {
+      d <- discs[[k]]
+      data.frame(sphere = i, disc = k, x = s$x[i] + r[i] * d$centre[1], y = s$y[i] + r[i] * d$centre[2],
+        r = r[i] * d$size, fill = d$fill, edge = if (k == 1) s$edge[i] else NA_character_)
+    }))
+  })
+  look <- do.call(rbind, look)
+  look <- look[order(look$sphere, look$disc), ]
+  around <- seq(0, 2 * pi, length.out = DISC_SIDES + 1)[-1]
+  p <- list(len = rep(DISC_SIDES, nrow(look)), x = as.vector(t(look$x + outer(look$r, cos(around)))),
+    y = as.vector(t(look$y + outer(look$r, sin(around)))))
+  of <- seq_len(nrow(look))
+  # each by its sphere's first circle, then its second, all spheres' at once
+  turn <- stats::ave(seq_along(front)[seen], front[seen], FUN = seq_along)
+  for (t in seq_len(max(turn))) {
+    pair <- integer(nrow(s))
+    here <- which(seen)[turn == t]
+    pair[front[here]] <- here
+    for (k in seq_len(MEET_CHORDS)) {
+      a <- on_circle((k - 1) / MEET_CHORDS)
+      b <- on_circle(k / MEET_CHORDS)
+      q <- pair[look$sphere[of]]
+      on <- q > 0
+      q[!on] <- 1L
+      # above 0 on the side of the circle's own middle
+      la <- a$y[q] - b$y[q]
+      lb <- b$x[q] - a$x[q]
+      lc <- -la * a$x[q] - lb * a$y[q]
+      inner <- la * (s$x[front] + h * flat * mx)[q] + lb * (s$y[front] + h * flat * my)[q] + lc
+      flip <- ifelse(inner < 0, -1, 1)
+      p <- clip_polygons(p$len, p$x, p$y, ifelse(on, la * flip, 0), ifelse(on, lb * flip, 0), ifelse(on, lc * flip, 1), TRUE)
+      whole <- which(p$len >= 3)
+      p <- take_polygons(p, whole)
+      of <- of[whole]
+      if (!length(of)) break
+    }
+    if (!length(of)) break
+  }
+  c(p, list(sphere = look$sphere[of], fill = look$fill[of], edge = look$edge[of], cut = cut))
+}
+
+# The grobs of the spheres `i` of `s`, in the order to paint them: circles, and
+# polygons for those `cut`, cut_spheres(). `page_x` and `page_y` place a point
+sphere_grobs <- function(s, i, cut, page_x, page_y) {
+  is_cut <- i %in% cut$cut
+  shine <- s$shine[i]
+  runs <- cumsum(c(TRUE, is_cut[-1] != is_cut[-length(i)] | shine[-1] != shine[-length(i)]))
+  start <- polygon_starts(cut$len)
+  lapply(unname(split(seq_along(i), runs)), function(k) {
+    j <- i[k]
+    if (!is_cut[k[1]]) {
+      return(sphere_grob(page_x(s$x[j], s$y[j]), page_y(s$x[j], s$y[j]), grid::unit(s$r[j], "mm"), s$fill[j], s$edge[j],
+        shine[k[1]]))
+    }
+    # one with no part left, all inside the others, draws nothing
+    q <- unlist(lapply(j, function(one) which(cut$sphere == one)))
+    if (!length(q)) return(grid::nullGrob())
+    v <- sequence(cut$len[q], from = start[q])
+    grid::polygonGrob(page_x(cut$x[v], cut$y[v]), page_y(cut$x[v], cut$y[v]), id.lengths = cut$len[q],
+      gp = grid::gpar(fill = cut$fill[q], col = cut$edge[q], lwd = 0.6, linejoin = "round"))
+  })
 }
 
 # The polygons `i` and spheres `by` of a scene, pair by pair: the circle each

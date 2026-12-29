@@ -17,8 +17,6 @@ from this file and note the change in NEWS.md.
 
 ## Rendering
 
-- **Two spheres that touch.** Each is painted whole, the nearer over the
-  farther, where PyMOL and Mol\* show them meeting on a curve.
 - **The size of a vector file.** A cartoon is tens of thousands of polygons,
   and the PDF of a domain of 200 residues is about half a megabyte.
   Neighbouring strips of one tube that are lit alike could be painted as one

@@ -368,36 +368,56 @@ GeomBackbone <- ggplot2::ggproto("GeomBackbone", ggplot2::Geom,
 
 #' @exportS3Method grid::makeContent
 makeContent.backbone_cartoon <- function(x) {
+  page <- scene_page(x)
+  if (is.null(page)) return(grid::setChildren(x, grid::gList()))
+  mm <- page$mm
+  p <- scene_polygons(x$cartoons, mm, x$spheres)
+  if (!length(p$len)) return(grid::setChildren(x, grid::gList()))
+  page_x <- page$x
+  page_y <- page$y
+  # a grob to each stretch of polygons, and those of each of spheres, in the
+  # order they are painted
+  stretch <- rle(!is.na(p$sphere))
+  cut <- if (NROW(x$spheres)) cut_spheres(x$spheres, mm)
+  last <- cumsum(stretch$lengths)
+  start <- polygon_starts(p$len)
+  grobs <- Map(function(from, to, ball) {
+    if (ball) return(sphere_grobs(x$spheres, p$sphere[from:to], cut, page_x, page_y))
+    v <- start[from]:(start[to] + p$len[to] - 1L)
+    list(grid::polygonGrob(page_x(p$x[v], p$y[v]), page_y(p$x[v], p$y[v]), id.lengths = p$len[from:to],
+      gp = grid::gpar(fill = p$fill[from:to], col = p$stroke[from:to], lwd = 0.5, linejoin = "round")))
+  }, last - stretch$lengths + 1L, last, stretch$values)
+  grid::setChildren(x, do.call(grid::gList, unlist(unname(grobs), recursive = FALSE)))
+}
+
+# geom_residue()'s spheres where no cartoon takes them into its scene, the
+# farther painted first
+#' @exportS3Method grid::makeContent
+makeContent.residue_spheres <- function(x) {
+  page <- scene_page(x)
+  if (is.null(page)) return(grid::setChildren(x, grid::gList()))
+  s <- x$spheres
+  grobs <- sphere_grobs(s, order(s$depth), cut_spheres(s, page$mm), page$x, page$y)
+  grid::setChildren(x, do.call(grid::gList, grobs))
+}
+
+# Where the page a scene_grob() is drawn on puts a point of its own, in
+# angstroms, and `mm`, how large it draws an angstrom: the root of the area a
+# square one covers. NULL for a page of no size
+scene_page <- function(x) {
   panel <- c(
     grid::convertWidth(grid::unit(1, "npc"), "mm", valueOnly = TRUE),
     grid::convertHeight(grid::unit(1, "npc"), "mm", valueOnly = TRUE)
   )
-  # mm to the angstrom: the root of the area a square angstrom covers
   ex <- x$along_x * panel
   ey <- x$along_y * panel
   mm <- sqrt(abs(ex[1] * ey[2] - ex[2] * ey[1]))
-  if (!is.finite(mm) || mm <= 0) return(grid::setChildren(x, grid::gList()))
-  p <- scene_polygons(x$cartoons, mm, x$spheres)
-  if (!length(p$len)) return(grid::setChildren(x, grid::gList()))
-  page_x <- function(px, py) grid::unit(x$origin[1] + x$along_x[1] * px + x$along_y[1] * py, "npc")
-  page_y <- function(px, py) grid::unit(x$origin[2] + x$along_x[2] * px + x$along_y[2] * py, "npc")
-  # a grob to each stretch of polygons, and each of spheres of one `shine`,
-  # in the order they are painted
-  shine <- if (is.null(x$spheres)) NA_real_ else x$spheres$shine[p$sphere]
-  # rle() takes each NA for a run of its own
-  stretch <- rle(rep_len(ifelse(is.na(shine), -Inf, shine), length(p$len)))
-  last <- cumsum(stretch$lengths)
-  start <- polygon_starts(p$len)
-  grobs <- Map(function(from, to, shine) {
-    if (is.finite(shine)) {
-      s <- x$spheres[p$sphere[from:to], ]
-      return(sphere_grob(page_x(s$x, s$y), page_y(s$x, s$y), grid::unit(s$r, "mm"), s$fill, s$edge, shine))
-    }
-    v <- start[from]:(start[to] + p$len[to] - 1L)
-    grid::polygonGrob(page_x(p$x[v], p$y[v]), page_y(p$x[v], p$y[v]), id.lengths = p$len[from:to],
-      gp = grid::gpar(fill = p$fill[from:to], col = p$stroke[from:to], lwd = 0.5, linejoin = "round"))
-  }, last - stretch$lengths + 1L, last, stretch$values)
-  grid::setChildren(x, do.call(grid::gList, unname(grobs)))
+  if (!is.finite(mm) || mm <= 0) return(NULL)
+  list(
+    mm = mm,
+    x = function(px, py) grid::unit(x$origin[1] + x$along_x[1] * px + x$along_y[1] * py, "npc"),
+    y = function(px, py) grid::unit(x$origin[2] + x$along_x[2] * px + x$along_y[2] * py, "npc")
+  )
 }
 
 # The widest an outline is drawn, as a share of the tube's width
@@ -838,10 +858,10 @@ add_site <- function(d) {
 # the light, then the highlight there. `shine` scales the shading and
 # highlight; 0 is a flat disc.
 SPHERE_RINGS <- c(0.82, 0.64, 0.46, 0.28)
-sphere_grob <- function(x, y, r, fill, edge, shine) {
-  if (!grid::is.unit(x)) x <- grid::unit(x, "native")
-  if (!grid::is.unit(y)) y <- grid::unit(y, "native")
-  if (shine <= 0) return(grid::circleGrob(x, y, r, gp = grid::gpar(fill = fill, col = edge, lwd = 0.6)))
+# Each disc's `centre` and `size`, in the sphere's radii from its middle, and its
+# `fill` for each sphere
+sphere_discs <- function(fill, shine) {
+  if (shine <= 0) return(list(list(centre = c(0, 0), size = 1, fill = fill)))
   # where the sphere faces the light, and the way across it from there
   toward <- LIGHT[1:2]
   peak <- toward * 0.6
@@ -861,10 +881,16 @@ sphere_grob <- function(x, y, r, fill, edge, shine) {
     list(centre = centre, size = f, fill = shaded(lighting(normal(at * min(1, 0.97 / sqrt(sum(at^2)))))))
   })
   glint <- grDevices::adjustcolor("white", min(1, shine * (0.5 + lighting(normal(peak))$spec)))
-  discs <- c(
+  c(
     list(list(centre = c(0, 0), size = 1, fill = shaded(limb))), rings,
     list(list(centre = peak, size = 0.16, fill = rep(glint, length(fill))))
   )
+}
+
+sphere_grob <- function(x, y, r, fill, edge, shine) {
+  if (!grid::is.unit(x)) x <- grid::unit(x, "native")
+  if (!grid::is.unit(y)) y <- grid::unit(y, "native")
+  discs <- sphere_discs(fill, shine)
   # one grob of every sphere's discs in turn, which draws far sooner than a
   # grob to each disc
   n <- length(x)
@@ -944,11 +970,12 @@ GeomResidue <- ggplot2::ggproto("GeomResidue", ggplot2::Geom,
       scene$on_top <- on_top
       return(scene)
     }
-    at <- coord$transform(data, panel_params)
     # drawn as it is where the panel has no cartoon, and else by the
     # cartoon's grob, which takes `spheres` (join_scenes())
-    drawn <- sphere_grob(at$x, at$y, grid::unit(s$r, "mm"), s$fill, s$edge, shine)
-    grid::gTree(children = grid::gList(drawn), spheres = s, on_top = on_top, cl = "residue_spheres")
+    scene <- scene_grob(list(), panel_params, coord, s)
+    scene$on_top <- on_top
+    class(scene)[class(scene) == "backbone_cartoon"] <- "residue_spheres"
+    scene
   }
 )
 
