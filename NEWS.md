@@ -1,5 +1,8 @@
 # ggprotein3d (development version)
 
+- `pymol_save()` draws GFP's chromophore, or any residue of a chain with no CA,
+  as one sphere where the plot has it, with its label and distances. It drew a
+  sphere on each of its atoms, and no distance.
 - `geom_backbone()` draws a nucleic acid as PyMOL does: a tube 0.5 angstroms in
   radius (`nucleic_radius`), and each base a plate over its rings, on a stick
   from the backbone. `bases = FALSE` draws the ladder of rungs it drew before.

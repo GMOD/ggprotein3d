@@ -308,3 +308,21 @@ test_that("the camera takes in a nucleotide's base", {
   }, NA)
   expect_true(all(framed))
 })
+
+test_that("a residue of a chain with no CA is one sphere in PyMOL, where the plot has it", {
+  # R248 of chain A, its CA renamed as a chromophore's is
+  s <- tup()
+  row <- which(s$residues$chain == "A" & s$residues$residue == 248)
+  lines <- strsplit(s$text, "\n", fixed = TRUE)[[1]]
+  ca <- grep("^ATOM .* CA .* 248 +ARG A CA ", lines)
+  lines[ca] <- gsub(" CA ", " CA1 ", lines[ca], fixed = TRUE)
+  s$text <- paste(lines, collapse = "\n")
+  atoms <- structure_atoms(s)$atoms
+  expect_true("CA1" %in% atoms$atom[atoms$row == row])
+  script <- pymol_script(ggprotein(s) + geom_backbone() + geom_residue(data = data.frame(site = "A:248")) +
+    geom_residue_label(data = data.frame(site = "A:248")) + geom_distance("A:248", "A:273"), "s.cif")
+  expect_length(grep("^pseudoatom point1, ", script), 1)
+  expect_length(grep("^show spheres, .*(point1|resi 248)", script), 1)
+  expect_match(grep("^label ", script, value = TRUE), "^label point1, ")
+  expect_match(grep("^distance ", script, value = TRUE), "^distance d1, point1, .*resi 273")
+})

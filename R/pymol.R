@@ -186,13 +186,34 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
     c(sprintf("set %s_color, %s, %s and polymer", mark, col, sel),
       sprintf("color %s, %s and not polymer", col, ligand))
   }
+  # A residue of a chain that has no CA or C4' for its point, such as GFP's
+  # chromophore, is a ligand to PyMOL. The plot puts it at its atoms' middle, and
+  # so does an atom made there, `points`, named by the site and the structure
+  points <- character()
+  point_of <- function(site, k = 1L) {
+    key <- paste(k, site)
+    if (key %in% names(points)) return(points[[key]])
+    r <- structures[[k]]$residues
+    r <- r[r$polymer & residue_site(r) == site, ]
+    if (!nrow(r)) return(NULL)
+    a <- structure_atoms(structures[[k]])$atoms
+    here <- a$row == match(residue_key(r[1, ]), residue_key(structures[[k]]$residues))
+    if (any(a$atom[here] %in% c("CA", "C4'"))) return(NULL)
+    points[[key]] <<- sprintf("point%d", length(points) + 1L)
+    lines <<- c(lines,
+      sprintf("pseudoatom %s, pos=[%s], vdw=%g", points[[key]],
+        paste(sprintf("%.3f", unlist(r[1, c("x", "y", "z")])), collapse = ", "), CARBON_VDW),
+      sprintf("hide everything, %s", points[[key]]))
+    points[[key]]
+  }
   # marks: spheres, sticks and labels on their sites
   for (i in seq_along(spec$marks)) {
     m <- spec$marks[[i]]
     sel <- pml_site(m$site, objects[(m$structure %||% 0L) + 1L])
+    point <- if (!identical(m$mark, "stick")) point_of(m$site, (m$structure %||% 0L) + 1L)
     col <- palette$name(m$encoding$color$value)
     if (identical(m$mark, "text")) {
-      atom <- sprintf("first (%s and (name CA or name C4' or not polymer))", sel)
+      atom <- point %||% sprintf("first (%s and (name CA or name C4' or not polymer))", sel)
       offset <- m$.offset %||% c(0, 3)
       lines <- c(lines,
         sprintf("label %s, %s", atom, pml_string(m$encoding$text$value)),
@@ -219,6 +240,13 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
       anchor <- sprintf("(%s and (name CA or name C4' or not polymer))", sel)
       size <- m$encoding$size$value %||% 1
       radius <- mm_to_angstrom(size * GeomResidue$default_aes$size * 0.55)
+      if (!is.null(point)) {
+        lines <- c(lines,
+          sprintf("show spheres, %s", point), sprintf("color %s, %s", col, point),
+          if (!is.null(m$.alpha)) sprintf("set sphere_transparency, %g, %s", 1 - m$.alpha, point),
+          sprintf("set sphere_scale, %.3g, %s", radius / CARBON_VDW, point))
+        next
+      }
       lines <- c(lines,
         sprintf("show spheres, %s", anchor), paint("sphere", anchor, col),
         if (!is.null(m$.alpha)) sprintf("set sphere_transparency, %g, %s", 1 - m$.alpha, anchor),
@@ -243,9 +271,11 @@ pymol_script <- function(plot, structure_file, width = 2000, height = 1500,
   )
   for (i in seq_along(spec$distances)) {
     d <- spec$distances[[i]]
+    ends <- vapply(c(d$a, d$b), function(site) {
+      point_of(site) %||% sprintf("%s and (name CA or name C4')", pml_site(site))
+    }, "")
     lines <- c(lines,
-      sprintf("distance d%d, %s and (name CA or name C4'), %s and (name CA or name C4')",
-        i, pml_site(d$a), pml_site(d$b)),
+      sprintf("distance d%d, %s, %s", i, ends[1], ends[2]),
       sprintf("color %s, d%d", palette$name(d$encoding$color$value), i),
       if (isFALSE(d$.label)) sprintf("hide labels, d%d", i)
     )
